@@ -3,7 +3,6 @@ package com.lipabill.app.ui.sheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.lipabill.app.ui.permissions.PaymentAccessNeed
-import com.lipabill.app.ussd.PaymentWallet
 import com.lipabill.app.viewmodel.RepeatTransactionViewModel
 
 /** Shared amount / feedback / CTA wiring for Pay and Send sheets. */
@@ -27,7 +26,9 @@ fun rememberMoneyFlowChrome(
     paymentBlock: PaymentAccessNeed?,
     blockedDirective: String?,
     confirmLabel: String,
-    fulizaCoversShortfall: Boolean = true
+    fulizaCoversShortfall: Boolean = true,
+    /** False on Pay/Send destination step so CTA reads Continue. */
+    onAmountStep: Boolean = true
 ): MoneyFlowChrome {
     val pendingAmount = remember(amountInput) {
         RepeatTransactionViewModel.parseAmount(amountInput)
@@ -45,11 +46,12 @@ fun rememberMoneyFlowChrome(
         blockedDirective,
         confirmLabel,
         fulizaCoversShortfall,
+        onAmountStep,
         pendingAmount
     ) {
         val exceedsBalance = amountExceedsBalance(balance, pendingAmount)
         val amountGuidance = amountStepGuidance(
-            onAmountStep = true,
+            onAmountStep = onAmountStep,
             exceedsBalance = exceedsBalance,
             amountInput = amountInput,
             amountValid = amountValid,
@@ -59,14 +61,18 @@ fun rememberMoneyFlowChrome(
         val feedback = moneySheetFeedback(
             blockedDirective = blockedDirective,
             status = statusMessage,
-            guidance = if (!detailsValid) detailsGuidance else amountGuidance
+            guidance = when {
+                !detailsValid -> detailsGuidance
+                onAmountStep -> amountGuidance
+                else -> detailsGuidance
+            }
         )
         MoneyFlowChrome(
             pendingAmount = pendingAmount,
             feedbackMessage = feedback?.first,
             feedbackTone = feedback?.second ?: SheetFeedbackTone.Hint,
             primaryCta = moneySheetPrimaryCta(
-                onAmountStep = true,
+                onAmountStep = onAmountStep,
                 canConfirm = canConfirm,
                 dialStarted = dialStarted,
                 detailsValid = detailsValid,
@@ -75,30 +81,4 @@ fun rememberMoneyFlowChrome(
             )
         )
     }
-}
-
-/**
- * Confirm dialog shared by Pay and Send.
- * [summary] is `(title, detail, amountLabel)` from the flow ViewModel.
- */
-@Composable
-fun MoneyFlowConfirmDialog(
-    visible: Boolean,
-    canConfirm: Boolean,
-    confirmLabel: String,
-    summary: Triple<String, String, String>?,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-    from: PaymentWallet? = null
-) {
-    if (!visible || !canConfirm || summary == null) return
-    val (_, detail, amountLabel) = summary
-    MoneyConfirmDialog(
-        amountLabel = amountLabel,
-        detail = detail,
-        confirmLabel = confirmLabel,
-        onDismiss = onDismiss,
-        onConfirm = onConfirm,
-        from = from
-    )
 }
