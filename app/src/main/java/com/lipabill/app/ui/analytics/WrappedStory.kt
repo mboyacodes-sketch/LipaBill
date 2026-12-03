@@ -289,13 +289,13 @@ private fun StoryFrame(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 24.dp, end = 12.dp)
-                    .size(30.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(Color.Black.copy(alpha = 0.28f))
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.Close, contentDescription = "Close", tint = Color.White, modifier = Modifier.size(20.dp))
             }
             if (onTap != null) {
                 Text(

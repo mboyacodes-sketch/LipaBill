@@ -1,5 +1,8 @@
 package com.lipabill.app.ui.components
 
+import com.lipabill.app.ui.theme.Income
+import com.lipabill.app.ui.theme.Expense
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -20,24 +23,13 @@ import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.HomeType
 
-/** Sign + whether the amount should use the outgoing/debit color. */
-data class TxAmountLook(
-    val prefix: String,
-    val outgoingStyle: Boolean
-)
+/** Money out is red and money in is green. Amounts carry no plus or minus sign. */
+fun isMoneyOut(tx: MpesaTransaction): Boolean =
+    tx.type == TransactionType.FULIZA || tx.type.isOutgoing()
 
-fun txAmountLook(tx: MpesaTransaction): TxAmountLook {
-    val fuliza = tx.type == TransactionType.FULIZA
-    val outgoing = tx.type.isOutgoing()
-    return TxAmountLook(
-        prefix = when {
-            fuliza -> ""
-            outgoing -> "−"
-            else -> "+"
-        },
-        outgoingStyle = fuliza || outgoing
-    )
-}
+@Composable
+@ReadOnlyComposable
+fun txAmountColor(tx: MpesaTransaction): Color = if (isMoneyOut(tx)) Expense else Income
 
 fun counterpartyInitial(name: String?): String =
     name?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "?"

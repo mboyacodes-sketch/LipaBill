@@ -79,4 +79,18 @@ class MoneySheetCtaTest {
         assertEquals("Pay Now", cta.label)
         assertFalse(cta.enabled)
     }
+
+    @Test
+    fun destination_step_uses_continue_when_details_valid() {
+        val cta = moneySheetPrimaryCta(
+            onAmountStep = false,
+            canConfirm = false,
+            dialStarted = false,
+            detailsValid = true,
+            paymentBlock = null,
+            confirmLabel = "Pay Now"
+        )
+        assertEquals("Continue", cta.label)
+        assertTrue(cta.enabled)
+    }
 }

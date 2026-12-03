@@ -34,7 +34,7 @@ import com.lipabill.app.ui.payment.MoneySheetWalletBlock
 import com.lipabill.app.ui.permissions.paymentAccessDirective
 import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.InAppKeyboard
-import com.lipabill.app.ui.sheet.MoneyFlowConfirmDialog
+import com.lipabill.app.ui.sheet.MoneyReviewSheet
 import com.lipabill.app.ui.sheet.MoneySheetScaffold
 import com.lipabill.app.ui.sheet.expandedSheetDialog
 import com.lipabill.app.ui.sheet.rememberMoneyFlowChrome
@@ -366,16 +366,20 @@ fun SendMoneySheetContent(
 
     sheetAccess.Dialog()
 
-    MoneyFlowConfirmDialog(
-        visible = showConfirm,
-        canConfirm = state.canSend,
-        confirmLabel = "Send now",
-        summary = sendVm.confirmSummary(),
-        from = state.activeWallet,
-        onDismiss = { showConfirm = false },
-        onConfirm = {
-            showConfirm = false
-            onConfirm()
-        }
-    )
+    val review = if (showConfirm && state.canSend) sendVm.confirmSummary() else null
+    if (review != null) {
+        MoneyReviewSheet(
+            amountLabel = review.third,
+            detail = review.second,
+            actionVerb = "Send",
+            from = state.activeWallet,
+            amount = pendingAmount,
+            feeEstimate = state.feeEstimate,
+            onBack = { showConfirm = false },
+            onConfirm = {
+                showConfirm = false
+                onConfirm()
+            }
+        )
+    }
 }

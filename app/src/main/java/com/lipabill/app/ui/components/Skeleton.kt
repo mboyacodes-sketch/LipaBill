@@ -139,7 +139,7 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            repeat(4) {
+            repeat(5) {
                 SkeletonBone(
                     modifier = Modifier
                         .weight(1f)

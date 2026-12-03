@@ -56,12 +56,15 @@ import com.lipabill.app.viewmodel.sentThisMonthCopy
 internal fun SendPartyCard(
     name: String?,
     phone: String?,
-    sentThisMonth: Int,
+    sentThisMonth: Int = 0,
     emptyLabel: String = "Choose who to send to",
+    /** When set, used instead of the phone / sent-this-month line (Pay merchant card). */
+    detail: String? = null,
     onChange: (() -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
     val subtitle = when {
+        !detail.isNullOrBlank() -> detail
         phone != null && onChange != null ->
             "${maskPhone(phone)} · ${sentThisMonthCopy(sentThisMonth)}"
         phone != null -> maskPhone(phone)
@@ -218,77 +221,12 @@ internal fun SendAmountEntry(
     onFocus: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val amountOrZero = amount ?: 0.0
-    val fee = feeEstimate ?: 0.0
-    val total = amountOrZero + fee
-    val shortfall = if (amount != null && balance != null && total > balance) total - balance else null
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(Space.section)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(role = Role.Button, onClick = onFocus)
-                .padding(vertical = Space.block),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Space.gap)
-        ) {
-            Text(
-                "Enter amount",
-                style = HomeType.caption,
-                color = Mute,
-                textAlign = TextAlign.Center
-            )
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    "KSh",
-                    style = HomeType.section,
-                    color = Mute,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = formatMoneyInputDisplay(amountInput).ifEmpty { "0" },
-                    style = SheetHeroAmountStyle,
-                    fontWeight = FontWeight.Bold,
-                    color = if (amountInput.isEmpty()) Mute else Ink,
-                    maxLines = 1
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Canvas)
-                .padding(Space.card),
-            verticalArrangement = Arrangement.spacedBy(Space.block)
-        ) {
-            MoneyBreakdownLine(
-                label = "Transaction cost",
-                value = feeEstimate?.let { "about ${formatKsh(it)}" } ?: "Shown by M-PESA"
-            )
-            MoneyBreakdownLine(label = "Total", value = formatKsh(total))
-            if (balance != null) {
-                val remaining = balance - total
-                MoneyBreakdownLine(
-                    label = "Remaining balance",
-                    value = formatKsh(remaining.coerceAtLeast(0.0)),
-                    strong = true,
-                    valueColor = if (remaining < 0) Expense else Ink,
-                    private = true
-                )
-            }
-        }
-
-        if (shortfall != null && shortfall > 0.0) {
-            FulizaShortfallNote(shortfall = shortfall)
-        }
-    }
+    com.lipabill.app.ui.sheet.MoneyAmountHeroEntry(
+        amountInput = amountInput,
+        amount = amount,
+        balance = balance,
+        feeEstimate = feeEstimate,
+        onFocus = onFocus,
+        modifier = modifier
+    )
 }

@@ -1,6 +1,8 @@
 package com.lipabill.app.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -227,6 +229,8 @@ object Space {
 
 data class AppTypeScale(
     val balance: TextStyle,
+    /** Available balance on the home wallet card face (fits the card; not full 44sp). */
+    val cardBalance: TextStyle,
     val greeting: TextStyle,
     val section: TextStyle,
     val rowTitle: TextStyle,
@@ -273,6 +277,7 @@ fun appTypeScale(baseSp: Int): AppTypeScale {
     val scale = (baseSp.coerceIn(8, 18) / UI_FONT_BASELINE_SP.toFloat())
     return AppTypeScale(
         balance = scaledStyle(44f, scale, FontWeight.Normal, line = 52f, tracking = -0.4f),
+        cardBalance = scaledStyle(30f, scale, FontWeight.Bold, line = 34f, tracking = -0.3f),
         greeting = scaledStyle(17f, scale, FontWeight.SemiBold, line = 22f),
         section = scaledStyle(15f, scale, FontWeight.SemiBold, line = 20f),
         rowTitle = scaledStyle(14f, scale, FontWeight.SemiBold, line = 18f),
@@ -296,6 +301,8 @@ val LocalAppType = staticCompositionLocalOf { appTypeScale(UI_FONT_BASELINE_SP) 
 object HomeType {
     val balance: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppType.current.balance
+    val cardBalance: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppType.current.cardBalance
     val greeting: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppType.current.greeting
     val section: TextStyle
@@ -334,6 +341,15 @@ fun lipaTypography(baseSp: Int): Typography {
     )
 }
 
+/** Shared corner language: pills, cards, sheet tops. */
+val LipaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+)
+
 @Composable
 fun LipaBillTheme(
     fontSizeSp: Int = UI_FONT_BASELINE_SP,
@@ -366,6 +382,7 @@ fun LipaBillTheme(
         MaterialTheme(
             colorScheme = colors.toScheme(darkTheme),
             typography = typography,
+            shapes = LipaShapes,
             content = content
         )
     }

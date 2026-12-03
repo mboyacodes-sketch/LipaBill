@@ -66,13 +66,12 @@ import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.ui.LipaChipHeight
 import com.lipabill.app.ui.LipaPillButton
 import com.lipabill.app.ui.components.CounterpartyAvatar
-import com.lipabill.app.ui.components.txAmountLook
+import com.lipabill.app.ui.components.txAmountColor
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.Debit
 import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.HomeType
@@ -1169,10 +1168,9 @@ private fun CalendarDayTxnPanel(
 
 @Composable
 private fun CalendarDayTxnRow(tx: MpesaTransaction, fuliza: Boolean) {
-    val amount = txAmountLook(tx)
     val title = tx.counterpartyName ?: tx.type.displayLabel()
     val named = !tx.counterpartyName.isNullOrBlank()
-    val amountColor = if (amount.outgoingStyle) Debit else Income
+    val amountColor = txAmountColor(tx)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -1211,7 +1209,7 @@ private fun CalendarDayTxnRow(tx: MpesaTransaction, fuliza: Boolean) {
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "${amount.prefix}${formatKes(tx.amount)}",
+            text = formatKes(tx.amount),
             style = HomeType.rowTitle,
             color = amountColor,
             maxLines = 1,

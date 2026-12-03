@@ -1,0 +1,6 @@
+# Compile LipaBill's own screens ahead of time, so they are not slow right after an update.
+HSPLcom/lipabill/app/ui/**->**(**)**
+HSPLcom/lipabill/app/viewmodel/**->**(**)**
+HSPLcom/lipabill/app/MainActivity**->**(**)**
+Lcom/lipabill/app/ui/**;
+Lcom/lipabill/app/viewmodel/**;

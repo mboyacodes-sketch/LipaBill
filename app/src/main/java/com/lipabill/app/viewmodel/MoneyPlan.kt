@@ -309,6 +309,8 @@ data class MoneyPlanUi(
     val monthFlow: MonthFlow? = null,
     val budgets: List<BudgetStatus> = emptyList(),
     val goals: List<GoalProgress> = emptyList(),
+    /** Regular bills (not weekly shops), minus any marked "Not a bill". */
+    val bills: List<RegularPayee> = emptyList(),
     val isReady: Boolean = false
 )
 
@@ -368,6 +370,7 @@ internal fun buildMoneyPlan(
         monthFlow = monthToDateFlow(txs, today, zone),
         budgets = budgetStatuses(budgets, txs, overrides, today, zone),
         goals = goalProgress(goals, txs, today),
+        bills = regulars.filter(::billLikeComingUp),
         isReady = true
     )
 }

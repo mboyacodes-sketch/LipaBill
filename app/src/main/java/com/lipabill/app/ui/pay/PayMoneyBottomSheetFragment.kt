@@ -52,7 +52,7 @@ import com.lipabill.app.ui.payment.MoneySheetWalletBlock
 import com.lipabill.app.ui.permissions.paymentAccessDirective
 import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.InAppKeyboard
-import com.lipabill.app.ui.sheet.MoneyFlowConfirmDialog
+import com.lipabill.app.ui.sheet.MoneyReviewSheet
 import com.lipabill.app.ui.sheet.MoneySheetScaffold
 import com.lipabill.app.ui.sheet.SheetTextEditor
 import com.lipabill.app.ui.sheet.expandedSheetDialog
@@ -149,7 +149,10 @@ fun PayMoneySheetContent(
     val shownBalance = sheetBalance(state.activeWallet, walletBalances, homeBalance)
     var showConfirm by remember { mutableStateOf(false) }
     var focusedField by remember { mutableStateOf<PayFocusedField?>(null) }
-    var amountFocused by remember { mutableStateOf(payVm.consumeResumeOnAmountStep()) }
+    var amountFocused by remember { mutableStateOf(false) }
+    var editingDestination by remember {
+        mutableStateOf(!payVm.consumeResumeOnAmountStep())
+    }
     var fillNote by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val sheetAccess = rememberMoneySheetAccess { payVm.refreshGates() }
@@ -159,11 +162,15 @@ fun PayMoneySheetContent(
     val merchantEditor = rememberSheetEditor(state.merchantQuery)
     val accountEditor = rememberSheetEditor(state.accountNumber)
     val pochiEditor = rememberSheetEditor(state.pochiQuery)
+    val onAmountStep = !editingDestination && state.detailsValid
 
     LaunchedEffect(Unit) {
         payVm.refreshGates()
         if (payVm.uiState.value.method == null) {
             payVm.selectMethod(PayMethod.PAYBILL)
+        }
+        if (!editingDestination && payVm.uiState.value.detailsValid) {
+            amountFocused = true
         }
     }
 
@@ -175,7 +182,14 @@ fun PayMoneySheetContent(
 
     fun focusAmount() {
         dismissTextKeyboard()
+        editingDestination = false
         amountFocused = true
+    }
+
+    fun editDestination() {
+        amountFocused = false
+        editingDestination = true
+        payVm.setAmountInput("")
     }
 
     val pickPhoneContact = rememberPhoneContactPicker(
@@ -279,26 +293,28 @@ fun PayMoneySheetContent(
         paymentBlock = paymentBlock,
         blockedDirective = paymentBlock?.let { paymentAccessDirective(sheetAccess.missing) },
         confirmLabel = "Pay now",
-        fulizaCoversShortfall = true
+        fulizaCoversShortfall = true,
+        onAmountStep = onAmountStep
     )
     val pendingAmount = chrome.pendingAmount
+    val showDestinationEditor = editingDestination || !state.detailsValid
 
     MoneySheetScaffold(
         balance = shownBalance,
         balanceCaption = state.activeWallet?.let { "${it.badge} available" }
             ?: WalletAccount.MPESA.balanceCaption,
         balancePrefix = state.activeWallet?.badge ?: WalletAccount.MPESA.balancePrefix,
-        pendingDeduction = pendingAmount,
+        pendingDeduction = pendingAmount.takeIf { onAmountStep },
         selectedName = selectedName ?: "Choose merchant",
         selectedSubtitle = selectedSubtitle ?: state.method.labelOrPick(),
         amountDisplay = formatMoneyInputLabel(state.amountInput),
         amountInput = state.amountInput,
-        selectedSelected = state.detailsValid,
+        selectedSelected = state.detailsValid && !showDestinationEditor,
         recipientsHeader = "Payment",
         showKeypad = false,
-        showRecipients = true,
+        showRecipients = showDestinationEditor,
         showRecipientsHeader = false,
-        showAmountKeypad = amountFocused,
+        showAmountKeypad = amountFocused && onAmountStep,
         detailsHeader = {
             MoneySheetWalletBlock(
                 title = "Pay",
@@ -316,147 +332,160 @@ fun PayMoneySheetContent(
             )
         },
         recipientsContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.section)) {
-                MethodSegmentedRow(
-                    methods = payMethodsFor(state.activeWallet),
-                    selected = state.method,
-                    onSelect = {
-                        dismissTextKeyboard()
-                        amountFocused = false
-                        fillNote = null
-                        payVm.selectMethod(it)
-                    }
-                )
-                when (state.method) {
-                    PayMethod.PAYBILL, PayMethod.TILL -> {
-                        if (state.merchantHits.isNotEmpty()) {
-                            RecentChipSection(label = "Recent businesses") {
-                                state.merchantHits.take(6).forEach { hit ->
-                                    val selected = when (state.method) {
-                                        PayMethod.PAYBILL -> hit.identifier == state.businessNumber
-                                        PayMethod.TILL -> hit.identifier == state.tillNumber
-                                        else -> false
-                                    }
-                                    PayRecentChip(
-                                        label = if (state.method == PayMethod.PAYBILL) {
-                                            hit.paybillChipName()
-                                        } else {
-                                            hit.displayName
-                                        },
-                                        selected = selected,
-                                        onClick = {
-                                            payVm.selectMerchant(hit)
-                                            fillNote = noteFromMerchant(hit)
-                                            if (state.method == PayMethod.TILL) {
-                                                focusAmount()
+            if (showDestinationEditor) {
+                Column(verticalArrangement = Arrangement.spacedBy(Space.section)) {
+                    MethodSegmentedRow(
+                        methods = payMethodsFor(state.activeWallet),
+                        selected = state.method,
+                        onSelect = {
+                            dismissTextKeyboard()
+                            amountFocused = false
+                            editingDestination = true
+                            fillNote = null
+                            payVm.selectMethod(it)
+                        }
+                    )
+                    when (state.method) {
+                        PayMethod.PAYBILL, PayMethod.TILL -> {
+                            if (state.merchantHits.isNotEmpty()) {
+                                RecentChipSection(label = "Recent businesses") {
+                                    state.merchantHits.take(6).forEach { hit ->
+                                        val selected = when (state.method) {
+                                            PayMethod.PAYBILL -> hit.identifier == state.businessNumber
+                                            PayMethod.TILL -> hit.identifier == state.tillNumber
+                                            else -> false
+                                        }
+                                        PayRecentChip(
+                                            label = if (state.method == PayMethod.PAYBILL) {
+                                                hit.paybillChipName()
+                                            } else {
+                                                hit.displayName
+                                            },
+                                            selected = selected,
+                                            onClick = {
+                                                payVm.selectMerchant(hit)
+                                                fillNote = noteFromMerchant(hit)
+                                                if (state.method == PayMethod.TILL) {
+                                                    focusAmount()
+                                                }
                                             }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        PayMethod.POCHI -> {
+                            RecentChipSection(label = "Recent") {
+                                PayRecentChip(
+                                    label = "Contacts",
+                                    selected = state.selectedPochi?.fromPhoneBook == true,
+                                    onClick = {
+                                        fillNote = null
+                                        pickPhoneContact()
+                                    }
+                                )
+                                state.pochiContacts.take(6).forEach { contact ->
+                                    PayRecentChip(
+                                        label = contact.sheetName(),
+                                        selected = contact.sameParty(state.selectedPochi),
+                                        onClick = {
+                                            payVm.selectPochiContact(contact)
+                                            fillNote = null
+                                            focusAmount()
                                         }
                                     )
                                 }
                             }
                         }
+                        null -> Unit
                     }
-                    PayMethod.POCHI -> {
-                        RecentChipSection(label = "Recent") {
-                            PayRecentChip(
-                                label = "Contacts",
-                                selected = state.selectedPochi?.fromPhoneBook == true,
-                                onClick = {
-                                    fillNote = null
-                                    pickPhoneContact()
-                                }
-                            )
-                            state.pochiContacts.take(6).forEach { contact ->
-                                PayRecentChip(
-                                    label = contact.sheetName(),
-                                    selected = contact.sameParty(state.selectedPochi),
-                                    onClick = {
-                                        payVm.selectPochiContact(contact)
-                                        fillNote = null
-                                        focusAmount()
-                                    }
-                                )
-                            }
-                        }
-                    }
-                    null -> Unit
                 }
             }
         },
         extraAboveKeypad = {
             InterceptSystemIme {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.section)) {
-                    when (state.method) {
-                        PayMethod.PAYBILL -> {
-                            PayLabeledField(label = "Business name or number") {
-                                EditableSheetField(
-                                    editor = merchantEditor,
-                                    onText = {
-                                        fillNote = null
-                                        payVm.setMerchantQuery(it)
-                                    },
-                                    placeholder = "Business name or number",
-                                    onBulkText = ::claimPaybillPaste,
-                                    onFocused = onFieldFocus(PayFocusedField.Merchant)
-                                )
+                    if (showDestinationEditor) {
+                        when (state.method) {
+                            PayMethod.PAYBILL -> {
+                                PayLabeledField(label = "Business name or number") {
+                                    EditableSheetField(
+                                        editor = merchantEditor,
+                                        onText = {
+                                            fillNote = null
+                                            payVm.setMerchantQuery(it)
+                                        },
+                                        placeholder = "Business name or number",
+                                        onBulkText = ::claimPaybillPaste,
+                                        onFocused = onFieldFocus(PayFocusedField.Merchant)
+                                    )
+                                }
+                                PayLabeledField(label = "Account number") {
+                                    EditableSheetField(
+                                        editor = accountEditor,
+                                        onText = {
+                                            fillNote = null
+                                            payVm.setAccountNumber(it)
+                                        },
+                                        placeholder = "Account number",
+                                        enabled = state.businessNumber.length >= 5,
+                                        sanitize = ::sanitizeAccountNumber,
+                                        onBulkText = ::claimPaybillPaste,
+                                        onFocused = onFieldFocus(PayFocusedField.Account)
+                                    )
+                                }
                             }
-                            PayLabeledField(label = "Account number") {
-                                EditableSheetField(
-                                    editor = accountEditor,
-                                    onText = {
-                                        fillNote = null
-                                        payVm.setAccountNumber(it)
-                                    },
-                                    placeholder = "Account number",
-                                    enabled = state.businessNumber.length >= 5,
-                                    sanitize = ::sanitizeAccountNumber,
-                                    onBulkText = ::claimPaybillPaste,
-                                    onFocused = onFieldFocus(PayFocusedField.Account)
-                                )
+                            PayMethod.TILL -> {
+                                PayLabeledField(label = "Business name or till number") {
+                                    EditableSheetField(
+                                        editor = merchantEditor,
+                                        onText = {
+                                            fillNote = null
+                                            payVm.setMerchantQuery(it)
+                                        },
+                                        placeholder = "Business name or till number",
+                                        onFocused = onFieldFocus(PayFocusedField.Merchant)
+                                    )
+                                }
                             }
+                            PayMethod.POCHI -> {
+                                PayLabeledField(label = "Name or phone number") {
+                                    EditableSheetField(
+                                        editor = pochiEditor,
+                                        onText = {
+                                            fillNote = null
+                                            payVm.setPochiQuery(it)
+                                        },
+                                        placeholder = "Name or phone number",
+                                        onFocused = onFieldFocus(PayFocusedField.Pochi)
+                                    )
+                                }
+                            }
+                            null -> Unit
                         }
-                        PayMethod.TILL -> {
-                            PayLabeledField(label = "Business name or till number") {
-                                EditableSheetField(
-                                    editor = merchantEditor,
-                                    onText = {
-                                        fillNote = null
-                                        payVm.setMerchantQuery(it)
-                                    },
-                                    placeholder = "Business name or till number",
-                                    onFocused = onFieldFocus(PayFocusedField.Merchant)
-                                )
-                            }
+                        fillNote?.let { note ->
+                            PayFillNote(text = note)
                         }
-                        PayMethod.POCHI -> {
-                            PayLabeledField(label = "Name or phone number") {
-                                EditableSheetField(
-                                    editor = pochiEditor,
-                                    onText = {
-                                        fillNote = null
-                                        payVm.setPochiQuery(it)
-                                    },
-                                    placeholder = "Name or phone number",
-                                    onFocused = onFieldFocus(PayFocusedField.Pochi)
-                                )
-                            }
-                        }
-                        null -> Unit
+                    } else {
+                        com.lipabill.app.ui.send.SendPartyCard(
+                            name = selectedName,
+                            phone = null,
+                            emptyLabel = "Choose merchant",
+                            detail = selectedSubtitle?.takeIf { it.isNotBlank() }
+                                ?: state.method.labelOrPick(),
+                            onChange = { editDestination() }
+                        )
+                        PayAmountEntry(
+                            amountInput = state.amountInput,
+                            amount = pendingAmount,
+                            balance = shownBalance,
+                            onFocus = { focusAmount() }
+                        )
                     }
-                    fillNote?.let { note ->
-                        PayFillNote(text = note)
-                    }
-                    PayAmountEntry(
-                        amountInput = state.amountInput,
-                        amount = pendingAmount,
-                        balance = shownBalance,
-                        focused = amountFocused,
-                        onFocus = { focusAmount() }
-                    )
                 }
             }
         },
-        inAppTextKeyboard = if (!amountFocused && focusedField != null) {
+        inAppTextKeyboard = if (showDestinationEditor && !amountFocused && focusedField != null) {
             {
                 val field = focusedField
                 val editor = editorFor(field)
@@ -488,7 +517,7 @@ fun PayMoneySheetContent(
         ctaEnabled = chrome.primaryCta.enabled,
         onCta = {
             runMoneySheetPrimaryCta(
-                onAmountStep = true,
+                onAmountStep = onAmountStep,
                 canConfirm = state.canPay,
                 paymentBlock = paymentBlock,
                 onConfirm = { showConfirm = true },
@@ -509,18 +538,21 @@ fun PayMoneySheetContent(
 
     sheetAccess.Dialog()
 
-    MoneyFlowConfirmDialog(
-        visible = showConfirm,
-        canConfirm = state.canPay,
-        confirmLabel = "Pay now",
-        summary = payVm.confirmSummary(),
-        from = state.activeWallet,
-        onDismiss = { showConfirm = false },
-        onConfirm = {
-            showConfirm = false
-            onConfirm()
-        }
-    )
+    val review = if (showConfirm && state.canPay) payVm.confirmSummary() else null
+    if (review != null) {
+        MoneyReviewSheet(
+            amountLabel = review.third,
+            detail = review.second,
+            actionVerb = "Pay",
+            from = state.activeWallet,
+            amount = pendingAmount,
+            onBack = { showConfirm = false },
+            onConfirm = {
+                showConfirm = false
+                onConfirm()
+            }
+        )
+    }
 }
 
 private val FillNoteFill = Color(0xFFE7F6EC)

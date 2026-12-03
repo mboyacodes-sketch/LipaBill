@@ -19,7 +19,7 @@ import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.ui.payment.PayWalletPicker
 import com.lipabill.app.ui.permissions.AccessibilityServiceDisclosure
-import com.lipabill.app.ui.sheet.MoneyConfirmDialog
+import com.lipabill.app.ui.sheet.MoneyReviewSheet
 import com.lipabill.app.ui.sheet.MoneySheetScaffold
 import com.lipabill.app.ui.sheet.SheetFeedbackTone
 import com.lipabill.app.ui.sheet.amountExceedsBalance
@@ -185,25 +185,26 @@ fun RepeatConfirmScreen(
             feedbackTone = feedback?.second ?: SheetFeedbackTone.Hint,
             fulizaCoversShortfall = true
         )
-    }
 
-    if (showConfirm && tx != null && pendingAmount != null) {
-        val account = extractAccount(tx.rawBody)
-        val detail = listOfNotNull(
-            tx.counterpartyName?.takeIf { it.isNotBlank() },
-            tx.counterpartyPhone?.takeIf { it.isNotBlank() },
-            account?.let { "Acc $it" }
-        ).joinToString(" · ").ifBlank { "Recipient" }
-        MoneyConfirmDialog(
-            amountLabel = formatKesMoney(pendingAmount),
-            detail = detail,
-            confirmLabel = "Pay now",
-            from = state.activeWallet,
-            onDismiss = { showConfirm = false },
-            onConfirm = {
-                showConfirm = false
-                onConfirm()
-            }
-        )
+        if (showConfirm && tx != null && pendingAmount != null) {
+            val account = extractAccount(tx.rawBody)
+            val detail = listOfNotNull(
+                tx.counterpartyName?.takeIf { it.isNotBlank() },
+                tx.counterpartyPhone?.takeIf { it.isNotBlank() },
+                account?.let { "Acc $it" }
+            ).joinToString(" · ").ifBlank { "Recipient" }
+            MoneyReviewSheet(
+                amountLabel = formatKesMoney(pendingAmount),
+                detail = detail,
+                actionVerb = "Pay",
+                amount = pendingAmount,
+                from = state.activeWallet,
+                onBack = { showConfirm = false },
+                onConfirm = {
+                    showConfirm = false
+                    onConfirm()
+                }
+            )
+        }
     }
 }
