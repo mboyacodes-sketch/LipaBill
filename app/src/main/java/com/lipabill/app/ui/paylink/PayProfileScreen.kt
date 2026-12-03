@@ -607,7 +607,7 @@ fun PayProfileScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(CardWhite)
                                 .clickable(onClick = onBack),
@@ -636,7 +636,7 @@ fun PayProfileScreen(
                                 textAlign = TextAlign.Center
                             )
                         }
-                        Spacer(modifier = Modifier.size(40.dp))
+                        Spacer(modifier = Modifier.size(44.dp))
                     }
                     Spacer(modifier = Modifier.height(Space.block))
                     RequestModeRow(
