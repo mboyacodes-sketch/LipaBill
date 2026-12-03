@@ -1,5 +1,8 @@
 package com.lipabill.app.ui.analytics
 
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -94,6 +97,9 @@ import java.util.Locale
 internal fun currentJavaLocale(): Locale =
     Locale.forLanguageTag(ComposeLocale.current.toLanguageTag())
 
+/** Groups of cards below the top ones. */
+private const val INSIGHTS_GROUPS = 11
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MetricsScreen(
@@ -137,6 +143,14 @@ fun MetricsScreen(
     ConsumeSnackbarMessage(challengeMessage, snackbar) { viewModel.clearChallengeMessage() }
 
     LaunchedEffect(Unit) { viewModel.refreshChallenge() }
+    // Top cards first, then one more group per frame, so opening does not freeze.
+    var shown by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (shown < INSIGHTS_GROUPS) {
+            withFrameNanos { }
+            shown++
+        }
+    }
     LaunchedEffect(openWrapped, wrapped) {
         if (openWrapped && wrapped != null) {
             showWrapped = true
@@ -280,7 +294,7 @@ fun MetricsScreen(
                 fulizaDue = state.fulizaDue
             )
 
-            if (stats.hasLedger && mpesa) {
+            if (shown >= 1 && stats.hasLedger && mpesa) {
                 PlanCard(
                     plan = plan,
                     onSetBudget = viewModel::setBudget,
@@ -289,7 +303,7 @@ fun MetricsScreen(
                 )
             }
 
-            if (stats.hasLedger && mpesa) {
+            if (shown >= 2 && stats.hasLedger && mpesa) {
                 WatchingCard(
                     changes = stats.regularChanges,
                     trends = stats.priceTrends,
@@ -298,9 +312,9 @@ fun MetricsScreen(
                 )
             }
 
-            if (stats.hasLedger && mpesa &&
+            if (shown >= 3 && (stats.hasLedger && mpesa &&
                 (stats.regulars.isNotEmpty() || stats.fees.total > 0.0 || stats.habit != null)
-            ) {
+            )) {
                 CostingYouCard(
                     regulars = stats.regulars,
                     fees = stats.fees,
@@ -311,7 +325,7 @@ fun MetricsScreen(
                 )
             }
 
-            if (mpesa && stats.fees.withdrawCount >= 3 && stats.fees.withdrawFees > 0.0) {
+            if (shown >= 4 && mpesa && stats.fees.withdrawCount >= 3 && stats.fees.withdrawFees > 0.0) {
                 FeeTipCard(
                     withdrawCount = stats.fees.withdrawCount,
                     withdrawFees = stats.fees.withdrawFees,
@@ -322,7 +336,7 @@ fun MetricsScreen(
                 )
             }
 
-            if (stats.hasLedger && mpesa && (challenge != null || stats.habit != null)) {
+            if (shown >= 5 && (stats.hasLedger && mpesa && (challenge != null || stats.habit != null))) {
                 ChallengeCard(
                     challenge = challenge,
                     habit = stats.habit,
@@ -335,7 +349,7 @@ fun MetricsScreen(
                 )
             }
 
-            if (stats.hasLedger) {
+            if (shown >= 6 && stats.hasLedger) {
                 RhythmCard(
                     stats = stats,
                     fuliza = !mpesa,
@@ -343,11 +357,11 @@ fun MetricsScreen(
                 )
             }
 
-            if (stats.hasLedger && !emptyPeriod && mpesa) {
+            if (shown >= 7 && stats.hasLedger && !emptyPeriod && mpesa) {
                 CategoryChangesCard(stats.categoryChanges)
             }
 
-            if (stats.hasLedger && !emptyPeriod) {
+            if (shown >= 8 && stats.hasLedger && !emptyPeriod) {
                 WhereItWentCard(
                     rows = stats.byType.filter { !mpesa || it.type.isOutgoing() },
                     selected = state.typeFilter,
@@ -364,7 +378,7 @@ fun MetricsScreen(
                 }
             }
 
-            if (stats.hasLedger && mpesa) {
+            if (shown >= 9 && stats.hasLedger && mpesa) {
                 RecapCard(
                     checkInDone = engage.checkInDone,
                     finding = stats.keptHeadline
@@ -377,7 +391,7 @@ fun MetricsScreen(
                 )
             }
 
-            if (mpesa) {
+            if (shown >= 10 && mpesa) {
                 // The year leads in December and January, when "your year" is the moment.
                 val yearFirst = java.time.LocalDate.now().monthValue in setOf(12, 1)
                 val month = wrapped?.let { story -> @Composable { WrappedTeaser(story, onOpen = { showWrapped = true }) } }
@@ -387,7 +401,7 @@ fun MetricsScreen(
                 (if (yearFirst) listOfNotNull(year, month) else listOfNotNull(month, year)).forEach { it() }
             }
 
-            if (canExportPdf) {
+            if (shown >= 11 && canExportPdf) {
                 ExportBlock(
                     rangeLabel = stats.rangeLabel,
                     onExport = { exportLauncher.launch(pdfFileName(stats.periodFrom, stats.periodTo)) }
