@@ -1,39 +1,35 @@
 package com.lipabill.app.ui.receipt
 
-import com.lipabill.app.ui.components.WalletMark
-import com.lipabill.app.data.model.MoneySource
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.lipabill.app.ui.sheet.copyTransactionId
+import com.lipabill.app.ui.sheet.receiptCodeStyle
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CheckCircle
+import java.util.Locale
+import java.time.format.DateTimeFormatter
+import java.time.ZoneId
+import java.time.Instant
+import com.lipabill.app.ui.sheet.BottomUpSheet
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -43,103 +39,61 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lipabill.app.BuildConfig
 import com.lipabill.app.LipaBillApp
+import com.lipabill.app.data.model.ActiveRegion
 import com.lipabill.app.data.model.MpesaTransaction
-import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.parser.extractAccount
 import com.lipabill.app.data.parser.isPhoneLikeName
-import com.lipabill.app.ui.privacy.recordingPrivacyCover
-import com.lipabill.app.ui.tickets.PunchedTicketPerforation
-import com.lipabill.app.ui.tickets.TicketDetailsFrame
-import com.lipabill.app.ui.tickets.TicketMetaField
-import com.lipabill.app.MainActivity
+import com.lipabill.app.ui.AccentWideButton
+import com.lipabill.app.ui.sheet.MoneyDashedDivider
+import com.lipabill.app.ui.sheet.MoneyDetailRow
 import com.lipabill.app.ui.theme.Accent
-import com.lipabill.app.ui.permissions.FirstRunPage
-import com.lipabill.app.ui.permissions.shouldOfferPostNotifications
-import com.lipabill.app.ui.util.findComponentActivity
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.OnAccent
 import com.lipabill.app.ui.theme.Expense
-import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.Space
-import com.lipabill.app.ui.theme.asPillLabel
-import com.lipabill.app.ui.util.displayLabel
 import com.lipabill.app.ui.util.formatKes
-import com.lipabill.app.ui.util.formatTimestamp
 import com.lipabill.app.ussd.PendingPaymentMatcher
 import com.lipabill.app.ussd.PendingPaymentReceipt
 import com.lipabill.app.ussd.RepeatOutcome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val DetailBorder: Color
-    @androidx.compose.runtime.Composable
-    @androidx.compose.runtime.ReadOnlyComposable
-    get() = Hairline
+/** After the PIN is sent, say the confirmation message is slow. */
+private const val SMS_SLOW_MS = 10_000L
 
-private val LabelGrey: Color
-    @androidx.compose.runtime.Composable
-    @androidx.compose.runtime.ReadOnlyComposable
-    get() = Mute
-private val TagProcessingBg = Color(0xFFFFF4E5)
-private val TagProcessingFg = Color(0xFFB45309)
-private val TagDoneBg: Color
-    @androidx.compose.runtime.Composable
-    @androidx.compose.runtime.ReadOnlyComposable
-    get() = Income.copy(alpha = 0.14f)
+private val TimeFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH)
+private val DateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
+private val Amber = Color(0xFFB45309)
 
-private val TagDoneFg: Color
-    @androidx.compose.runtime.Composable
-    @androidx.compose.runtime.ReadOnlyComposable
-    get() = Income
-private val TagWarnBg = Color(0xFFFEE2E2)
-private val TagWarnFg = Color(0xFFB91C1C)
-private val HaloGrey = Color(0xFF9CA3AF)
-private val HaloMist = Color(0xFFD1D5DB)
-
-/** After the PIN is sent, leave if the confirmation SMS has not arrived. */
-private const val SMS_ARRIVAL_WAIT_MS = 10_000L
-
-/** Confirmed receipt stays up long enough to read, then returns home. */
-private const val CONFIRMED_HOLD_MS = 2_500L
-/** Faster dismiss during debug/promo capture. */
-private const val CONFIRMED_HOLD_DEBUG_MS = 1_000L
-
-@OptIn(ExperimentalMaterial3Api::class)
+/** Payment result in a sheet over Home. It stays up until the user closes it. */
 @Composable
 fun ProcessingReceiptScreen(
     auditId: Long,
     onDone: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onRetry: () -> Unit
 ) {
     val app = LocalContext.current.applicationContext as LipaBillApp
     val context = LocalContext.current
-    val activity = context.findComponentActivity() as? MainActivity
-    LaunchedEffect(Unit) {
-        if (context.shouldOfferPostNotifications()) {
-            activity?.askConsent(FirstRunPage.Notifications)
-        }
-    }
     val snapshot = remember(auditId) { PendingPaymentReceipt.peek(auditId) }
     // Remembered: a new Room flow per recomposition would re-subscribe and re-query.
     val attemptFlow = remember(auditId) { app.repeatRepository.observeById(auditId) }
@@ -175,12 +129,8 @@ fun ProcessingReceiptScreen(
     val phone = matchedTx?.counterpartyPhone?.takeIf { it.isNotBlank() }
         ?: snapshot?.counterpartyPhone
         ?: attempt?.counterpartyPhone
-    val type = snapshot?.type ?: matchedTx?.type ?: TransactionType.UNKNOWN
     val account = snapshot?.accountHint
         ?: matchedTx?.rawBody?.let { extractAccount(it) }
-    val startedAt = snapshot?.startedAtMillis ?: attempt?.createdAtMillis
-        ?: System.currentTimeMillis()
-
     LaunchedEffect(snapshot, recent, matchedTx, paymentFailed) {
         if (paymentFailed || matchedTx != null || snapshot == null) return@LaunchedEffect
         matchedTx = PendingPaymentMatcher.findMatch(snapshot, recent)
@@ -207,498 +157,222 @@ fun ProcessingReceiptScreen(
         attempt?.outcome == RepeatOutcome.COMPLETED_TO_PIN &&
         attempt?.detail == "demo_walkthrough"
 
-    val tag: ReceiptTag = when {
-        paymentFailed -> ReceiptTag.FAILED
-        matchedTx != null || demoWalkthroughDone -> ReceiptTag.DONE
-        attempt?.outcome == RepeatOutcome.ABORTED_MISMATCH ||
-            attempt?.outcome == RepeatOutcome.ABORTED_ERROR -> ReceiptTag.INTERRUPTED
-        attempt?.outcome == RepeatOutcome.USER_CANCELLED &&
-            attempt?.detail != "pending" -> ReceiptTag.CANCELLED
-        else -> ReceiptTag.PROCESSING
+    var waitedLong by remember(auditId) { mutableStateOf(false) }
+    LaunchedEffect(attempt?.outcome) {
+        if (attempt?.outcome == RepeatOutcome.COMPLETED_TO_PIN) {
+            delay(SMS_SLOW_MS)
+            waitedLong = true
+        }
     }
 
-    LaunchedEffect(matchedTx?.id, attempt?.outcome, attempt?.detail, paymentFailed) {
-        if (paymentFailed) return@LaunchedEffect
-        when {
-            matchedTx != null || demoWalkthroughDone -> delay(
-                if (BuildConfig.DEBUG) CONFIRMED_HOLD_DEBUG_MS else CONFIRMED_HOLD_MS
-            )
-            attempt?.outcome == RepeatOutcome.COMPLETED_TO_PIN -> delay(SMS_ARRIVAL_WAIT_MS)
-            else -> return@LaunchedEffect
-        }
+    val walletName = snapshot?.wallet?.badge ?: matchedTx?.source?.label ?: "your wallet"
+    val result = paymentResult(
+        confirmed = matchedTx != null || demoWalkthroughDone,
+        failedBySms = paymentFailed,
+        outcome = attempt?.outcome,
+        detail = attempt?.detail,
+        walletName = walletName,
+        waitedLong = waitedLong
+    )
+    val canRetry = result.canRetry && PendingPaymentReceipt.hasRestoreDraft()
+
+    fun close(then: () -> Unit) {
         if (demoWalkthroughDone) {
             PendingPaymentReceipt.clearLeavingDemoHomeReveal()
         } else {
             PendingPaymentReceipt.clear()
         }
-        onDone()
-    }
-
-    val headerTitle = when (tag) {
-        ReceiptTag.DONE -> "Confirmed"
-        ReceiptTag.FAILED -> "Failed"
-        ReceiptTag.INTERRUPTED -> "Interrupted"
-        ReceiptTag.CANCELLED -> "Cancelled"
-        ReceiptTag.PROCESSING -> "Payment"
-    }
-    val headerSubtitle = when (tag) {
-        ReceiptTag.DONE ->
-            "Confirmation received"
-        ReceiptTag.FAILED ->
-            "The confirmation message says this payment didn’t go through"
-        ReceiptTag.INTERRUPTED ->
-            when {
-                attempt?.detail?.contains("insufficient", ignoreCase = true) == true ||
-                    attempt?.detail == "insufficient_funds" ->
-                    "Not enough on this line — try the other SIM if you have one"
-                else ->
-                    "LipaBill stopped filling in this payment. Check your phone to see where it got to"
-            }
-        ReceiptTag.CANCELLED ->
-            "This payment was cancelled"
-        ReceiptTag.PROCESSING -> when (attempt?.outcome) {
-            RepeatOutcome.COMPLETED_TO_PIN ->
-                "PIN submitted — waiting for confirmation SMS"
-            else ->
-                "Enter your PIN. This updates when the confirmation arrives"
-        }
-    }
-
-    val partyLabel = when (type) {
-        TransactionType.PAYBILL -> "Paybill"
-        TransactionType.BUY_GOODS -> "Till"
-        TransactionType.POCHI -> "Pochi"
-        else -> "Phone"
+        then()
     }
     val confirmCode = matchedTx?.code?.takeIf { !it.startsWith("MANUAL") }
-    val toValue = name?.takeIf { it.isNotBlank() }
-        ?: phone?.takeIf { it.isNotBlank() }
-        ?: "—"
-    // Avoid repeating the same string under To and Phone.
-    val idValue = phone?.takeIf { it.isNotBlank() && it != name }
+    val toValue = name?.takeIf { it.isNotBlank() } ?: phone?.takeIf { it.isNotBlank() } ?: "—"
+    val cost = matchedTx?.cost
+    val whenPaid = Instant.ofEpochMilli(
+        matchedTx?.timestampMillis ?: snapshot?.startedAtMillis ?: attempt?.createdAtMillis
+            ?: System.currentTimeMillis()
+    ).atZone(ZoneId.systemDefault())
+    val symbol = ActiveRegion.current.currencySymbol
+    val success = result.tag == PaymentResultTag.SUCCESS
 
-    Scaffold(
-        containerColor = HaloMist.copy(alpha = 0.55f),
-        topBar = {
-            TopAppBar(
-                title = { Text("Payment", color = Ink) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Ink
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = Ink,
-                    navigationIconContentColor = Ink
-                )
-            )
-        }
-    ) { padding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Edge-to-edge grey halo (full phone, including under the top bar).
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(
-                                HaloMist.copy(alpha = 0.98f),
-                                HaloGrey.copy(alpha = 0.45f),
-                                HaloGrey.copy(alpha = 0.28f),
-                                HaloMist.copy(alpha = 0.70f)
-                            )
-                        )
-                    )
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Space.page, vertical = Space.gap),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                // Floating receipt at 80% — halo fills the screen behind it.
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .scale(0.8f)
-                        .shadow(
-                            elevation = 20.dp,
-                            shape = RoundedCornerShape(22.dp),
-                            clip = false,
-                            ambientColor = HaloGrey.copy(alpha = 0.28f),
-                            spotColor = HaloGrey.copy(alpha = 0.22f)
-                        )
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(CardWhite)
-                ) {
-                    PaymentCongratsHeader(
-                        tag = tag,
-                        title = headerTitle,
-                        subtitle = headerSubtitle
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    PaymentDetailsBox(
-                        amount = formatKes(amount ?: matchedTx?.amount),
-                        typeLabel = type.displayLabel(),
-                        toValue = toValue,
-                        partyLabel = partyLabel,
-                        idValue = idValue,
-                        account = account,
-                        startedLabel = formatTimestamp(startedAt),
-                        // Wallet that dialed (sheet choice); SMS source only if dial wallet unknown.
-                        fromSource = snapshot?.wallet?.ledgerSource ?: matchedTx?.source,
-                        fromLabel = snapshot?.wallet?.badge ?: matchedTx?.source?.label
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    PunchedTicketPerforation(ink = LabelGrey)
-                    PaymentStub(
-                        tag = tag,
-                        confirmCode = confirmCode,
-                        waitingOnSms = tag == ReceiptTag.PROCESSING &&
-                            attempt?.outcome == RepeatOutcome.COMPLETED_TO_PIN
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(Space.block))
-                Button(
-                    onClick = {
-                        if (demoWalkthroughDone) {
-                            PendingPaymentReceipt.clearLeavingDemoHomeReveal()
-                        } else {
-                            PendingPaymentReceipt.clear()
-                        }
-                        onDone()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Accent,
-                        contentColor = OnAccent
-                    )
-                ) {
-                    Text(if (tag == ReceiptTag.DONE) "Done" else "Close")
-                }
-                TextButton(onClick = {
-                    if (demoWalkthroughDone) {
-                        PendingPaymentReceipt.clearLeavingDemoHomeReveal()
-                    } else {
-                        PendingPaymentReceipt.clear()
-                    }
-                    onBack()
-                }) {
-                    Text("Back to home")
-                }
-                Spacer(modifier = Modifier.height(Space.section))
-            }
-        }
-    }
-}
-
-private enum class ReceiptTag(val label: String) {
-    PROCESSING("Processing"),
-    DONE("Done"),
-    FAILED("Failed"),
-    INTERRUPTED("Interrupted"),
-    CANCELLED("Cancelled")
-}
-
-@Composable
-private fun PaymentCongratsHeader(
-    tag: ReceiptTag,
-    title: String,
-    subtitle: String
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .border(
-                    2.dp,
-                    when (tag) {
-                        ReceiptTag.DONE -> Accent
-                        ReceiptTag.PROCESSING -> TagProcessingFg
-                        ReceiptTag.FAILED -> TagWarnFg
-                        else -> Mute
-                    },
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
+    BottomUpSheet(onDismiss = { close(onBack) }) { slideDown ->
+        ResultBadge(result.tag)
+        Spacer(Modifier.height(Space.gap))
+        Column(
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+            },
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            when (tag) {
-                ReceiptTag.PROCESSING ->
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = TagProcessingFg
-                    )
-                ReceiptTag.DONE ->
-                    Icon(
-                        imageVector = Icons.Outlined.Check,
-                        contentDescription = null,
-                        tint = Accent,
-                        modifier = Modifier.size(26.dp)
-                    )
-                ReceiptTag.FAILED ->
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = null,
-                        tint = TagWarnFg,
-                        modifier = Modifier.size(26.dp)
-                    )
-                else ->
-                    Icon(
-                        imageVector = Icons.Outlined.Check,
-                        contentDescription = null,
-                        tint = Mute,
-                        modifier = Modifier.size(26.dp)
-                    )
-            }
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = title,
-                    color = when (tag) {
-                        ReceiptTag.DONE -> Accent
-                        ReceiptTag.PROCESSING -> TagProcessingFg
-                        ReceiptTag.FAILED -> TagWarnFg
-                        else -> Mute
-                    },
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                StatusTagChip(tag = tag)
-            }
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = subtitle,
+                result.title,
+                style = HomeType.section,
+                fontWeight = FontWeight.Bold,
+                color = Ink,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(Space.tight))
+            Text(
+                result.message,
+                style = HomeType.body,
                 color = Mute,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                textAlign = TextAlign.Center
             )
         }
-    }
-}
-
-@Composable
-private fun StatusTagChip(tag: ReceiptTag) {
-    val (bg, fg) = when (tag) {
-        ReceiptTag.PROCESSING -> TagProcessingBg to TagProcessingFg
-        ReceiptTag.DONE -> TagDoneBg to TagDoneFg
-        ReceiptTag.FAILED,
-        ReceiptTag.INTERRUPTED,
-        ReceiptTag.CANCELLED -> TagWarnBg to TagWarnFg
-    }
-    Text(
-        text = tag.label.uppercase(),
-        color = fg,
-        style = androidx.compose.ui.text.TextStyle(
-            fontSize = 10.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.5.sp,
-            lineHeight = 10.sp
-        ).asPillLabel(),
-        maxLines = 1,
-        modifier = Modifier
-            .clip(RoundedCornerShape(percent = 50))
-            .background(bg)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
-    )
-}
-
-@Composable
-private fun PaymentDetailsBox(
-    amount: String,
-    typeLabel: String,
-    toValue: String,
-    partyLabel: String,
-    idValue: String?,
-    account: String?,
-    startedLabel: String,
-    fromSource: MoneySource? = null,
-    fromLabel: String? = null
-) {
-    TicketDetailsFrame(title = "PAYMENT DETAILS", borderColor = DetailBorder) {
-            if (fromSource != null && fromLabel != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    WalletMark(fromSource, size = 28.dp)
-                    PaymentField(label = "From", value = fromLabel)
-                }
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                PaymentField(
-                    label = "Amount",
-                    value = amount,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                PaymentField(
-                    label = "Type",
-                    value = typeLabel,
-                    modifier = Modifier.width(96.dp),
-                    alignEnd = true
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(modifier = Modifier.fillMaxWidth()) {
-                PaymentField(
-                    label = "To",
-                    value = toValue,
-                    modifier = Modifier.weight(1f),
-                    cover = true
-                )
-                if (idValue != null) {
-                    Spacer(modifier = Modifier.width(12.dp))
-                    PaymentField(
-                        label = partyLabel,
-                        value = idValue,
-                        modifier = Modifier.width(110.dp),
-                        alignEnd = true,
-                        cover = true
-                    )
-                }
-            }
-
-            if (!account.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(16.dp))
-                PaymentField(label = "Account", value = account, cover = true)
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            PaymentField(label = "Date & Time", value = startedLabel)
-    }
-}
-
-@Composable
-private fun PaymentStub(
-    tag: ReceiptTag,
-    confirmCode: String?,
-    waitingOnSms: Boolean
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CardWhite)
-            .padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(110.dp)
-                .border(1.dp, Hairline, RoundedCornerShape(8.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            when (tag) {
-                ReceiptTag.PROCESSING ->
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(36.dp),
-                        strokeWidth = 3.dp,
-                        color = Accent
-                    )
-                ReceiptTag.DONE ->
+        Spacer(Modifier.height(Space.block))
+        MoneyDashedDivider()
+        Spacer(Modifier.height(Space.gap))
+        Text(
+            "Transaction details",
+            style = HomeType.rowTitle,
+            fontWeight = FontWeight.Bold,
+            color = Ink,
+            modifier = Modifier.fillMaxWidth()
+        )
+        MoneyDetailRow(
+            "Status",
+            result.statusLabel,
+            valueColor = result.tag.color(),
+            trailing = if (success) {
+                {
                     Icon(
-                        imageVector = Icons.Outlined.Check,
+                        Icons.Outlined.CheckCircle,
                         contentDescription = null,
                         tint = Income,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(16.dp)
                     )
-                ReceiptTag.FAILED ->
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = null,
-                        tint = Expense,
-                        modifier = Modifier.size(40.dp)
-                    )
-                else ->
-                    Text("—", color = Mute, fontSize = 18.sp)
+                }
+            } else {
+                null
+            }
+        )
+        MoneyDetailRow("To", toValue, private = true)
+        if (!account.isNullOrBlank()) MoneyDetailRow("Account", account, private = true)
+        MoneyDetailRow("Time", whenPaid.format(TimeFormat))
+        MoneyDetailRow("Date", whenPaid.format(DateFormat))
+        if (!confirmCode.isNullOrBlank()) {
+            MoneyDetailRow(
+                "Transaction ID",
+                confirmCode,
+                private = true,
+                valueStyle = receiptCodeStyle(),
+                modifier = Modifier.clickable(
+                    onClickLabel = "Copy transaction ID",
+                    role = Role.Button
+                ) { copyTransactionId(context, confirmCode) }
+            ) {
+                Icon(
+                    Icons.Outlined.ContentCopy,
+                    contentDescription = null,
+                    tint = Accent,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = when (tag) {
-                    ReceiptTag.DONE -> "Payment complete"
-                    ReceiptTag.PROCESSING -> "Waiting for confirmation"
-                    ReceiptTag.FAILED -> "Payment failed"
-                    ReceiptTag.INTERRUPTED -> "Not completed"
-                    ReceiptTag.CANCELLED -> "Cancelled"
-                },
-                color = when (tag) {
-                    ReceiptTag.DONE -> Ink
-                    ReceiptTag.FAILED,
-                    ReceiptTag.INTERRUPTED,
-                    ReceiptTag.CANCELLED -> Expense
-                    else -> Ink
-                },
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+        Spacer(Modifier.height(Space.gap))
+        MoneyDashedDivider()
+        Spacer(Modifier.height(Space.gap))
+        MoneyDetailRow("Amount", "$symbol ${formatKes(amount)}", strong = !success)
+        if (success) {
+            if (cost != null) {
+                MoneyDetailRow("Fee", if (cost == 0.0) "Free" else "$symbol ${formatKes(cost)}")
+            }
+            Spacer(Modifier.height(Space.gap))
+            MoneyDashedDivider()
+            Spacer(Modifier.height(Space.gap))
+            MoneyDetailRow(
+                "Total",
+                "$symbol ${formatKes(amount?.plus(cost ?: 0.0))}",
+                strong = true
             )
-            Spacer(modifier = Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(Space.section))
+        AccentWideButton(
+            onClick = { slideDown { if (canRetry) onRetry() else close(onDone) } },
+            height = 52.dp
+        ) {
             Text(
-                text = when {
-                    tag == ReceiptTag.FAILED -> "No money left your wallet"
-                    !confirmCode.isNullOrBlank() -> "Ref $confirmCode"
-                    waitingOnSms -> "Taking you home. The confirmation is taking a while"
-                    tag == ReceiptTag.PROCESSING -> "Updates when the SMS arrives"
-                    else -> "Return home when ready"
+                when {
+                    canRetry -> "Try again"
+                    success -> "Done"
+                    else -> "Close"
                 },
-                color = Mute,
-                fontSize = 12.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.recordingPrivacyCover(!confirmCode.isNullOrBlank())
+                style = HomeType.rowTitle
             )
+        }
+        if (canRetry) {
+            TextButton(onClick = { slideDown { close(onBack) } }) {
+                Text("Close", style = HomeType.label, color = Mute)
+            }
         }
     }
 }
 
 @Composable
-private fun PaymentField(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    alignEnd: Boolean = false,
-    cover: Boolean = false
-) {
-    TicketMetaField(
-        label = label,
-        value = value,
-        labelColor = LabelGrey,
-        modifier = modifier,
-        alignEnd = alignEnd,
-        cover = cover
-    )
+private fun PaymentResultTag.color(): Color = when (this) {
+    PaymentResultTag.SUCCESS -> Income
+    PaymentResultTag.FAILED -> Expense
+    PaymentResultTag.UNSURE -> Amber
+    PaymentResultTag.CANCELLED -> Mute
+    PaymentResultTag.WAITING -> Accent
+}
+
+/** Fixed spots as fractions of the badge box, so confetti never jumps between frames. */
+private val Confetti = listOf(
+    Offset(0.10f, 0.30f) to Color(0xFF3B82F6),
+    Offset(0.22f, 0.10f) to Color(0xFFF59E0B),
+    Offset(0.50f, 0.04f) to Color(0xFF8B5CF6),
+    Offset(0.78f, 0.12f) to Color(0xFFEF4444),
+    Offset(0.92f, 0.36f) to Color(0xFF22C55E),
+    Offset(0.06f, 0.62f) to Color(0xFFEF4444),
+    Offset(0.18f, 0.88f) to Color(0xFF22C55E),
+    Offset(0.82f, 0.88f) to Color(0xFF3B82F6),
+    Offset(0.95f, 0.66f) to Color(0xFFF59E0B)
+)
+
+@Composable
+private fun ResultBadge(tag: PaymentResultTag) {
+    val color = tag.color()
+    val pop = remember(tag) { Animatable(0.6f) }
+    LaunchedEffect(tag) {
+        pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+    }
+    Box(Modifier.size(112.dp).scale(pop.value), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(color.copy(alpha = 0.12f), radius = 42.dp.toPx())
+            drawCircle(color.copy(alpha = 0.25f), radius = 35.dp.toPx())
+            if (tag != PaymentResultTag.WAITING) drawCircle(color, radius = 28.dp.toPx())
+            if (tag == PaymentResultTag.SUCCESS) {
+                Confetti.forEachIndexed { i, (spot, ink) ->
+                    val at = Offset(spot.x * size.width, spot.y * size.height)
+                    if (i % 2 == 0) {
+                        drawCircle(ink, radius = 3.dp.toPx(), center = at)
+                    } else {
+                        drawLine(
+                            ink,
+                            start = at,
+                            end = at + Offset(7.dp.toPx(), 5.dp.toPx()),
+                            strokeWidth = 3.dp.toPx()
+                        )
+                    }
+                }
+            }
+        }
+        val icon = when (tag) {
+            PaymentResultTag.WAITING -> null
+            PaymentResultTag.SUCCESS -> Icons.Outlined.Check
+            PaymentResultTag.FAILED, PaymentResultTag.CANCELLED -> Icons.Outlined.Close
+            PaymentResultTag.UNSURE -> Icons.Outlined.PriorityHigh
+        }
+        if (icon == null) {
+            CircularProgressIndicator(Modifier.size(36.dp), color = color)
+        } else {
+            Icon(
+                icon,
+                contentDescription = null,
+                // Card colour keeps contrast in dark mode, where the greens are light.
+                tint = CardWhite,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+    }
 }
