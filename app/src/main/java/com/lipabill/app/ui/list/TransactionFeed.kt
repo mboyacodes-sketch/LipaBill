@@ -1,10 +1,11 @@
 package com.lipabill.app.ui.list
 
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,25 +17,24 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -43,24 +43,24 @@ import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.engage.SpendCategory
+import com.lipabill.app.ui.AccentWideButton
+import com.lipabill.app.ui.LipaFilterChip
 import com.lipabill.app.ui.components.CounterpartyAvatar
-import com.lipabill.app.ui.components.txAmountLook
+import com.lipabill.app.ui.components.txAmountColor
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.SheetTextEditor
+import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.Debit
 import com.lipabill.app.ui.theme.HomeType
-import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.OnPastel
+import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
-import com.lipabill.app.ui.theme.asPillLabel
 import com.lipabill.app.ui.util.InterceptSystemIme
 import com.lipabill.app.ui.util.categoryDisc
 import com.lipabill.app.ui.util.categoryInk
-import com.lipabill.app.ui.util.categoryWash
 import com.lipabill.app.ui.util.chipLabel
 import com.lipabill.app.ui.util.displayLabel
 import com.lipabill.app.ui.util.formatActivityTime
@@ -71,38 +71,48 @@ import com.lipabill.app.viewmodel.WalletAccount
 @Composable
 internal fun SectionHeader(
     title: String,
-    trailing: String? = null,
+    filterLabel: String? = null,
+    onFilter: () -> Unit = {},
     onOpen: (() -> Unit)? = null
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (onOpen != null) Modifier.clickable(onClick = onOpen)
-                else Modifier
-            ),
+        modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = title,
             style = HomeType.section,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (trailing != null) {
-            Text(
-                text = trailing,
-                style = HomeType.caption,
-                color = Mute
+        if (filterLabel != null) {
+            LipaFilterChip(
+                label = filterLabel,
+                selected = filterLabel != "Filter",
+                onClick = onFilter,
+                selectedContainer = SoftBlue,
+                selectedContent = Accent,
+                unselectedContainer = CardWhite,
+                unselectedContent = Mute
             )
-            Spacer(modifier = Modifier.width(2.dp))
         }
-        if (onOpen != null || trailing != null) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = Mute,
-                modifier = Modifier.size(20.dp)
-            )
+        if (onOpen != null) {
+            Row(
+                modifier = Modifier
+                    .clickable(role = Role.Button, onClick = onOpen)
+                    .heightIn(min = 40.dp)
+                    .padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = "See all", style = HomeType.caption, color = Mute)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Mute,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
@@ -168,9 +178,8 @@ internal fun TransactionRow(
     spendCategory: SpendCategory? = null,
     timeLabel: String? = null
 ) {
-    val amount = txAmountLook(tx)
     val fuliza = tx.type == TransactionType.FULIZA
-    val amountColor = if (amount.outgoingStyle) Debit else Income
+    val amountColor = txAmountColor(tx)
     val named = !tx.counterpartyName.isNullOrBlank()
     val title = tx.counterpartyName ?: tx.type.displayLabel()
     val categoryInk = tx.type.categoryInk()
@@ -199,59 +208,44 @@ internal fun TransactionRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.recordingPrivacyCover(named)
             )
+            val mute = Mute
+            val soft = Ink.copy(alpha = 0.62f)
+            val phone = tx.counterpartyPhone?.trim().orEmpty()
+            // One text instead of up to five: each extra Text is measured while scrolling.
+            val details = remember(tx, spendLabel, categoryInk, mute, soft) {
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = mute)) { append(tx.source.label) }
+                    withStyle(SpanStyle(color = categoryInk)) { append(" · ${tx.type.displayLabel()}") }
+                    if (!spendLabel.isNullOrBlank()) {
+                        withStyle(SpanStyle(color = mute)) { append(" · $spendLabel") }
+                    }
+                    withStyle(SpanStyle(color = soft)) {
+                        if (fuliza && tx.cost != null) append(" · fee ${formatKes(tx.cost)}")
+                        if (phone.isNotEmpty()) append(" · $phone")
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = tx.source.label,
+                    text = details,
                     style = HomeType.caption,
-                    color = Mute,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .recordingPrivacyCover(phone.isNotEmpty())
                 )
-                Text(
-                    text = " · ${tx.type.displayLabel()}",
-                    style = HomeType.caption,
-                    color = categoryInk,
-                    maxLines = 1
-                )
-                if (!spendLabel.isNullOrBlank()) {
-                    Text(
-                        text = " · $spendLabel",
-                        style = HomeType.caption,
-                        color = Mute,
-                        maxLines = 1
-                    )
-                }
-                if (fuliza && tx.cost != null) {
-                    Text(
-                        text = " · fee ${formatKes(tx.cost)}",
-                        style = HomeType.caption,
-                        color = Ink.copy(alpha = 0.62f),
-                        maxLines = 1
-                    )
-                }
-                val phone = tx.counterpartyPhone?.trim().orEmpty()
-                if (phone.isNotEmpty()) {
-                    Text(
-                        text = " · $phone",
-                        style = HomeType.caption,
-                        color = Ink.copy(alpha = 0.62f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .recordingPrivacyCover()
-                    )
-                }
                 Text(
                     text = " · ${timeLabel ?: formatActivityTime(tx.timestampMillis)}",
                     style = HomeType.caption,
-                    color = Ink.copy(alpha = 0.62f),
+                    color = soft,
                     maxLines = 1
                 )
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "${amount.prefix}${formatKes(tx.amount)}",
+            text = formatKes(tx.amount),
             style = HomeType.amount,
             color = amountColor,
             maxLines = 1,
@@ -279,7 +273,10 @@ internal fun LazyListScope.transactionFeed(
     pageMargin: Dp,
     sheetColor: Color?,
     headerShape: Shape? = null,
-    onSeeAll: (() -> Unit)? = null
+    onSeeAll: (() -> Unit)? = null,
+    availableSources: List<MoneySource> = emptyList(),
+    onSourceFilter: (MoneySource?) -> Unit = {},
+    onOpenFilter: () -> Unit = {}
 ) {
     fun Modifier.sheet(shape: Shape? = null): Modifier {
         val painted = when {
@@ -297,17 +294,25 @@ internal fun LazyListScope.transactionFeed(
                 .sheet(headerShape)
                 .padding(top = 10.dp)
         ) {
+            val activeCount = listOfNotNull(sourceFilter, typeFilter).size
+            val canFilter = availableTypes.size > 1 || availableSources.size > 1 || activeCount > 0
             SectionHeader(
                 title = account.ledgerTitle,
-                trailing = if (onSeeAll != null) "See all" else null,
+                filterLabel = when {
+                    !canFilter -> null
+                    activeCount > 0 -> "Filter $activeCount"
+                    else -> "Filter"
+                },
+                onFilter = onOpenFilter,
                 onOpen = onSeeAll
             )
-            if (availableTypes.size > 1) {
+            if (activeCount > 0) {
                 Spacer(modifier = Modifier.height(8.dp))
-                CategoryFilterRow(
-                    types = availableTypes,
-                    selected = typeFilter,
-                    onSelect = onTypeFilter
+                ActiveFilters(
+                    source = sourceFilter,
+                    onClearSource = { onSourceFilter(null) },
+                    type = typeFilter,
+                    onClearType = { onTypeFilter(null) }
                 )
             }
             if (searchOpen) {
@@ -357,9 +362,9 @@ internal fun LazyListScope.transactionFeed(
                 },
                 filterHint = when {
                     typeFilter != null ->
-                        "Tap ${typeFilter.chipLabel()} again to show everything."
+                        "Remove the ${typeFilter.chipLabel()} filter to show more."
                     sourceFilter != null ->
-                        "Tap ${sourceFilter.label} again to show everything."
+                        "Remove the ${sourceFilter.label} filter to show more."
                     else -> null
                 },
                 account = account,
@@ -370,7 +375,7 @@ internal fun LazyListScope.transactionFeed(
         }
     } else {
         grouped.forEach { day ->
-            item(key = "day-${day.date}") {
+            item(key = "day-${day.date}", contentType = "day") {
                 Text(
                     text = day.label,
                     style = HomeType.label,
@@ -381,52 +386,13 @@ internal fun LazyListScope.transactionFeed(
                         .padding(top = 14.dp, bottom = 2.dp)
                 )
             }
-            items(items = day.items, key = { it.id }) { row ->
+            items(items = day.items, key = { it.id }, contentType = { "tx" }) { row ->
                 TransactionRow(
                     tx = row.tx,
                     onClick = { onOpenTransaction(row.id) },
                     modifier = Modifier.fillMaxWidth().sheet(),
                     spendCategory = row.spendCategory,
                     timeLabel = row.timeLabel
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun CategoryFilterRow(
-    types: List<TransactionType>,
-    selected: TransactionType?,
-    onSelect: (TransactionType?) -> Unit
-) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        types.forEach { type ->
-            val selectedType = type == selected
-            val ink = type.categoryInk()
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selectedType) type.categoryWash() else Color.Transparent)
-                    .clickable { onSelect(if (selectedType) null else type) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(ink.copy(alpha = if (selectedType) 1f else 0.55f))
-                )
-                Text(
-                    text = type.chipLabel(),
-                    style = HomeType.caption.asPillLabel(),
-                    color = if (selectedType) ink else Mute,
-                    maxLines = 1
                 )
             }
         }
@@ -481,7 +447,7 @@ internal fun EmptyState(
             }
         } else if (!hasPermission && !searching) {
             Spacer(modifier = Modifier.height(Space.block))
-            Button(onClick = onAllowSms) {
+            AccentWideButton(onClick = onAllowSms) {
                 Text("Allow SMS to see your transactions")
             }
         }
