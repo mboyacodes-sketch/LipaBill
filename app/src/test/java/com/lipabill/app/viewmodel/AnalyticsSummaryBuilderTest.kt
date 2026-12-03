@@ -227,9 +227,10 @@ class AnalyticsSummaryBuilderTest {
         )
         val both = mpesaFibre + airtelDstv + listOf(recentShop)
         val marks = InsightMarks()
+        // 30 days always holds the last 7. "This month" does not in its first few days.
         val month = buildAnalyticsSummary(
             both,
-            AnalyticsRangeState(AnalyticsRange.THIS_MONTH, null, null, null),
+            AnalyticsRangeState(AnalyticsRange.DAYS_30, null, null, null),
             WalletAccount.MPESA,
             marks
         )
@@ -247,13 +248,13 @@ class AnalyticsSummaryBuilderTest {
 
         val mpesaOnly = buildAnalyticsSummary(
             both.filter { it.source == MoneySource.MPESA },
-            AnalyticsRangeState(AnalyticsRange.THIS_MONTH, null, null, null),
+            AnalyticsRangeState(AnalyticsRange.DAYS_30, null, null, null),
             WalletAccount.MPESA,
             marks
         )
         val airtelOnly = buildAnalyticsSummary(
             both.filter { it.source == MoneySource.AIRTEL_MONEY },
-            AnalyticsRangeState(AnalyticsRange.THIS_MONTH, null, null, null),
+            AnalyticsRangeState(AnalyticsRange.DAYS_30, null, null, null),
             WalletAccount.MPESA,
             marks
         )
