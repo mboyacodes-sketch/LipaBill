@@ -1,6 +1,5 @@
 package com.lipabill.app.ui.sheet
 
-import com.lipabill.app.ui.AccentWideButton
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,7 +39,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -51,22 +48,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.lipabill.app.ui.adapt.LocalWindowForm
 import com.lipabill.app.ui.adapt.WindowHeight
 import com.lipabill.app.ui.adapt.WindowWidth
 import com.lipabill.app.ui.adapt.moneySheetAmountKeyHeight
 import com.lipabill.app.ui.components.BalanceAmountRow
-import com.lipabill.app.ui.components.WalletMark
-import com.lipabill.app.ussd.PaymentWallet
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.util.SecureKeyboardWindow
 import com.lipabill.app.ui.util.rememberKeyPressHaptic
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.OnAccent
 import com.lipabill.app.ui.theme.OnPastel
-import com.lipabill.app.ui.theme.ContentMaxWidth
 import kotlinx.coroutines.delay
 import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.Hairline
@@ -862,86 +854,6 @@ private fun KeypadKey(
             )
         } else {
             Text(label, style = HomeType.greeting, color = fg)
-        }
-    }
-}
-
-@Composable
-fun MoneyConfirmDialog(
-    amountLabel: String,
-    detail: String,
-    confirmLabel: String = "Confirm",
-    note: String = "You’ll enter your PIN on LipaBill’s secure keypad.",
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-    /** Wallet that will dial, shown so the user confirms which SIM pays. */
-    from: PaymentWallet? = null
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 28.dp, vertical = 24.dp)
-                .widthIn(max = ContentMaxWidth)
-                .shadow(12.dp, RoundedCornerShape(28.dp), spotColor = Color.Black.copy(alpha = 0.12f))
-                .clip(RoundedCornerShape(28.dp))
-                .background(CardWhite)
-                .padding(horizontal = Space.page + Space.block, vertical = Space.section + Space.block),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = amountLabel,
-                style = SheetHeroAmountStyle,
-                color = Ink,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(Space.block))
-            Text(
-                text = detail,
-                style = HomeType.rowTitle,
-                color = Ink,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.recordingPrivacyCover(detail.isNotBlank())
-            )
-            if (from != null) {
-                Spacer(modifier = Modifier.height(Space.block))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    WalletMark(from.ledgerSource, size = 22.dp)
-                    Text(
-                        text = "From ${from.badge}",
-                        style = HomeType.label,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Ink
-                    )
-                }
-            }
-            if (note.isNotBlank()) {
-                Spacer(modifier = Modifier.height(Space.gap))
-                Text(
-                    text = note,
-                    style = HomeType.caption,
-                    color = Mute,
-                    textAlign = TextAlign.Center
-                )
-            }
-            Spacer(modifier = Modifier.height(Space.section))
-            AccentWideButton(onClick = onConfirm, height = 52.dp) {
-                Text(confirmLabel, style = HomeType.rowTitle)
-            }
-            Spacer(modifier = Modifier.height(Space.tight))
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", style = HomeType.label, color = Mute)
-            }
         }
     }
 }
