@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -82,6 +83,9 @@ import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
+import com.lipabill.app.ui.theme.LipaColors
+import com.lipabill.app.ui.theme.LipaPalette
+import com.lipabill.app.ui.theme.LocalLipaColors
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.viewmodel.WalletCardUi
 import kotlinx.coroutines.launch
@@ -101,45 +105,53 @@ private const val TILT_DEADBAND = 0.04f
 /** Smallest lean change worth a redraw. */
 private const val TILT_STEP = 0.015f
 
-/** App navy / mist — cards sit in the same family as SoftBlue + Accent. */
-private val CardNavy = Color(0xFF2F4A6E)
-private val CardNavyDeep = Color(0xFF1E3148)
-private val CardMist = Color(0xFFE8EEF5)
-private val CardPaper = Color(0xFFF7F8FA)
-
 /** Colours for one wallet's card: navy face with a soft brand wash. */
 data class WalletCardInk(
     val base: Color,
     val deep: Color,
     val accent: Color,
     val primary: Color,
-    val muted: Color
+    val muted: Color,
+    val mist: Color
 ) {
     val highlight: Color get() = accent
     val secondary: Color get() = accent
 
     val face: Brush get() = Brush.linearGradient(
-        listOf(deep, base, lerp(base, CardMist, 0.18f))
+        listOf(deep, base, lerp(base, mist, 0.18f))
     )
 
     /** Solid band a card shows while it waits behind the front one ([depth] 1 = next, 2 = after). */
     fun layer(depth: Float): Color {
-        val next = lerp(base, CardMist, 0.42f)
-        val after = lerp(base, CardMist, 0.72f)
+        val next = lerp(base, mist, 0.42f)
+        val after = lerp(base, mist, 0.72f)
         return if (depth <= 1f) next else lerp(next, after, (depth - 1f).coerceIn(0f, 1f))
     }
 }
 
-fun walletCardInk(source: MoneySource): WalletCardInk {
+fun walletCardInk(
+    source: MoneySource,
+    colors: LipaColors = LipaPalette.Light
+): WalletCardInk {
     val brand = walletBrand(source).fill
+    val navy = colors.accent
+    val navyDeep = lerp(colors.canvas, colors.accent, 0.92f)
+    // SoftBlue is a light wash in day mode and a dark surface in night — labels need
+    // a light mist on the navy face in both themes.
+    val faceMist = colors.softBlue
+    val night = colors.canvas.luminance() < 0.25f
+    val labelMist = if (night) colors.onAccent else colors.softBlue
+    val paper = colors.onAccent
     // Keep MNO identity as a wash on LipaBill navy, not a neon face.
+    // Night labels stay pure onAccent — brand wash on yellow MNOs failed 4.5:1.
     return WalletCardInk(
-        base = lerp(CardNavy, brand, 0.20f),
-        deep = lerp(CardNavyDeep, brand, 0.14f),
-        accent = lerp(CardMist, brand, 0.22f),
-        primary = CardPaper,
-        // 0.92: small labels keep 4.5:1 on the lighter washes (MTN yellow).
-        muted = CardMist.copy(alpha = 0.92f)
+        base = lerp(navy, brand, if (night) 0.12f else 0.20f),
+        deep = lerp(navyDeep, brand, if (night) 0.08f else 0.14f),
+        accent = if (night) labelMist else lerp(labelMist, brand, 0.22f),
+        primary = paper,
+        // Day: slight translucency on mist. Night: solid onAccent (alpha sinks contrast).
+        muted = if (night) labelMist else labelMist.copy(alpha = 0.92f),
+        mist = faceMist
     )
 }
 
@@ -158,6 +170,7 @@ fun WalletCardStack(
     onFlip: () -> Unit,
     onOpenRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Blank hides the hint row (after first home visit). */
     flipHint: String = "Tilt, tap to flip",
     /** Tests only: freezes a leftward shuffle at this progress (0..1). */
     swipePreview: Float? = null,
@@ -388,13 +401,23 @@ fun WalletCardStack(
             }
             Spacer(modifier = Modifier.height(10.dp))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(Icons.Outlined.Sync, contentDescription = null, tint = Mute, modifier = Modifier.size(16.dp))
-            Text(
-                text = if (multiple) "$flipHint, swipe to switch" else flipHint,
-                style = HomeType.caption,
-                color = Mute
-            )
+        if (flipHint.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Sync,
+                    contentDescription = null,
+                    tint = Mute,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (multiple) "$flipHint, swipe to switch" else flipHint,
+                    style = HomeType.caption,
+                    color = Mute
+                )
+            }
         }
     }
 }
@@ -452,7 +475,8 @@ private fun StackCard(
     back: @Composable ColumnScope.(WalletCardUi, WalletCardInk) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val ink = remember(card.source) { walletCardInk(card.source) }
+    val colors = LocalLipaColors.current
+    val ink = remember(card.source, colors) { walletCardInk(card.source, colors) }
     val pose = deckPose(depth)
     val band = depth.coerceIn(0f, 1f)
     val lean = 1f - band
@@ -599,11 +623,7 @@ private fun CardFace(card: WalletCardUi, ink: WalletCardInk, onOpenRequest: (() 
                     Spacer(modifier = Modifier.height(4.dp))
                     BalanceAmountRow(
                         balance = card.balance,
-                        amountStyle = TextStyle(
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.5.sp
-                        ),
+                        amountStyle = HomeType.cardBalance,
                         contentColor = ink.primary
                     )
                 }
