@@ -630,7 +630,9 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             spendCategoryOverrides = overrides,
             grouped = applySpendOverrides(list.grouped, overrides)
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, TransactionListUiState())
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, TransactionListUiState())
 
     /** Balance-only for money sheets — avoids recomposing on list/search churn. */
     val latestBalance: StateFlow<Double?> = listBody
@@ -907,6 +909,14 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             } else {
                 com.lipabill.app.engage.RecurringChoice.Dismissed
             }
+        )
+    }
+
+    /** Undo for "Not a bill": back to how the payee was marked before. */
+    fun undoNotABill(key: String, wasWatched: Boolean) {
+        app.setRecurringChoice(
+            key,
+            if (wasWatched) com.lipabill.app.engage.RecurringChoice.Confirmed else null
         )
     }
 
