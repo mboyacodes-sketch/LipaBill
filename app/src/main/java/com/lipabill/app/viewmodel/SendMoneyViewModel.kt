@@ -1,5 +1,8 @@
 package com.lipabill.app.viewmodel
 
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -67,13 +70,20 @@ class SendMoneyViewModel(application: Application) : AndroidViewModel(applicatio
     private val recentSends = app.repository.observeRecentSends()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Counted when sends change, not on every key press. */
+    private val monthCounts = recentSends
+        .map { monthlySendCounts(it, LocalDate.now(), ZoneId.systemDefault()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val uiState: StateFlow<SendMoneyUiState> = combine(
         combine(txContacts, query, selected, amountInput) { tx, q, sel, amount ->
             RecipientDraft(tx, q, sel, amount)
         },
         _gates,
-        recentSends
-    ) { draft, gates, past ->
+        recentSends,
+        monthCounts
+    ) { draft, gates, past, counts ->
         val trimmed = draft.query.trim()
         val filtered = filterRecipientSearch(draft.tx, trimmed)
         val amountOk = RepeatTransactionViewModel.parseAmount(draft.amount) != null
@@ -82,7 +92,6 @@ class SendMoneyViewModel(application: Application) : AndroidViewModel(applicatio
         val probeOk = detailsOk && buildProbe(draft.selected, trimmed) != null
         val phone = draft.selected?.normalizedPhone ?: UssdMenuBuilder.normalizePhoneNumber(trimmed)
         val parsedAmount = RepeatTransactionViewModel.parseAmount(draft.amount)
-        val counts = monthlySendCounts(past, LocalDate.now(), ZoneId.systemDefault())
         val simReady = gates.needsPhoneStatePermission || gates.hasEligiblePaySim
         val lineReady = !gates.requiresExplicitLinePick ||
             gates.sessionPickedSubscriptionId != null
