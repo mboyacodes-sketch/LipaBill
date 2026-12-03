@@ -25,7 +25,9 @@
         <item name="behavior_expandedOffset">0dp</item>
         <item name="shapeAppearance">@style/ShapeAppearance.LipaBill.BottomSheet</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.LipaBill.BottomSheet</item>
-        <item name="backgroundTint">@android:color/white</item>
+        <!-- The sheet content paints itself. Any colour here shows as a bar above it in dark mode. -->
+        <item name="backgroundTint">@android:color/transparent</item>
+        <item name="android:elevation">0dp</item>
         <item name="shouldRemoveExpandedCorners">false</item>
     </style>
 
