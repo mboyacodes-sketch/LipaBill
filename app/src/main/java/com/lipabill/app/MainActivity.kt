@@ -1,5 +1,9 @@
 package com.lipabill.app
 
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.window.DialogProperties
+import androidx.navigation.compose.dialog
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -81,6 +85,7 @@ import com.lipabill.app.ui.navigation.Route
 import com.lipabill.app.update.AppUpdates
 import com.lipabill.app.ui.permissions.AccessibilityPreferred
 import com.lipabill.app.ui.permissions.FirstRunPage
+import com.lipabill.app.ui.permissions.shouldOfferPostNotifications
 import com.lipabill.app.ui.permissions.HibernationExemptionPrompt
 import com.lipabill.app.ui.permissions.OemSurvivalPrompt
 import com.lipabill.app.ui.permissions.OemSurvivalHelper
@@ -920,6 +925,10 @@ private fun AuthenticatedApp(
                 }
             }
             navigateHome()
+            // After the result sheet is gone: opening this page sooner would close the sheet.
+            if (context.shouldOfferPostNotifications()) {
+                openConsent(FirstRunPage.Notifications)
+            }
         }
     }
 
@@ -1622,19 +1631,22 @@ private fun AuthenticatedApp(
                 )
             }
         }
-        composable(
+        // A dialog destination keeps Home drawn behind the result sheet.
+        dialog(
             route = Route.Processing.pattern,
-            arguments = listOf(navArgument("auditId") { type = NavType.LongType })
+            arguments = listOf(navArgument("auditId") { type = NavType.LongType }),
+            dialogProperties = DialogProperties(usePlatformDefaultWidth = false)
         ) { entry ->
-            val auditId = entry.arguments?.getLong("auditId") ?: return@composable
-            BackHandler { navigateHomeAfterDemoReceipt() }
-            AdaptiveFrame(expandedMax = 720.dp) {
-                ProcessingReceiptScreen(
-                    auditId = auditId,
-                    onDone = { navigateHomeAfterDemoReceipt() },
-                    onBack = { navigateHomeAfterDemoReceipt() }
-                )
-            }
+            val auditId = entry.arguments?.getLong("auditId") ?: return@dialog
+            // The sheet draws its own scrim; this empty host must not dim twice.
+            val hostWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            SideEffect { hostWindow?.setDimAmount(0f) }
+            ProcessingReceiptScreen(
+                auditId = auditId,
+                onDone = { navigateHomeAfterDemoReceipt() },
+                onBack = { navigateHomeAfterDemoReceipt() },
+                onRetry = { restoreAmountAfterPinCancel() }
+            )
         }
         if (BuildConfig.DEBUG) {
             composable(
