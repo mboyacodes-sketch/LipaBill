@@ -65,6 +65,11 @@ class SecurePreferences(context: Context) {
         get() = prefs.getBoolean(KEY_A11Y_ONBOARDING_SEEN, false)
         set(value) = prefs.edit().putBoolean(KEY_A11Y_ONBOARDING_SEEN, value).apply()
 
+    /** Home wallet deck flip/swipe hint shown once, then hidden. */
+    var walletDeckHintSeen: Boolean
+        get() = prefs.getBoolean(KEY_WALLET_DECK_HINT_SEEN, false)
+        set(value) = prefs.edit().putBoolean(KEY_WALLET_DECK_HINT_SEEN, value).apply()
+
     /**
      * True after the user has successfully enabled LipaBill Accessibility.
      * Survives APK updates (`adb install -r` / Play update). Cleared when the
@@ -665,6 +670,7 @@ class SecurePreferences(context: Context) {
         private const val KEY_INBOX_FULLY_SCANNED_SOURCES = "inbox_fully_scanned_sources_v1"
         private const val KEY_REPEAT_ENABLED = "repeat_feature_enabled"
         private const val KEY_A11Y_ONBOARDING_SEEN = "a11y_onboarding_seen"
+        private const val KEY_WALLET_DECK_HINT_SEEN = "wallet_deck_hint_seen"
         private const val KEY_A11Y_PREFERRED_ON = "a11y_preferred_on"
         private const val KEY_PREFERRED_SIM_SUB_ID = "preferred_sim_subscription_id"
         private const val KEY_UI_FONT_SIZE_SP = "ui_font_size_sp_v2"
