@@ -602,7 +602,10 @@ fun TransactionListScreen(
                     onSeeAll = { showAllTransactions() },
                     availableSources = filterSources,
                     onSourceFilter = viewModel::setSourceFilter,
-                    onOpenFilter = ::openFilter
+                    onOpenFilter = ::openFilter,
+                    isScanning = state.isScanning,
+                    onRescan = onRescan,
+                    onOpenSettings = onOpenSettings
                 )
                 item(key = "tx-sheet-tail") {
                     Spacer(
@@ -779,7 +782,10 @@ private fun HomeExpandedPane(
                         sheetColor = null,
                         availableSources = availableSources,
                         onSourceFilter = onSourceFilter,
-                        onOpenFilter = onOpenFilter
+                        onOpenFilter = onOpenFilter,
+                        isScanning = isScanning,
+                        onRescan = onRescan,
+                        onOpenSettings = onOpenSettings
                     )
                 }
             }
