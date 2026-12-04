@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.sheet
 
 import android.app.Dialog
+import android.animation.ValueAnimator
 import android.content.Context
 import android.view.Gravity
 import android.view.View
@@ -56,6 +57,8 @@ fun Fragment.themedComposeView(content: @Composable () -> Unit): View {
  */
 fun newExpandedBottomSheetDialog(context: Context, themeResId: Int): BottomSheetDialog {
     return object : BottomSheetDialog(context, themeResId) {
+        private var blurAdded = false
+
         init {
             secureMoneyWindow(window, context)
         }
@@ -63,6 +66,10 @@ fun newExpandedBottomSheetDialog(context: Context, themeResId: Int): BottomSheet
         override fun onStart() {
             super.onStart()
             expandForComposeContent()
+            if (!blurAdded) {
+                blurAdded = true
+                blurAppBehindSheet()
+            }
         }
     }
 }
@@ -136,6 +143,28 @@ fun BottomSheetDialog.expandForComposeContent() {
         behavior.state = BottomSheetBehavior.STATE_EXPANDED
         sheet.post { applyVisibleBand() }
     }
+}
+
+/** Blur the app behind the sheet: fades in on open, clears as the sheet is dragged away. */
+private fun BottomSheetDialog.blurAppBehindSheet() {
+    val window = window ?: return
+    val blur = BlurBehind(window)
+    ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = BlurFadeMillis.toLong()
+        addUpdateListener { blur.set(it.animatedValue as Float) }
+        start()
+    }
+    val sheet = findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
+    BottomSheetBehavior.from(sheet).addBottomSheetCallback(
+        object : BottomSheetBehavior.BottomSheetCallback() {
+            override fun onStateChanged(bottomSheet: View, newState: Int) = Unit
+
+            // Below 0 means the sheet is on its way off screen (-1 = gone).
+            override fun onSlide(bottomSheet: View, slideOffset: Float) {
+                if (slideOffset < 0f) blur.set(1f + slideOffset)
+            }
+        }
+    )
 }
 
 private fun secureMoneyWindow(window: Window?, context: Context) {
