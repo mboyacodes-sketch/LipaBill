@@ -184,6 +184,8 @@ fun SettingsScreen(
                 SettingsChoiceBlock(
                     title = "Country",
                     hint = when {
+                        BuildConfig.DEBUG ->
+                            "Test app: any country can be picked. Tracking money in ${state.region.label}."
                         state.simRegions.isNotEmpty() ->
                             "Only countries of the SIMs in this phone. Tracking money in ${state.region.label}."
                         state.region.canSendPay ->
