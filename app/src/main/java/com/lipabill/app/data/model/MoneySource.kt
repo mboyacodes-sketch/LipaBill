@@ -12,6 +12,8 @@ enum class MoneySource(val label: String, val addressLikes: List<String>) {
     MIXX("Mixx", listOf("%MIXX%", "%TIGO%", "%YAS%")),
     HALOPESA("HaloPesa", listOf("%HALOPESA%", "%HALOTEL%")),
     MTN_MOMO("MTN MoMo", listOf("%MTN%")),
+    // Ethio telecom texts come from the short code 127 (exact match, not %127%).
+    TELEBIRR("telebirr", listOf("127", "%TELEBIRR%")),
     KCB("KCB", listOf("%KCB%")),
     EQUITY("Equity", listOf("%EQUITY%")),
     COOP("Co-op", listOf("%COOP%", "%CO-OP%")),
@@ -31,7 +33,11 @@ enum class MoneySource(val label: String, val addressLikes: List<String>) {
     NMB("NMB", listOf("%NMB%")),
     NBC("NBC", listOf("%NBC%")),
     CENTENARY("Centenary", listOf("%CENTENARY%")),
-    BK("Bank of Kigali", listOf("%BK%", "%BKIGALI%", "%BANKOFKIGALI%"));
+    BK("Bank of Kigali", listOf("%BK%", "%BKIGALI%", "%BANKOFKIGALI%")),
+    CBE("CBE", listOf("CBE", "%CBEBIRR%", "%CBE BIRR%", "%COMMERCIALBANK%")),
+    AWASH("Awash Bank", listOf("%AWASH%")),
+    DASHEN("Dashen Bank", listOf("%DASHEN%")),
+    ABYSSINIA("Bank of Abyssinia", listOf("BOA", "%ABYSSINIA%"));
 
     val isWallet: Boolean
         get() = when (this) {
@@ -41,7 +47,8 @@ enum class MoneySource(val label: String, val addressLikes: List<String>) {
             EQUITEL,
             MIXX,
             HALOPESA,
-            MTN_MOMO -> true
+            MTN_MOMO,
+            TELEBIRR -> true
             else -> false
         }
 
@@ -86,6 +93,11 @@ enum class MoneySource(val label: String, val addressLikes: List<String>) {
                 "NBCBANK", "NBCTZ" -> NBC
                 "CENTENARY", "CENTENARYBANK" -> CENTENARY
                 "BKIGALI", "BANKOFKIGALI", "BK" -> BK
+                "127", "TELEBIRR", "ETHIOTELECOM" -> TELEBIRR
+                "CBE", "CBEBIRR", "COMMERCIALBANKOFETHIOPIA" -> CBE
+                "AWASH", "AWASHBANK" -> AWASH
+                "DASHEN", "DASHENBANK" -> DASHEN
+                "BOA", "ABYSSINIA", "BANKOFABYSSINIA" -> ABYSSINIA
                 else -> null
             }
         }
