@@ -83,6 +83,8 @@ enum class EventSkyline(val label: String, internal val keywords: List<String>) 
             AppRegion.UGANDA -> KAMPALA
             AppRegion.TANZANIA -> DAR
             AppRegion.RWANDA -> KIGALI
+            // No Addis Ababa drawing yet: the plain city view.
+            AppRegion.ETHIOPIA -> CITY
         }
 
         /** First city whose keyword appears in [text]; specific cities win over the stadium fallback. */
