@@ -1,5 +1,7 @@
 package com.lipabill.app.viewmodel
 
+import com.lipabill.app.BuildConfig
+
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -234,7 +236,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             lockedSources = lockedLedgerSources(region, lines, phoneAccess = !needsPerm),
             walletNumberHints = if (needsPerm) emptyMap() else simWalletNumberHints(region, lines),
             simRegions = simRegions,
-            selectableRegions = selectableAppRegions(simRegions, region)
+            // Test builds can pick any country; the store app only offers SIM countries.
+            selectableRegions = if (BuildConfig.DEBUG) {
+                AppRegion.entries.toSet()
+            } else {
+                selectableAppRegions(simRegions, region)
+            }
         )
     }
 }
