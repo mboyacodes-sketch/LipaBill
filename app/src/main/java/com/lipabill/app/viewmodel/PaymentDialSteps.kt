@@ -8,6 +8,7 @@ import com.lipabill.app.data.prefs.SecurePreferences
 import com.lipabill.app.ussd.PaymentDialResolver
 import com.lipabill.app.ussd.PaymentWallet
 import com.lipabill.app.ussd.RepeatTransactionCoordinator
+import com.lipabill.app.ussd.SiblingLineRetry
 import com.lipabill.app.ussd.SimLine
 
 /** Steps shared by the Send, Pay and Repeat sheets once the user has filled in who and how much. */
@@ -31,6 +32,24 @@ interface PaymentLineState {
     val missingPaySimMessage: String get() = lines.missingPaySimMessage
     val requiresExplicitLinePick: Boolean get() = lines.requiresExplicitLinePick
     val explicitLinePickMessage: String? get() = lines.explicitLinePickMessage
+
+    /** Line the user picked on this sheet; required when [requiresExplicitLinePick]. */
+    val sessionPickedSubscriptionId: Int?
+
+    /** Both SIMs share a network and the user has not picked one yet. */
+    val needsLinePick: Boolean get() = requiresExplicitLinePick && sessionPickedSubscriptionId == null
+
+    /** What to tell the user while [needsLinePick]; null once a line is picked. */
+    val linePickMessage: String?
+        get() = if (needsLinePick) explicitLinePickMessage ?: "Pick which SIM pays." else null
+
+    /** Settings must be opened before a dial: a line pick, or a saved SIM on a dual-SIM phone. */
+    val needsSimSetup: Boolean
+        get() = if (requiresExplicitLinePick) {
+            sessionPickedSubscriptionId == null
+        } else {
+            simLines.size > 1 && !hasSavedSimPreference
+        }
 }
 
 /** What a sheet shows before the first line check finishes. */
@@ -84,6 +103,29 @@ internal fun RepeatTransactionCoordinator.startPaymentDial(
     ) ?: return null
     val status = startDialWithStatus(prepared, preferences, target.subscriptionId, simLines) ?: return null
     return DialStarted(target.subscriptionId, target.wallet, status)
+}
+
+/**
+ * Starts a sheet's dial on the picked line (else the selected one) and remembers it for a
+ * sibling-line retry. Null when a line still needs picking or the dial could not start.
+ */
+internal fun RepeatTransactionCoordinator.startSheetDial(
+    prepared: RepeatTransactionCoordinator.PreparedRepeat,
+    preferences: SecurePreferences,
+    state: PaymentLineState,
+    preferredSource: MoneySource?
+): DialStarted? {
+    if (state.needsLinePick) return null
+    val started = startPaymentDial(
+        prepared,
+        preferences,
+        state.region,
+        state.simLines,
+        state.sessionPickedSubscriptionId ?: state.selectedSubscriptionId,
+        preferredSource = preferredSource
+    ) ?: return null
+    SiblingLineRetry.noteTried(started.subscriptionId)
+    return started
 }
 
 /** A typed-in payment as a ledger-shaped draft (code `MANUAL-<kind>-<time>`, no balance yet). */
