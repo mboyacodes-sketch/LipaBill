@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launcher + Settings app title so it sits next to production LipaBill. -->
+    <string name="app_name">LipaBill Debug</string>
+</resources>
