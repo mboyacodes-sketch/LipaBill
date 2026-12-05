@@ -107,6 +107,31 @@ class LineGatedSourcesTest {
     }
 
     @Test
+    fun foreignSimWithTheSameNameDoesNotUnlockAWallet() {
+        val airtelUg = line(4, "Airtel", 641, 6)
+        assertEquals(
+            setOf(MoneySource.KCB, MoneySource.EQUITY),
+            LineGatedSources.usable(AppRegion.KENYA, chosen, listOf(airtelUg))
+        )
+        // A Kenyan Safaricom SIM is not an M-PESA Ethiopia line.
+        assertEquals(null, LineGatedSources.sourceFor(AppRegion.ETHIOPIA, safaricom))
+    }
+
+    @Test
+    fun ethiopiaWalletsFollowTheirNetworks() {
+        val safaricomEt = line(5, "Safaricom", 636, 7)
+        val ethio = line(6, "ethio telecom", 636, 1)
+        assertEquals(MoneySource.MPESA, LineGatedSources.sourceFor(AppRegion.ETHIOPIA, safaricomEt))
+        assertEquals(MoneySource.TELEBIRR, LineGatedSources.sourceFor(AppRegion.ETHIOPIA, ethio))
+    }
+
+    @Test
+    fun nameStillWorksWhenThePhoneHidesTheCountry() {
+        val unknown = line(7, "Airtel", null, null)
+        assertEquals(MoneySource.AIRTEL_MONEY, LineGatedSources.sourceFor(AppRegion.KENYA, unknown))
+    }
+
+    @Test
     fun ugandaGatesAirtelAndMtn() {
         val airtelUg = line(4, "Airtel", 641, 6)
         val picked = setOf(MoneySource.MTN_MOMO, MoneySource.AIRTEL_MONEY, MoneySource.STANBIC)

@@ -1,18 +1,21 @@
 package com.lipabill.app.ui.pay
 
+import com.lipabill.app.ui.send.SendSearchResultsOverlay
+import com.lipabill.app.ui.send.SendSearchMatch
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.TextButton
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,7 +42,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,21 +63,15 @@ import com.lipabill.app.ui.sheet.rememberMoneySheetAccess
 import com.lipabill.app.ui.sheet.rememberPhoneContactPicker
 import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.sheet.runMoneySheetPrimaryCta
-import com.lipabill.app.ui.sheet.sameParty
 import com.lipabill.app.ui.sheet.sheetName
 import com.lipabill.app.ui.sheet.themedComposeView
 import com.lipabill.app.ui.theme.Accent
-import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
-import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.OnAccent
 import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
-import com.lipabill.app.ui.theme.asPillLabel
-import com.lipabill.app.ui.LipaChipHeight
 import com.lipabill.app.ui.util.InterceptSystemIme
 import com.lipabill.app.ui.util.formatMoneyInputLabel
 import com.lipabill.app.ui.util.hideKeyboard
@@ -153,6 +149,8 @@ fun PayMoneySheetContent(
     var editingDestination by remember {
         mutableStateOf(!payVm.consumeResumeOnAmountStep())
     }
+    // Saved businesses and people show only while typing, never after one is picked.
+    var suggesting by remember { mutableStateOf(false) }
     var fillNote by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val sheetAccess = rememberMoneySheetAccess { payVm.refreshGates() }
@@ -176,6 +174,7 @@ fun PayMoneySheetContent(
 
     fun dismissTextKeyboard() {
         focusedField = null
+        suggesting = false
         focusManager.clearFocus(force = true)
         hideKeyboard(focusManager, keyboard)
     }
@@ -208,6 +207,7 @@ fun PayMoneySheetContent(
      */
     fun claimPaybillPaste(raw: String): Boolean {
         if (!payVm.applyPaybillPaste(raw)) return false
+        suggesting = false
         fillNote = "Paybill details filled from your paste"
         if (payVm.consumeResumeOnAmountStep()) {
             focusAmount()
@@ -228,6 +228,7 @@ fun PayMoneySheetContent(
     }
 
     fun pushField(field: PayFocusedField, text: String) {
+        suggesting = field != PayFocusedField.Account
         when (field) {
             PayFocusedField.Merchant -> payVm.setMerchantQuery(text)
             PayFocusedField.Account -> payVm.setAccountNumber(text)
@@ -249,6 +250,7 @@ fun PayMoneySheetContent(
         if (focused) {
             amountFocused = false
             focusedField = field
+            if (field == PayFocusedField.Account) suggesting = false
         } else if (focusedField == field) {
             focusedField = null
         }
@@ -299,6 +301,65 @@ fun PayMoneySheetContent(
     val pendingAmount = chrome.pendingAmount
     val showDestinationEditor = editingDestination || !state.detailsValid
 
+    val matches = if (!showDestinationEditor || !suggesting) {
+        emptyList()
+    } else {
+        when (state.method) {
+            PayMethod.PAYBILL, PayMethod.TILL ->
+                if (state.merchantQuery.isBlank()) {
+                    emptyList()
+                } else {
+                    state.merchantHits.take(5).mapIndexed { i, hit ->
+                        SendSearchMatch(
+                            id = i.toLong(),
+                            name = if (state.method == PayMethod.PAYBILL) {
+                                hit.paybillChipName()
+                            } else {
+                                hit.displayName
+                            },
+                            phone = "",
+                            sentThisMonth = 0,
+                            detail = if (state.method == PayMethod.PAYBILL) {
+                                listOfNotNull(
+                                    "Paybill ${hit.identifier}",
+                                    hit.accountHint?.takeIf { it.isNotBlank() }?.let { "Account $it" }
+                                ).joinToString(" · ")
+                            } else {
+                                "Till ${hit.identifier}"
+                            }
+                        )
+                    }
+                }
+            PayMethod.POCHI ->
+                if (state.pochiQuery.isBlank()) {
+                    emptyList()
+                } else {
+                    state.pochiContacts.take(5).mapIndexed { i, contact ->
+                        SendSearchMatch(i.toLong(), contact.sheetName(), contact.normalizedPhone, 0)
+                    }
+                }
+            null -> emptyList()
+        }
+    }
+    val pickMatch: (SendSearchMatch) -> Unit = { match ->
+        val index = match.id.toInt()
+        when (state.method) {
+            PayMethod.PAYBILL, PayMethod.TILL -> state.merchantHits.getOrNull(index)?.let { hit ->
+                payVm.selectMerchant(hit)
+                fillNote = noteFromMerchant(hit)
+                if (state.method == PayMethod.TILL) focusAmount() else dismissTextKeyboard()
+            }
+            PayMethod.POCHI -> state.pochiContacts.getOrNull(index)?.let { contact ->
+                payVm.selectPochiContact(contact)
+                fillNote = null
+                focusAmount()
+            }
+            null -> Unit
+        }
+    }
+    val density = LocalDensity.current
+    var searchFieldHeightPx by remember { mutableIntStateOf(0) }
+
     MoneySheetScaffold(
         balance = shownBalance,
         balanceCaption = state.activeWallet?.let { "${it.badge} available" }
@@ -333,7 +394,7 @@ fun PayMoneySheetContent(
         },
         recipientsContent = {
             if (showDestinationEditor) {
-                Column(verticalArrangement = Arrangement.spacedBy(Space.section)) {
+                Column {
                     MethodSegmentedRow(
                         methods = payMethodsFor(state.activeWallet),
                         selected = state.method,
@@ -345,73 +406,24 @@ fun PayMoneySheetContent(
                             payVm.selectMethod(it)
                         }
                     )
-                    when (state.method) {
-                        PayMethod.PAYBILL, PayMethod.TILL -> {
-                            if (state.merchantHits.isNotEmpty()) {
-                                RecentChipSection(label = "Recent businesses") {
-                                    state.merchantHits.take(6).forEach { hit ->
-                                        val selected = when (state.method) {
-                                            PayMethod.PAYBILL -> hit.identifier == state.businessNumber
-                                            PayMethod.TILL -> hit.identifier == state.tillNumber
-                                            else -> false
-                                        }
-                                        PayRecentChip(
-                                            label = if (state.method == PayMethod.PAYBILL) {
-                                                hit.paybillChipName()
-                                            } else {
-                                                hit.displayName
-                                            },
-                                            selected = selected,
-                                            onClick = {
-                                                payVm.selectMerchant(hit)
-                                                fillNote = noteFromMerchant(hit)
-                                                if (state.method == PayMethod.TILL) {
-                                                    focusAmount()
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        PayMethod.POCHI -> {
-                            RecentChipSection(label = "Recent") {
-                                PayRecentChip(
-                                    label = "Contacts",
-                                    selected = state.selectedPochi?.fromPhoneBook == true,
-                                    onClick = {
-                                        fillNote = null
-                                        pickPhoneContact()
-                                    }
-                                )
-                                state.pochiContacts.take(6).forEach { contact ->
-                                    PayRecentChip(
-                                        label = contact.sheetName(),
-                                        selected = contact.sameParty(state.selectedPochi),
-                                        onClick = {
-                                            payVm.selectPochiContact(contact)
-                                            fillNote = null
-                                            focusAmount()
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                        null -> Unit
-                    }
                 }
             }
         },
         extraAboveKeypad = {
             InterceptSystemIme {
+                Box(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(Space.section)) {
                     if (showDestinationEditor) {
                         when (state.method) {
                             PayMethod.PAYBILL -> {
-                                PayLabeledField(label = "Business name or number") {
+                                PayLabeledField(
+                                    label = "Business name or number",
+                                    modifier = Modifier.onSizeChanged { searchFieldHeightPx = it.height }
+                                ) {
                                     EditableSheetField(
                                         editor = merchantEditor,
                                         onText = {
+                                            suggesting = true
                                             fillNote = null
                                             payVm.setMerchantQuery(it)
                                         },
@@ -436,10 +448,14 @@ fun PayMoneySheetContent(
                                 }
                             }
                             PayMethod.TILL -> {
-                                PayLabeledField(label = "Business name or till number") {
+                                PayLabeledField(
+                                    label = "Business name or till number",
+                                    modifier = Modifier.onSizeChanged { searchFieldHeightPx = it.height }
+                                ) {
                                     EditableSheetField(
                                         editor = merchantEditor,
                                         onText = {
+                                            suggesting = true
                                             fillNote = null
                                             payVm.setMerchantQuery(it)
                                         },
@@ -449,14 +465,29 @@ fun PayMoneySheetContent(
                                 }
                             }
                             PayMethod.POCHI -> {
-                                PayLabeledField(label = "Name or phone number") {
+                                PayLabeledField(
+                                    label = "Name or phone number",
+                                    modifier = Modifier.onSizeChanged { searchFieldHeightPx = it.height }
+                                ) {
                                     EditableSheetField(
                                         editor = pochiEditor,
                                         onText = {
+                                            suggesting = true
                                             fillNote = null
                                             payVm.setPochiQuery(it)
                                         },
                                         placeholder = "Name or phone number",
+                                        trailingIcon = {
+                                            TextButton(
+                                                onClick = {
+                                                    dismissTextKeyboard()
+                                                    fillNote = null
+                                                    pickPhoneContact()
+                                                }
+                                            ) {
+                                                Text("Contacts", style = HomeType.label, color = Accent)
+                                            }
+                                        },
                                         onFocused = onFieldFocus(PayFocusedField.Pochi)
                                     )
                                 }
@@ -482,6 +513,14 @@ fun PayMoneySheetContent(
                             onFocus = { focusAmount() }
                         )
                     }
+                }
+                SendSearchResultsOverlay(
+                    matches = matches,
+                    onSelect = pickMatch,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = with(density) { searchFieldHeightPx.toDp() })
+                )
                 }
             }
         },
@@ -595,66 +634,13 @@ private fun MethodSegmentedRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RecentChipSection(
-    label: String,
-    content: @Composable () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            label,
-            style = HomeType.caption,
-            fontWeight = FontWeight.SemiBold,
-            color = Mute
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun PayRecentChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(percent = 50)
-    Box(
-        modifier = Modifier
-            .height(LipaChipHeight)
-            .clip(shape)
-            .background(if (selected) SoftBlue else CardWhite)
-            .border(
-                width = if (selected) 2.dp else 1.dp,
-                color = if (selected) Accent else Hairline,
-                shape = shape
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            style = HomeType.label.asPillLabel(),
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) Accent else Ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
 @Composable
 private fun PayLabeledField(
     label: String,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             label,
             style = HomeType.caption,

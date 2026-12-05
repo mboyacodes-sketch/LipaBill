@@ -68,6 +68,7 @@ fun defaultLedgerSources(
         MoneySource.CRDB,
         MoneySource.NMB,
         MoneySource.BK,
+        MoneySource.CBE,
         MoneySource.KCB,
         MoneySource.EQUITY,
         MoneySource.COOP,

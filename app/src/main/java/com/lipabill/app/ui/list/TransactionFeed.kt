@@ -1,6 +1,17 @@
 package com.lipabill.app.ui.list
 
 import androidx.compose.runtime.remember
+import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.components.WalletMark
+import com.lipabill.app.data.model.ActiveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -176,7 +187,8 @@ internal fun TransactionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     spendCategory: SpendCategory? = null,
-    timeLabel: String? = null
+    timeLabel: String? = null,
+    enabled: Boolean = true
 ) {
     val fuliza = tx.type == TransactionType.FULIZA
     val amountColor = txAmountColor(tx)
@@ -188,7 +200,7 @@ internal fun TransactionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = HomeMock.TxRowV),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -276,7 +288,10 @@ internal fun LazyListScope.transactionFeed(
     onSeeAll: (() -> Unit)? = null,
     availableSources: List<MoneySource> = emptyList(),
     onSourceFilter: (MoneySource?) -> Unit = {},
-    onOpenFilter: () -> Unit = {}
+    onOpenFilter: () -> Unit = {},
+    isScanning: Boolean = false,
+    onRescan: () -> Unit = {},
+    onOpenSettings: () -> Unit = {}
 ) {
     fun Modifier.sheet(shape: Shape? = null): Modifier {
         val painted = when {
@@ -347,31 +362,80 @@ internal fun LazyListScope.transactionFeed(
         }
     }
     if (grouped.isEmpty()) {
-        item(key = "empty") {
-            EmptyState(
-                hasPermission = hasSmsPermission,
-                searching = searchQuery.isNotBlank() ||
-                    typeFilter != null ||
-                    sourceFilter != null,
-                filterLabel = when {
-                    typeFilter != null && sourceFilter != null ->
-                        "${sourceFilter.label} · ${typeFilter.chipLabel()}"
-                    typeFilter != null -> typeFilter.chipLabel()
-                    sourceFilter != null -> sourceFilter.label
-                    else -> null
-                },
-                filterHint = when {
-                    typeFilter != null ->
-                        "Remove the ${typeFilter.chipLabel()} filter to show more."
-                    sourceFilter != null ->
-                        "Remove the ${sourceFilter.label} filter to show more."
-                    else -> null
-                },
-                account = account,
-                onAllowSms = onRequestSms,
-                onClearSearch = onClearSearch.takeIf { searchQuery.isNotBlank() },
-                modifier = Modifier.fillMaxWidth().sheet()
-            )
+        val filtering = typeFilter != null || sourceFilter != null
+        val searching = searchQuery.isNotBlank() || filtering
+        if (searching || account != WalletAccount.MPESA) {
+            item(key = "empty") {
+                EmptyState(
+                    hasPermission = hasSmsPermission,
+                    searching = searching,
+                    filterLabel = when {
+                        typeFilter != null && sourceFilter != null ->
+                            "${sourceFilter.label} · ${typeFilter.chipLabel()}"
+                        typeFilter != null -> typeFilter.chipLabel()
+                        sourceFilter != null -> sourceFilter.label
+                        else -> null
+                    },
+                    filterHint = when {
+                        typeFilter != null ->
+                            "Remove the ${typeFilter.chipLabel()} filter to show more."
+                        sourceFilter != null ->
+                            "Remove the ${sourceFilter.label} filter to show more."
+                        else -> null
+                    },
+                    account = account,
+                    onAllowSms = onRequestSms,
+                    onClearSearch = onClearSearch.takeIf { searchQuery.isNotBlank() },
+                    onClearFilter = if (filtering) {
+                        {
+                            onTypeFilter(null)
+                            onSourceFilter(null)
+                        }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.fillMaxWidth().sheet()
+                )
+            }
+        } else {
+            item(key = "empty-start", contentType = "empty-start") {
+                NoPaymentsYetCard(
+                    hasPermission = hasSmsPermission,
+                    isScanning = isScanning,
+                    sources = availableSources,
+                    onAllowSms = onRequestSms,
+                    onRescan = onRescan,
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .sheet()
+                        .padding(top = Space.gap)
+                )
+            }
+            item(key = "example-label", contentType = "day") {
+                Text(
+                    text = "Example: your payments will look like this",
+                    style = HomeType.label,
+                    color = Mute,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .sheet()
+                        .padding(top = Space.block, bottom = 2.dp)
+                )
+            }
+            items(items = exampleRows(), key = { "example-${it.code}" }, contentType = { "example" }) { tx ->
+                TransactionRow(
+                    tx = tx,
+                    onClick = {},
+                    enabled = false,
+                    timeLabel = "Example",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .sheet()
+                        .alpha(0.45f)
+                        .clearAndSetSemantics {}
+                )
+            }
         }
     } else {
         grouped.forEach { day ->
@@ -408,6 +472,7 @@ internal fun EmptyState(
     account: WalletAccount,
     onAllowSms: () -> Unit,
     onClearSearch: (() -> Unit)? = null,
+    onClearFilter: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -445,6 +510,11 @@ internal fun EmptyState(
             TextButton(onClick = onClearSearch) {
                 Text("Show all history")
             }
+        } else if (onClearFilter != null) {
+            Spacer(modifier = Modifier.height(Space.block))
+            TextButton(onClick = onClearFilter) {
+                Text("Clear filter")
+            }
         } else if (!hasPermission && !searching) {
             Spacer(modifier = Modifier.height(Space.block))
             AccentWideButton(onClick = onAllowSms) {
@@ -474,4 +544,136 @@ internal fun SmsAccessPrompt(
             Text("Allow SMS to see your transactions")
         }
     }
+}
+
+/**
+ * Home with no payments yet: says why, and gives one clear next step. Three cases:
+ * SMS not allowed, messages being read, or nothing found from the chosen wallets and banks.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoPaymentsYetCard(
+    hasPermission: Boolean,
+    isScanning: Boolean,
+    sources: List<MoneySource>,
+    onAllowSms: () -> Unit,
+    onRescan: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, Hairline, RoundedCornerShape(20.dp))
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        when {
+            !hasPermission -> {
+                Text("Your payments will show here", style = HomeType.rowTitle, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(Space.gap))
+                Text(
+                    text = "Allow SMS so LipaBill can read your payment texts. " +
+                        "They stay encrypted on this phone. One-time codes are never read.",
+                    style = HomeType.body,
+                    color = Mute,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(Space.block))
+                AccentWideButton(onClick = onAllowSms, height = 48.dp) {
+                    Text("Allow SMS")
+                }
+            }
+            isScanning -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 3.dp,
+                    color = Accent
+                )
+                Spacer(Modifier.height(Space.gap))
+                Text("Reading your messages…", style = HomeType.rowTitle, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "The first time can take a minute.",
+                    style = HomeType.body,
+                    color = Mute,
+                    textAlign = TextAlign.Center
+                )
+            }
+            else -> {
+                Text("No payments found yet", style = HomeType.rowTitle, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(Space.gap))
+                Text(
+                    text = if (sources.isEmpty()) {
+                        "Choose your wallets and banks so LipaBill knows which texts to read."
+                    } else {
+                        "LipaBill reads payment texts from:"
+                    },
+                    style = HomeType.body,
+                    color = Mute,
+                    textAlign = TextAlign.Center
+                )
+                if (sources.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        sources.forEach { source -> WatchedSourceChip(source) }
+                    }
+                }
+                Spacer(Modifier.height(Space.block))
+                AccentWideButton(onClick = onRescan, height = 48.dp) {
+                    Text("Check my messages now")
+                }
+                TextButton(onClick = onOpenSettings) {
+                    Text(if (sources.isEmpty()) "Choose wallets and banks" else "Add a wallet or bank")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchedSourceChip(source: MoneySource) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .border(1.dp, Hairline, RoundedCornerShape(50))
+            .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        WalletMark(source = source, size = 20.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(source.label, style = HomeType.caption, color = Ink, maxLines = 1)
+    }
+}
+
+/** Faded sample rows under the empty card, in the chosen country's money. */
+private fun exampleRows(): List<MpesaTransaction> {
+    val units = ActiveRegion.current.unitsPerKes
+    // Round to a tidy figure in the local money (nearest 50 or 1,000).
+    fun tidy(kes: Double): Double {
+        val v = kes * units
+        val step = if (v >= 20_000) 1_000.0 else 50.0
+        return (kotlin.math.round(v / step) * step).coerceAtLeast(step)
+    }
+    val now = System.currentTimeMillis()
+    fun row(code: String, type: TransactionType, kes: Double, name: String) = MpesaTransaction(
+        code = code,
+        type = type,
+        amount = tidy(kes),
+        counterpartyName = name,
+        counterpartyPhone = null,
+        timestampMillis = now,
+        balance = null,
+        cost = null,
+        rawBody = "",
+        source = ActiveRegion.current.primaryWallet
+    )
+    return listOf(
+        row("shop", TransactionType.BUY_GOODS, 1_250.0, "Supermarket"),
+        row("pay", TransactionType.RECEIVED, 45_000.0, "Salary"),
+        row("power", TransactionType.PAYBILL, 1_000.0, "Electricity")
+    )
 }

@@ -191,6 +191,7 @@ fun AmountAddUpDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        BlurAppBehind()
         Column(
             modifier = Modifier
                 .fillMaxWidth()

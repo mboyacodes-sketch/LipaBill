@@ -78,6 +78,11 @@ fun walletBrand(source: MoneySource): WalletBrand = when (source) {
     MoneySource.NBC -> WalletBrand(Color(0xFF1E3A8A), White, "N")
     MoneySource.CENTENARY -> WalletBrand(Color(0xFF7F1D1D), White, "C")
     MoneySource.BK -> WalletBrand(Color(0xFF1E40AF), White, "B")
+    MoneySource.TELEBIRR -> WalletBrand(Color(0xFF0E7BC4), White, "t")
+    MoneySource.CBE -> WalletBrand(Color(0xFF6B2C91), White, "C")
+    MoneySource.AWASH -> WalletBrand(Color(0xFF1E3A8A), White, "A")
+    MoneySource.DASHEN -> WalletBrand(Color(0xFF0F3D7A), White, "D")
+    MoneySource.ABYSSINIA -> WalletBrand(Color(0xFFB45309), White, "B")
 }
 
 /** Round wallet/bank mark used wherever a payment's "from" is shown. Decorative: the name sits beside it. */

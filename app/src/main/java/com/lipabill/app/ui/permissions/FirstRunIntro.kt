@@ -807,6 +807,7 @@ private fun regionDemo(region: AppRegion): RegionDemo = when (region) {
     AppRegion.TANZANIA -> RegionDemo("482,500.00", "40,000", "Neema", "40,000.00", "Zanzibar", "480,000", "600,000")
     AppRegion.UGANDA -> RegionDemo("685,000.00", "55,000", "Nakato", "55,000.00", "Jinja", "680,000", "850,000")
     AppRegion.RWANDA -> RegionDemo("236,400.00", "20,000", "Uwase", "20,000.00", "Kivu", "240,000", "300,000")
+    AppRegion.ETHIOPIA -> RegionDemo("29,600.00", "2,400", "Hana", "2,400.00", "Lalibela", "29,000", "36,000")
 }
 
 /** Flags circling the halo. Angle is read at layout, so the spin never recomposes. */

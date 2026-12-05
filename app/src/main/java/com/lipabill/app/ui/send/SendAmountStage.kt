@@ -27,27 +27,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.lipabill.app.ui.adapt.moneySheetSearchOverlayMaxHeight
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
-import com.lipabill.app.ui.sheet.FulizaShortfallNote
-import com.lipabill.app.ui.sheet.MoneyBreakdownLine
-import com.lipabill.app.ui.sheet.SheetHeroAmountStyle
 import com.lipabill.app.ui.theme.Accent
-import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.SoftBlue
-import com.lipabill.app.ui.theme.Space
-import com.lipabill.app.ui.util.formatKsh
-import com.lipabill.app.ui.util.formatMoneyInputDisplay
 import com.lipabill.app.viewmodel.maskPhone
 import com.lipabill.app.viewmodel.sentThisMonthCopy
 
@@ -189,7 +180,7 @@ internal fun SendSearchResultsOverlay(
                         modifier = Modifier.recordingPrivacyCover()
                     )
                     Text(
-                        maskPhone(match.phone),
+                        match.detail ?: maskPhone(match.phone),
                         style = HomeType.caption,
                         color = Mute,
                         maxLines = 1,
@@ -206,7 +197,9 @@ data class SendSearchMatch(
     val id: Long,
     val name: String,
     val phone: String,
-    val sentThisMonth: Int
+    val sentThisMonth: Int,
+    /** Replaces the masked phone, e.g. a till or paybill number. */
+    val detail: String? = null
 )
 
 /**
