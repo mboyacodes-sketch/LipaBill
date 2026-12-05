@@ -20,19 +20,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Event
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -45,7 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lipabill.app.data.model.firstNotesValue
@@ -60,22 +60,23 @@ import com.lipabill.app.data.tickets.intelligence.PassField
 import com.lipabill.app.data.tickets.intelligence.PassKind
 import com.lipabill.app.data.tickets.intelligence.PassLifecycleResolver
 import com.lipabill.app.data.tickets.intelligence.PassValidator
+import com.lipabill.app.ui.AccentWideButton
 import com.lipabill.app.ui.LipaChoiceChip
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
+import com.lipabill.app.ui.sheet.BottomUpSheet
+import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Expense
-import com.lipabill.app.ui.theme.GeometricSansFamily
-import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
+import com.lipabill.app.ui.theme.SoftBlue
+import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.util.formatEventSchedule
 
 /**
  * Review step for PDF / photo event tickets: shows what was read, flags what wasn't found,
- * and lets the user fix it before the pass is saved. Saving needs the entry code, a date, and
- * the event name or the venue (gate, seat and tier stay optional). A ticket that mentions a
- * known upcoming event ([EventPresets]) gets that event's blanks filled in, and a one-tap chip
- * does the same for a QR-only ticket.
+ * and lets the user fix it before the pass is saved. Same floating sheet as receipts / Ticket SMS.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -147,149 +148,179 @@ fun TicketReviewDialog(
         return edited.copy(status = PassLifecycleResolver.resolveDraft(edited).status)
     }
 
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = {
-            Text(
-                "Check your ticket",
-                fontFamily = GeometricSansFamily,
-                color = Ink
+    BottomUpSheet(onDismiss = onCancel) { close ->
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(SoftBlue),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Outlined.ConfirmationNumber,
+                contentDescription = null,
+                tint = Accent,
+                modifier = Modifier.size(26.dp)
             )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    "Here's what we read. Fix anything that's off before saving.",
-                    color = Mute,
-                    fontSize = 13.sp
-                )
-                preview?.let { bitmap ->
-                    // The original carries the entry code and the holder's name.
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "Your original ticket",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 180.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Hairline)
-                            .recordingPrivacyCover(true)
-                    )
-                }
-                val presets = EventPresets.upcoming()
-                if (presets.isNotEmpty() && (title.isBlank() || venue.isBlank() || startsAt == null)) {
-                    Text("Quick fill", color = Mute, fontSize = 12.sp)
-                    presets.forEach { preset ->
-                        LipaChoiceChip(
-                            label = preset.label,
-                            selected = filledFrom == preset,
-                            onClick = {
-                                // Fill only what is missing; anything already there stays.
-                                if (title.isBlank()) title = preset.title
-                                if (venue.isBlank()) venue = preset.venue
-                                if (startsAt == null) startsAt = preset.startsAtMillis
-                                filledFrom = preset
-                            }
-                        )
-                    }
-                }
-                filledFrom?.let {
-                    Text(
-                        "Details filled in from ${it.label}. Check them against your ticket. If the times differ, go with the ticket.",
-                        color = Mute,
-                        fontSize = 12.sp
-                    )
-                }
-                if (needsKindPick) {
-                    Text(
-                        "What kind of pass is this?",
-                        color = Expense,
-                        fontSize = 12.sp
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        LipaChoiceChip(
-                            label = "Event",
-                            selected = confirmedKind == TicketDocumentKind.EVENT,
-                            onClick = { confirmedKind = TicketDocumentKind.EVENT }
-                        )
-                        LipaChoiceChip(
-                            label = "SGR",
-                            selected = confirmedKind == TicketDocumentKind.SGR_TICKET,
-                            onClick = { confirmedKind = TicketDocumentKind.SGR_TICKET }
-                        )
-                    }
-                }
-                fun check(field: PassField, current: String, original: String?) =
-                    extraction?.needsReview(field) == true && current == original.orEmpty()
-                ReviewField(
-                    "Event", title, required = venue.isBlank(),
-                    check = check(PassField.TITLE, title, extraction?.fields?.get(PassField.TITLE)?.value),
-                    onChange = { title = it }
-                )
-                ReviewField(
-                    "Venue", venue, required = title.isBlank(),
-                    check = check(PassField.VENUE, venue, draft.venue),
-                    onChange = { venue = it }
-                )
-                DateRow(
-                    startsAt = startsAt,
-                    notes = draft.notes,
-                    onPick = {
-                        pickEventDateTime(context, startsAt) { startsAt = it }
-                    }
-                )
-                ReviewField("Ticket type", tier, required = false, onChange = { tier = it })
-                ReviewField("Guest", guest, required = false, private = true, onChange = { guest = it })
-                CodeRow(hasCode, extraction?.fields?.get(PassField.BARCODE))
-                if (extraTicketCount > 0) {
-                    val total = extraTicketCount + 1
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .toggleable(value = saveAll, role = Role.Checkbox, onValueChange = { saveAll = it })
-                    ) {
-                        Checkbox(checked = saveAll, onCheckedChange = null)
-                        Text(
-                            "This file has $total tickets. Save each as its own pass.",
-                            color = Ink,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-                // Non-blocking checks (date in the past, end before start, code still pending).
-                val validateKind = if (confirmedKind == TicketDocumentKind.SGR_TICKET) {
-                    PassKind.RAIL
-                } else {
-                    PassKind.EVENT
-                }
-                val edited = build()
-                val lifecycleIssue = PassLifecycleResolver.resolveDraft(edited).issue
-                (PassValidator.validate(edited, validateKind) + listOfNotNull(lifecycleIssue))
-                    .distinct()
-                    .filterNot { it.blocking }
-                    .forEach { issue -> Text(issue.message, color = Expense, fontSize = 12.sp) }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(build(), confirmedKind, saveAll) }, enabled = canSave) {
-                Text(
-                    if (saveAll) "Save ${extraTicketCount + 1} passes" else "Save pass",
-                    fontFamily = GeometricSansFamily
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel) { Text("Cancel", fontFamily = GeometricSansFamily) }
         }
-    )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Check your ticket",
+            style = HomeType.section.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            color = Ink,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "Here’s what we read. Fix anything that’s off before saving.",
+            style = HomeType.body,
+            color = Mute,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Spacer(Modifier.height(Space.block))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            preview?.let { bitmap ->
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Your original ticket",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 160.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SoftBlue)
+                        .recordingPrivacyCover(true)
+                )
+            }
+            val presets = EventPresets.upcoming()
+            if (presets.isNotEmpty() && (title.isBlank() || venue.isBlank() || startsAt == null)) {
+                Text("Quick fill", style = HomeType.caption, color = Mute)
+                presets.forEach { preset ->
+                    LipaChoiceChip(
+                        label = preset.label,
+                        selected = filledFrom == preset,
+                        onClick = {
+                            // Fill only what is missing; anything already there stays.
+                            if (title.isBlank()) title = preset.title
+                            if (venue.isBlank()) venue = preset.venue
+                            if (startsAt == null) startsAt = preset.startsAtMillis
+                            filledFrom = preset
+                        }
+                    )
+                }
+            }
+            filledFrom?.let {
+                Text(
+                    "Details filled in from ${it.label}. Check them against your ticket. If the times differ, go with the ticket.",
+                    style = HomeType.caption,
+                    color = Mute
+                )
+            }
+            if (needsKindPick) {
+                Text(
+                    "What kind of pass is this?",
+                    style = HomeType.caption,
+                    color = Expense
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LipaChoiceChip(
+                        label = "Event",
+                        selected = confirmedKind == TicketDocumentKind.EVENT,
+                        onClick = { confirmedKind = TicketDocumentKind.EVENT }
+                    )
+                    LipaChoiceChip(
+                        label = "SGR",
+                        selected = confirmedKind == TicketDocumentKind.SGR_TICKET,
+                        onClick = { confirmedKind = TicketDocumentKind.SGR_TICKET }
+                    )
+                }
+            }
+            fun check(field: PassField, current: String, original: String?) =
+                extraction?.needsReview(field) == true && current == original.orEmpty()
+            ReviewField(
+                "Event", title, required = venue.isBlank(),
+                check = check(PassField.TITLE, title, extraction?.fields?.get(PassField.TITLE)?.value),
+                onChange = { title = it }
+            )
+            ReviewField(
+                "Venue", venue, required = title.isBlank(),
+                check = check(PassField.VENUE, venue, draft.venue),
+                onChange = { venue = it }
+            )
+            DateRow(
+                startsAt = startsAt,
+                notes = draft.notes,
+                onPick = {
+                    pickEventDateTime(context, startsAt) { startsAt = it }
+                }
+            )
+            ReviewField("Ticket type", tier, required = false, onChange = { tier = it })
+            ReviewField("Guest", guest, required = false, private = true, onChange = { guest = it })
+            CodeRow(hasCode, extraction?.fields?.get(PassField.BARCODE))
+            if (extraTicketCount > 0) {
+                val total = extraTicketCount + 1
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SoftBlue)
+                        .toggleable(value = saveAll, role = Role.Checkbox, onValueChange = { saveAll = it })
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Checkbox(checked = saveAll, onCheckedChange = null)
+                    Text(
+                        "This file has $total tickets. Save each as its own pass.",
+                        style = HomeType.body,
+                        color = Ink
+                    )
+                }
+            }
+            // Non-blocking checks (date in the past, end before start, code still pending).
+            val validateKind = if (confirmedKind == TicketDocumentKind.SGR_TICKET) {
+                PassKind.RAIL
+            } else {
+                PassKind.EVENT
+            }
+            val edited = build()
+            val lifecycleIssue = PassLifecycleResolver.resolveDraft(edited).issue
+            (PassValidator.validate(edited, validateKind) + listOfNotNull(lifecycleIssue))
+                .distinct()
+                .filterNot { it.blocking }
+                .forEach { issue ->
+                    Text(issue.message, style = HomeType.caption, color = Expense)
+                }
+        }
+
+        Spacer(Modifier.height(Space.block))
+        AccentWideButton(
+            onClick = { close { onSave(build(), confirmedKind, saveAll) } },
+            enabled = canSave,
+            height = 52.dp
+        ) {
+            Text(
+                if (saveAll) "Save ${extraTicketCount + 1} passes" else "Save pass",
+                style = HomeType.rowTitle
+            )
+        }
+        Text(
+            text = "Cancel",
+            style = HomeType.rowTitle,
+            color = Mute,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .clickable { close { onCancel() } }
+                .padding(vertical = 10.dp)
+        )
+    }
 }
 
 @Composable
@@ -309,6 +340,7 @@ private fun ReviewField(
         label = { Text(if (required) "$label (required)" else label) },
         singleLine = true,
         isError = required && missing,
+        shape = RoundedCornerShape(14.dp),
         supportingText = when {
             missing -> {
                 {
@@ -338,34 +370,33 @@ private fun DateRow(startsAt: Long?, notes: String?, onPick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(SoftBlue)
             .clickable(onClickLabel = "Change date", onClick = onPick)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             Icons.Outlined.Event,
             contentDescription = null,
-            tint = if (missing) Expense else Ink,
+            tint = if (missing) Expense else Accent,
             modifier = Modifier.size(22.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text("Date & time (required)", color = if (missing) Expense else Mute, fontSize = 12.sp)
+            Text(
+                "Date & time (required)",
+                style = HomeType.caption,
+                color = if (missing) Expense else Mute
+            )
             Text(
                 if (missing) "Not found. Tap to set it." else label,
-                color = if (missing) Expense else Ink,
-                fontSize = 15.sp
+                style = HomeType.rowTitle,
+                color = if (missing) Expense else Ink
             )
         }
-        Text("Change", color = Ink, fontSize = 13.sp)
+        Text("Change", style = HomeType.label, color = Accent)
     }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(1.dp)
-            .background(Hairline)
-    )
 }
 
 @Composable
@@ -373,7 +404,14 @@ private fun CodeRow(hasCode: Boolean, code: ExtractedField? = null) {
     // Never show the code itself here: it is the ticket. Say only how sure the read is.
     // Missing provenance or non-gate sources → ask the user to check (fail closed).
     val typedOut = hasCode && (code == null || !code.source.isGateDecoded)
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SoftBlue)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+    ) {
         Icon(
             if (hasCode) Icons.Outlined.CheckCircle else Icons.Outlined.ErrorOutline,
             contentDescription = null,
@@ -387,8 +425,8 @@ private fun CodeRow(hasCode: Boolean, code: ExtractedField? = null) {
                 typedOut -> "Entry code read from the printed text. Check it on the pass after saving."
                 else -> "Entry code found"
             },
-            color = if (hasCode) Ink else Expense,
-            fontSize = 13.sp
+            style = HomeType.body,
+            color = if (hasCode) Ink else Expense
         )
     }
 }
