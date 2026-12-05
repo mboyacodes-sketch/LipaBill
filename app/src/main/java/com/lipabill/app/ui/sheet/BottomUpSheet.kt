@@ -1,5 +1,6 @@
 package com.lipabill.app.ui.sheet
 
+import androidx.compose.material3.rememberBottomSheetState
 import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.RectangleShape
@@ -19,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -49,7 +49,10 @@ fun BottomUpSheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.(close: (then: () -> Unit) -> Unit) -> Unit
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val state = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
     val scope = rememberCoroutineScope()
     // One action per close: a double tap must never run it (e.g. a payment) twice.
     val closing = remember { AtomicBoolean(false) }

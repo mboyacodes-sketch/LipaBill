@@ -261,7 +261,7 @@ fun TicketDetailScreen(
                             )
                         }
                     },
-                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Canvas)
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = Canvas)
                 )
             } else {
                 TopAppBar(

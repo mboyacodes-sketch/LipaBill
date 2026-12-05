@@ -21,8 +21,12 @@ object LipaEdgeToEdge {
         window.decorView
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
+        }
+        // Android 15 draws no status bar scrim, so this only matters on Android 10–14.
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.Q until Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            window.isStatusBarContrastEnforced = false
         }
         // ALWAYS exists from API 30. Never write SHORT_EDGES — Play scans the constant in dex.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

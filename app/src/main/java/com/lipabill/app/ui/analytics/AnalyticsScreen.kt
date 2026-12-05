@@ -54,9 +54,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.Locale as ComposeLocale
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
@@ -95,7 +95,7 @@ import java.util.Locale
 /** Observable locale for Compose lint (NonObservableLocale). */
 @Composable
 internal fun currentJavaLocale(): Locale =
-    Locale.forLanguageTag(ComposeLocale.current.toLanguageTag())
+    Locale.forLanguageTag(LocalLocale.current.toLanguageTag())
 
 /** Groups of cards below the top ones. */
 private const val INSIGHTS_GROUPS = 11
