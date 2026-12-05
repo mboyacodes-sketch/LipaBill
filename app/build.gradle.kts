@@ -104,11 +104,16 @@ android {
 
     buildTypes {
         debug {
+            // Separate package so debug installs never replace Play/production.
+            // Device: com.lipabill.app (release) + com.lipabill.app.debug (daily work).
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
             isMinifyEnabled = false
             isDebuggable = true
             enableUnitTestCoverage = true
         }
         release {
+            // Stays com.lipabill.app — only Play / release APKs update production.
             isMinifyEnabled = true
             isShrinkResources = true
             isDebuggable = false
