@@ -64,6 +64,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -124,10 +125,12 @@ import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.asPillLabel
+import com.lipabill.app.ui.AccentWideButton
 import com.lipabill.app.ui.components.AccentGlyphBadge
 import com.lipabill.app.ui.components.PassesSkeleton
 import com.lipabill.app.ui.components.SpeedDialColumn
 import com.lipabill.app.ui.components.SpeedDialItem
+import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.util.takePersistableRead
 import com.lipabill.app.ui.theme.Mute
@@ -516,13 +519,14 @@ fun TicketsScreen(
     }
 
     error?.let { msg ->
-        AlertDialog(
-            onDismissRequest = { error = null },
-            confirmButton = {
-                TextButton(onClick = { error = null }) { Text("OK") }
+        PassesNoticeSheet(
+            title = if (msg.contains("already", ignoreCase = true)) {
+                "Already saved"
+            } else {
+                "Couldn’t add pass"
             },
-            title = { Text("Passes") },
-            text = { Text(msg) }
+            message = msg,
+            onDismiss = { error = null }
         )
     }
 
@@ -1565,47 +1569,120 @@ private fun TicketListRow(
     }
 }
 
+/** Floating notice for import failures (duplicate, unreadable SMS, etc.). */
+@Composable
+private fun PassesNoticeSheet(
+    title: String,
+    message: String,
+    onDismiss: () -> Unit
+) {
+    BottomUpSheet(onDismiss = onDismiss) { close ->
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(SoftBlue),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                tint = Accent,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = HomeType.section.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            color = Ink,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = message,
+            style = HomeType.body,
+            color = Mute,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Spacer(Modifier.height(Space.block))
+        AccentWideButton(
+            onClick = { close { onDismiss() } },
+            height = 52.dp
+        ) {
+            Text("OK", style = HomeType.rowTitle)
+        }
+    }
+}
+
 @Composable
 private fun PasteConfirmationDialog(
     onDismiss: () -> Unit,
     onSave: (String) -> Unit
 ) {
     var message by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Ticket SMS") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.gap)) {
-                Text(
-                    "Paste the SMS your ticket came in. SGR: Ref No, train, date, seat. Event: match, gate, seat, ticket no. " +
-                        "SMS tickets have no QR code, so add the screenshot or PDF next. It will join this pass.",
-                    style = HomeType.body,
-                    color = Mute
-                )
-                OutlinedTextField(
-                    value = message,
-                    onValueChange = { message = it },
-                    label = { Text("Confirmation message") },
-                    minLines = 5,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .recordingPrivacyCover(message.isNotBlank()),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Sentences
-                    )
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSave(message) },
-                enabled = message.isNotBlank()
-            ) { Text("Create ticket") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+    BottomUpSheet(onDismiss = onDismiss) { close ->
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(SoftBlue),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Outlined.Sms,
+                contentDescription = null,
+                tint = Accent,
+                modifier = Modifier.size(26.dp)
+            )
         }
-    )
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = "Ticket SMS",
+            style = HomeType.section.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            color = Ink,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "Paste the SMS your ticket came in. SGR: Ref No, train, date, seat. Event: match, gate, seat, ticket no. " +
+                "SMS tickets have no QR — add the screenshot or PDF next and it will join this pass.",
+            style = HomeType.body,
+            color = Mute,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Spacer(Modifier.height(Space.block))
+        OutlinedTextField(
+            value = message,
+            onValueChange = { message = it },
+            label = { Text("Confirmation message") },
+            minLines = 5,
+            modifier = Modifier
+                .fillMaxWidth()
+                .recordingPrivacyCover(message.isNotBlank()),
+            shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Sentences
+            )
+        )
+        Spacer(Modifier.height(Space.block))
+        AccentWideButton(
+            onClick = { close { onSave(message) } },
+            enabled = message.isNotBlank(),
+            height = 52.dp
+        ) {
+            Text("Create ticket", style = HomeType.rowTitle)
+        }
+        Text(
+            text = "Cancel",
+            style = HomeType.rowTitle,
+            color = Mute,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .clickable { close { onDismiss() } }
+                .padding(vertical = 10.dp)
+        )
+    }
 }
 
 @Composable

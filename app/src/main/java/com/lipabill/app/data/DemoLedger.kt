@@ -3,6 +3,7 @@ package com.lipabill.app.data
 import com.lipabill.app.data.local.entity.TransactionEntity
 import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.TransactionType
+import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialLink
 
 /**
@@ -40,6 +41,14 @@ object DemoLedger {
         SocialLink.Platform.WHATSAPP,
         SocialLink.Platform.INSTAGRAM,
         SocialLink.Platform.X
+    )
+
+    /** Contact card shown on Request while Screen recording is on. */
+    val requestContactCard: ContactCard = ContactCard(
+        name = "Ada Otieno",
+        phone = "254712345678",
+        email = "ada@example.com",
+        website = "https://lipabill.app"
     )
 
     /**

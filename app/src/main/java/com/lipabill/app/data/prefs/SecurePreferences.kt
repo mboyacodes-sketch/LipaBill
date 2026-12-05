@@ -13,6 +13,7 @@ import com.lipabill.app.data.model.resolvedLedgerSources
 import com.lipabill.app.data.model.serializeLedgerSources
 import com.lipabill.app.data.tickets.PassReminderLeadTimes
 import com.lipabill.app.pay.PayLink
+import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialLink
 import com.lipabill.app.ui.privacy.RecordingCapture
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -562,6 +563,24 @@ class SecurePreferences(context: Context) {
         prefs.edit().putString(socialHandlePrefKey(platformKey), handle?.takeIf { it.isNotBlank() }).apply()
     }
 
+    /** Contact card on Request → Socials (next to network handles). */
+    fun socialContactCard(): ContactCard? =
+        ContactCard.canonicalize(
+            nameRaw = prefs.getString(KEY_SOCIAL_CONTACT_NAME, null),
+            phoneRaw = prefs.getString(KEY_SOCIAL_CONTACT_PHONE, null),
+            emailRaw = prefs.getString(KEY_SOCIAL_CONTACT_EMAIL, null),
+            websiteRaw = prefs.getString(KEY_SOCIAL_CONTACT_WEBSITE, null)
+        )
+
+    fun setSocialContactCard(card: ContactCard?) {
+        prefs.edit()
+            .putString(KEY_SOCIAL_CONTACT_NAME, card?.name)
+            .putString(KEY_SOCIAL_CONTACT_PHONE, card?.phone)
+            .putString(KEY_SOCIAL_CONTACT_EMAIL, card?.email)
+            .putString(KEY_SOCIAL_CONTACT_WEBSITE, card?.website)
+            .apply()
+    }
+
     /**
      * Debug / internal only: fill every Socials platform with a demo handle so
      * Request → Socials can flip through QR badges without typing.
@@ -698,6 +717,10 @@ class SecurePreferences(context: Context) {
         private const val KEY_PAY_QR_FIXED = "pay_qr_fixed"
         private const val KEY_REQUEST_QR_MODE = "request_qr_mode"
         private const val KEY_SOCIAL_PLATFORM = "social_platform_key"
+        private const val KEY_SOCIAL_CONTACT_NAME = "social_contact_name"
+        private const val KEY_SOCIAL_CONTACT_PHONE = "social_contact_phone"
+        private const val KEY_SOCIAL_CONTACT_EMAIL = "social_contact_email"
+        private const val KEY_SOCIAL_CONTACT_WEBSITE = "social_contact_website"
         private const val KEY_DEMO_SOCIAL_SEEDED = "demo_social_handles_seeded_v2"
         private fun socialHandlePrefKey(platformKey: String) = "social_handle_$platformKey"
         private fun payDestKey(base: String, source: MoneySource) = "${base}_${source.name}"

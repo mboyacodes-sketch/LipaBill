@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lipabill.app.data.DemoLedger
 import com.lipabill.app.data.prefs.SecurePreferences
+import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialDialCountries
 import com.lipabill.app.social.SocialDialCountry
 import com.lipabill.app.social.SocialLink
@@ -129,6 +130,8 @@ fun SocialRequestPanel(
     onHandlesChanged: () -> Unit = {},
     pendingAddPlatform: SocialLink.Platform? = null,
     onPendingAddConsumed: () -> Unit = {},
+    pendingAddContact: Boolean = false,
+    onPendingAddContactConsumed: () -> Unit = {},
     forceAdd: Boolean = false,
     onForceAddConsumed: () -> Unit = {},
     onEditingChange: (Boolean) -> Unit = {},
@@ -137,14 +140,43 @@ fun SocialRequestPanel(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val fieldFocusRequester = remember { FocusRequester() }
+    val contactNameFocus = remember { FocusRequester() }
+    var focusContact by remember {
+        mutableStateOf(selectedPlatformKey == ContactCard.STORAGE_KEY)
+    }
     var platform by remember {
-        mutableStateOf(SocialLink.fromStorageKey(selectedPlatformKey))
+        mutableStateOf(
+            if (selectedPlatformKey == ContactCard.STORAGE_KEY) {
+                SocialLink.Platform.entries.first()
+            } else {
+                SocialLink.fromStorageKey(selectedPlatformKey)
+            }
+        )
     }
     var savedHandle by remember {
         mutableStateOf(prefs.socialHandle(platform.storageKey).orEmpty())
     }
+    var savedContact by remember { mutableStateOf(prefs.socialContactCard()) }
     var draft by remember { mutableStateOf(savedHandle) }
     val editor = rememberSheetEditor(draft)
+    val contactNameEditor = rememberSheetEditor(savedContact?.name.orEmpty())
+    val contactPhoneEditor = rememberSheetEditor("")
+    val contactEmailEditor = rememberSheetEditor(savedContact?.email.orEmpty())
+    val contactWebsiteEditor = rememberSheetEditor(
+        savedContact?.website.orEmpty()
+            .removePrefix("https://")
+            .removePrefix("http://")
+    )
+    var contactNameDraft by remember { mutableStateOf(savedContact?.name.orEmpty()) }
+    var contactPhoneDraft by remember { mutableStateOf("") }
+    var contactEmailDraft by remember { mutableStateOf(savedContact?.email.orEmpty()) }
+    var contactWebsiteDraft by remember {
+        mutableStateOf(
+            savedContact?.website.orEmpty()
+                .removePrefix("https://")
+                .removePrefix("http://")
+        )
+    }
     var fieldFocused by remember { mutableStateOf(false) }
     var fieldError by remember { mutableStateOf<String?>(null) }
     var sheetOpen by remember { mutableStateOf(false) }
@@ -164,7 +196,29 @@ fun SocialRequestPanel(
         editor.overwrite(national)
     }
 
+    fun loadContactDrafts(card: ContactCard?) {
+        contactNameDraft = card?.name.orEmpty()
+        contactNameEditor.overwrite(contactNameDraft)
+        contactEmailDraft = card?.email.orEmpty()
+        contactEmailEditor.overwrite(contactEmailDraft)
+        contactWebsiteDraft = card?.website.orEmpty()
+            .removePrefix("https://")
+            .removePrefix("http://")
+        contactWebsiteEditor.overwrite(contactWebsiteDraft)
+        if (card?.phone != null) {
+            val (country, national) = SocialDialCountries.splitInternational(card.phone, dialCountry)
+            dialCountry = country
+            contactPhoneDraft = national
+            contactPhoneEditor.overwrite(national)
+        } else {
+            dialCountry = SocialDialCountries.defaultFor(prefs.appRegion)
+            contactPhoneDraft = ""
+            contactPhoneEditor.overwrite("")
+        }
+    }
+
     fun syncFromPrefs(next: SocialLink.Platform) {
+        focusContact = false
         platform = next
         onPlatformKeyChange(next.storageKey)
         val handle = prefs.socialHandle(next.storageKey).orEmpty()
@@ -184,7 +238,7 @@ fun SocialRequestPanel(
     fun linkedSlides(): List<RequestQrSlide.Social> {
         // Demo recording swaps handles in the QR only — never invent unlinked networks.
         return SocialLink.Platform.entries.mapNotNull { entry ->
-            val handle = if (entry == platform) {
+            val handle = if (entry == platform && !focusContact) {
                 savedHandle
             } else {
                 prefs.socialHandle(entry.storageKey).orEmpty()
@@ -199,8 +253,16 @@ fun SocialRequestPanel(
         }
     }
 
-    val socialSlides = remember(platform, savedHandle, listEpoch, recordingPrivacy) { linkedSlides() }
-    val target = remember(platform, savedHandle, recordingPrivacy) {
+    val socialSlides = remember(platform, savedHandle, listEpoch, recordingPrivacy, focusContact) {
+        linkedSlides()
+    }
+    val displayContact = remember(savedContact, listEpoch, recordingPrivacy) {
+        val card = savedContact ?: return@remember null
+        if (recordingPrivacy) DemoLedger.requestContactCard else card
+    }
+    val hubEmpty = socialSlides.isEmpty() && displayContact == null
+    val target = remember(platform, savedHandle, recordingPrivacy, focusContact) {
+        if (focusContact) return@remember null
         val handle = SocialLink.canonicalHandle(platform, savedHandle) ?: return@remember null
         val shown = if (recordingPrivacy) {
             DemoLedger.requestSocialHandle(platform)
@@ -217,16 +279,42 @@ fun SocialRequestPanel(
         fieldError = null
         focusManager.clearFocus(force = true)
         onKeyboardChange(null)
+        if (focusContact) {
+            val card = prefs.socialContactCard()
+            savedContact = card
+            if (card == null) {
+                val fallback = SocialLink.Platform.entries.firstOrNull { entry ->
+                    !prefs.socialHandle(entry.storageKey).isNullOrBlank()
+                }
+                if (fallback != null) syncFromPrefs(fallback)
+                else {
+                    focusContact = false
+                    loadContactDrafts(null)
+                }
+            } else {
+                loadContactDrafts(card)
+            }
+            return
+        }
         // Drop unsaved add — restore selection to a linked network if needed.
         if (SocialLink.canonicalHandle(platform, savedHandle) == null) {
+            val contact = prefs.socialContactCard()
             val fallback = SocialLink.Platform.entries.firstOrNull { entry ->
                 !prefs.socialHandle(entry.storageKey).isNullOrBlank()
             }
-            if (fallback != null) syncFromPrefs(fallback)
-            else {
-                savedHandle = ""
-                draft = ""
-                editor.overwrite("")
+            when {
+                fallback != null -> syncFromPrefs(fallback)
+                contact != null -> {
+                    focusContact = true
+                    savedContact = contact
+                    onPlatformKeyChange(ContactCard.STORAGE_KEY)
+                    loadContactDrafts(contact)
+                }
+                else -> {
+                    savedHandle = ""
+                    draft = ""
+                    editor.overwrite("")
+                }
             }
         } else if (platform.usesPhone) {
             loadPhoneDraftFromSaved(savedHandle)
@@ -246,7 +334,22 @@ fun SocialRequestPanel(
         sheetOpen = true
     }
 
+    fun openViewContact() {
+        focusContact = true
+        onPlatformKeyChange(ContactCard.STORAGE_KEY)
+        savedContact = prefs.socialContactCard()
+        loadContactDrafts(savedContact)
+        fieldError = null
+        sheetEditing = false
+        dialPickerOpen = false
+        fieldFocused = false
+        focusManager.clearFocus(force = true)
+        onKeyboardChange(null)
+        sheetOpen = true
+    }
+
     fun openAdd(next: SocialLink.Platform) {
+        focusContact = false
         platform = next
         onPlatformKeyChange(next.storageKey)
         savedHandle = ""
@@ -261,7 +364,29 @@ fun SocialRequestPanel(
         sheetOpen = true
     }
 
+    fun openAddContact() {
+        focusContact = true
+        onPlatformKeyChange(ContactCard.STORAGE_KEY)
+        savedContact = null
+        loadContactDrafts(null)
+        fieldError = null
+        fieldFocused = false
+        dialPickerOpen = false
+        focusManager.clearFocus(force = true)
+        onKeyboardChange(null)
+        sheetEditing = true
+        sheetOpen = true
+    }
+
     fun openEdit() {
+        if (focusContact) {
+            loadContactDrafts(savedContact ?: prefs.socialContactCard())
+            fieldError = null
+            dialPickerOpen = false
+            sheetEditing = true
+            sheetOpen = true
+            return
+        }
         if (platform.usesPhone) {
             loadPhoneDraftFromSaved(savedHandle)
         } else {
@@ -276,6 +401,13 @@ fun SocialRequestPanel(
 
     fun openEditFor(next: SocialLink.Platform) {
         syncFromPrefs(next)
+        openEdit()
+    }
+
+    fun openEditContact() {
+        focusContact = true
+        onPlatformKeyChange(ContactCard.STORAGE_KEY)
+        savedContact = prefs.socialContactCard()
         openEdit()
     }
 
@@ -311,7 +443,43 @@ fun SocialRequestPanel(
         onHandlesChanged()
     }
 
+    fun saveContact() {
+        val phoneRaw = if (contactPhoneDraft.isBlank()) {
+            null
+        } else {
+            SocialDialCountries.composeInternational(dialCountry.dial, contactPhoneDraft)
+        }
+        val card = ContactCard.canonicalize(
+            nameRaw = contactNameDraft,
+            phoneRaw = phoneRaw,
+            emailRaw = contactEmailDraft,
+            websiteRaw = contactWebsiteDraft
+        )
+        if (card == null) {
+            fieldError = when {
+                contactNameDraft.isBlank() -> "Enter a name."
+                else -> "Add a phone, email, or website."
+            }
+            return
+        }
+        prefs.setSocialContactCard(card)
+        savedContact = card
+        loadContactDrafts(card)
+        fieldFocused = false
+        fieldError = null
+        focusManager.clearFocus(force = true)
+        onKeyboardChange(null)
+        sheetEditing = false
+        sheetOpen = true
+        listEpoch += 1
+        onHandlesChanged()
+    }
+
     fun startAddFirstUnset() {
+        if (prefs.socialContactCard() == null) {
+            openAddContact()
+            return
+        }
         val next = SocialLink.Platform.entries.firstOrNull { entry ->
             prefs.socialHandle(entry.storageKey).isNullOrBlank()
         } ?: return
@@ -321,7 +489,7 @@ fun SocialRequestPanel(
     fun deletePlatform(toRemove: SocialLink.Platform) {
         val label = toRemove.label
         prefs.setSocialHandle(toRemove.storageKey, null)
-        if (toRemove == platform) {
+        if (!focusContact && toRemove == platform) {
             savedHandle = ""
             draft = ""
             editor.overwrite("")
@@ -334,11 +502,39 @@ fun SocialRequestPanel(
             val fallback = SocialLink.Platform.entries.firstOrNull { entry ->
                 entry != toRemove && !prefs.socialHandle(entry.storageKey).isNullOrBlank()
             }
-            if (fallback != null) syncFromPrefs(fallback)
+            val contact = prefs.socialContactCard()
+            when {
+                fallback != null -> syncFromPrefs(fallback)
+                contact != null -> {
+                    focusContact = true
+                    savedContact = contact
+                    onPlatformKeyChange(ContactCard.STORAGE_KEY)
+                }
+            }
         }
         listEpoch += 1
         onHandlesChanged()
         onNotice("$label removed")
+    }
+
+    fun deleteContact() {
+        prefs.setSocialContactCard(null)
+        savedContact = null
+        loadContactDrafts(null)
+        fieldError = null
+        fieldFocused = false
+        focusManager.clearFocus(force = true)
+        onKeyboardChange(null)
+        sheetEditing = false
+        sheetOpen = false
+        val fallback = SocialLink.Platform.entries.firstOrNull { entry ->
+            !prefs.socialHandle(entry.storageKey).isNullOrBlank()
+        }
+        if (fallback != null) syncFromPrefs(fallback)
+        else focusContact = false
+        listEpoch += 1
+        onHandlesChanged()
+        onNotice("Contact removed")
     }
 
     LaunchedEffect(sheetOpen, sheetEditing) {
@@ -346,17 +542,29 @@ fun SocialRequestPanel(
         if (!sheetOpen || !sheetEditing) onKeyboardChange(null)
     }
 
-    LaunchedEffect(sheetOpen, sheetEditing, platform.storageKey) {
+    LaunchedEffect(sheetOpen, sheetEditing, platform.storageKey, focusContact) {
         if (!sheetOpen || !sheetEditing) return@LaunchedEffect
         delay(80)
-        runCatching { fieldFocusRequester.requestFocus() }
+        if (focusContact) {
+            runCatching { contactNameFocus.requestFocus() }
+        } else {
+            runCatching { fieldFocusRequester.requestFocus() }
+        }
         fieldFocused = true
     }
 
     LaunchedEffect(selectedPlatformKey) {
         if (sheetOpen) return@LaunchedEffect
+        if (selectedPlatformKey == ContactCard.STORAGE_KEY) {
+            if (!focusContact) {
+                focusContact = true
+                savedContact = prefs.socialContactCard()
+                loadContactDrafts(savedContact)
+            }
+            return@LaunchedEffect
+        }
         val next = SocialLink.fromStorageKey(selectedPlatformKey)
-        if (next != platform) syncFromPrefs(next)
+        if (focusContact || next != platform) syncFromPrefs(next)
     }
 
     LaunchedEffect(pendingAddPlatform) {
@@ -365,20 +573,48 @@ fun SocialRequestPanel(
         onPendingAddConsumed()
     }
 
+    LaunchedEffect(pendingAddContact) {
+        if (!pendingAddContact) return@LaunchedEffect
+        openAddContact()
+        onPendingAddContactConsumed()
+    }
+
     LaunchedEffect(forceAdd) {
         if (!forceAdd) return@LaunchedEffect
         startAddFirstUnset()
         onForceAddConsumed()
     }
 
-    // If selection has no handle, land on the first linked network.
-    LaunchedEffect(sheetOpen, target, socialSlides) {
-        if (sheetOpen || target != null || socialSlides.isEmpty()) return@LaunchedEffect
-        syncFromPrefs(socialSlides.first().platform)
+    // If selection has no handle, land on the first linked hub item.
+    LaunchedEffect(sheetOpen, target, socialSlides, displayContact, focusContact) {
+        if (sheetOpen) return@LaunchedEffect
+        if (focusContact && displayContact != null) return@LaunchedEffect
+        if (target != null) return@LaunchedEffect
+        when {
+            displayContact != null -> {
+                focusContact = true
+                onPlatformKeyChange(ContactCard.STORAGE_KEY)
+            }
+            socialSlides.isNotEmpty() -> syncFromPrefs(socialSlides.first().platform)
+        }
     }
 
     BackHandler(enabled = sheetOpen) {
         if (sheetEditing) {
+            if (focusContact) {
+                val stored = prefs.socialContactCard()
+                if (stored != null) {
+                    savedContact = stored
+                    loadContactDrafts(stored)
+                    sheetEditing = false
+                    fieldFocused = false
+                    fieldError = null
+                    focusManager.clearFocus(force = true)
+                    onKeyboardChange(null)
+                } else {
+                    dismissSheet()
+                }
+            } else {
             val stored = prefs.socialHandle(platform.storageKey).orEmpty()
             if (stored.isNotBlank()) {
                 savedHandle = stored
@@ -392,12 +628,13 @@ fun SocialRequestPanel(
             } else {
                 dismissSheet()
             }
+            }
         } else {
             dismissSheet()
         }
     }
 
-    if (socialSlides.isEmpty()) {
+    if (hubEmpty) {
         SocialEmptyOrbit(modifier = modifier)
     } else {
     Column(
@@ -406,19 +643,31 @@ fun SocialRequestPanel(
     ) {
             SocialProfileHeader(
                 mark = mark,
-                linkedCount = socialSlides.size
+                linkedCount = socialSlides.size + if (displayContact != null) 1 else 0
             )
             Spacer(modifier = Modifier.height(Space.block))
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                displayContact?.let { card ->
+                    key(ContactCard.STORAGE_KEY) {
+                        ContactSwipeActionRow(
+                            name = card.name,
+                            summary = card.summaryLine,
+                            selected = sheetOpen && focusContact,
+                            onClick = { openViewContact() },
+                            onEdit = { openEditContact() },
+                            onDelete = { deleteContact() }
+                        )
+                    }
+                }
                 socialSlides.forEach { slide ->
                     key(slide.platform) {
                         SocialSwipeActionRow(
                             platform = slide.platform,
                             handle = displayHandle(slide.platform, slide.target.handle),
-                            selected = sheetOpen && slide.platform == platform,
+                            selected = sheetOpen && !focusContact && slide.platform == platform,
                             onClick = { openView(slide.platform) },
                             onEdit = { openEditFor(slide.platform) },
                             onDelete = { deletePlatform(slide.platform) }
@@ -442,6 +691,72 @@ fun SocialRequestPanel(
             containerColor = Canvas,
             contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
         ) {
+            if (focusContact) {
+                ContactNetworkSheet(
+                    card = displayContact,
+                    mark = mark,
+                    editing = sheetEditing,
+                    editingExisting = prefs.socialContactCard() != null,
+                    nameEditor = contactNameEditor,
+                    phoneEditor = contactPhoneEditor,
+                    emailEditor = contactEmailEditor,
+                    websiteEditor = contactWebsiteEditor,
+                    dialCountry = dialCountry,
+                    fieldError = fieldError,
+                    nameFocus = contactNameFocus,
+                    onOpenDialPicker = { dialPickerOpen = true },
+                    onName = {
+                        contactNameDraft = it
+                        fieldError = null
+                    },
+                    onPhone = {
+                        contactPhoneDraft = it
+                        fieldError = null
+                    },
+                    onEmail = {
+                        contactEmailDraft = it
+                        fieldError = null
+                    },
+                    onWebsite = {
+                        contactWebsiteDraft = it
+                        fieldError = null
+                    },
+                    onSave = ::saveContact,
+                    onCancelEdit = {
+                        val stored = prefs.socialContactCard()
+                        if (stored == null) {
+                            dismissSheet()
+                        } else {
+                            savedContact = stored
+                            loadContactDrafts(stored)
+                            sheetEditing = false
+                            fieldFocused = false
+                            fieldError = null
+                            focusManager.clearFocus(force = true)
+                            onKeyboardChange(null)
+                        }
+                    },
+                    onCopy = {
+                        val card = displayContact ?: return@ContactNetworkSheet
+                        if (context.copyPlainText("Contact card", card.qrPayload)) {
+                            onNotice("Contact card copied")
+                        } else {
+                            onNotice("Couldn’t copy right now")
+                        }
+                    },
+                    onShare = {
+                        val card = displayContact ?: return@ContactNetworkSheet
+                        if (!context.sharePlainText("Share contact", ContactCard.shareText(card))) {
+                            onNotice("Couldn’t share right now")
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = 16.dp)
+                )
+            } else {
             SocialNetworkSheet(
                 platform = platform,
                 target = target,
@@ -513,6 +828,7 @@ fun SocialRequestPanel(
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 16.dp)
             )
+            }
         }
     }
 
@@ -780,6 +1096,33 @@ private fun SocialProfileHeader(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+private fun ContactSwipeActionRow(
+    name: String,
+    summary: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Same swipe chrome as network rows — shared gesture, different mark.
+    SocialSwipeActionRow(
+        platform = SocialLink.Platform.WHATSAPP, // unused when customRow != null
+        handle = summary.ifBlank { "Contact card" },
+        selected = selected,
+        onClick = onClick,
+        onEdit = onEdit,
+        onDelete = onDelete,
+        modifier = modifier,
+        customLabel = "Contact",
+        customHandle = if (summary.isBlank()) name else "$name · $summary",
+        customMark = { ContactBrandMark(size = 36.dp) },
+        contentDescriptionLabel = "Contact"
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 private fun SocialSwipeActionRow(
     platform: SocialLink.Platform,
     handle: String,
@@ -787,7 +1130,11 @@ private fun SocialSwipeActionRow(
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    customLabel: String? = null,
+    customHandle: String? = null,
+    customMark: (@Composable () -> Unit)? = null,
+    contentDescriptionLabel: String? = null
 ) {
     var removing by remember { mutableStateOf(false) }
     val density = LocalDensity.current
@@ -895,9 +1242,9 @@ private fun SocialSwipeActionRow(
                                     Icons.Outlined.Edit
                                 },
                                 contentDescription = if (deleteSide) {
-                                    "Delete ${platform.label}"
+                                    "Delete ${contentDescriptionLabel ?: platform.label}"
                                 } else {
-                                    "Edit ${platform.label}"
+                                    "Edit ${contentDescriptionLabel ?: platform.label}"
                                 },
                                 tint = if (deleteSide) Color.White else OnAccent,
                                 modifier = Modifier.graphicsLayer {
@@ -917,9 +1264,11 @@ private fun SocialSwipeActionRow(
             ) {
                 SocialLinkedRow(
                     platform = platform,
-                    handle = handle,
+                    handle = customHandle ?: handle,
                     selected = selected,
                     onClick = onClick,
+                    label = customLabel,
+                    mark = customMark,
                     modifier = Modifier.graphicsLayer {
                         alpha = rowDim
                         scaleX = rowDim
@@ -937,7 +1286,9 @@ private fun SocialLinkedRow(
     handle: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    mark: (@Composable () -> Unit)? = null
 ) {
     Row(
         modifier = modifier
@@ -954,10 +1305,14 @@ private fun SocialLinkedRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        SocialBrandMark(platform = platform, size = 36.dp)
+        if (mark != null) {
+            mark()
+        } else {
+            SocialBrandMark(platform = platform, size = 36.dp)
+        }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = platform.label,
+                text = label ?: platform.label,
                 style = HomeType.rowTitle,
                 color = Ink,
                 maxLines = 1,
@@ -1018,7 +1373,7 @@ private fun SocialEmptyOrbit(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Tap + and pick a network. Friends scan the code to open your profile, in the app if they have it or on the web if not.",
+                text = "Tap + to add a Contact card or a network. Friends scan the code to save your contact or open your profile.",
                 style = HomeType.body,
                 color = Mute,
                 textAlign = TextAlign.Center,
@@ -1145,7 +1500,7 @@ private fun SocialDialCountryPicker(
             color = Ink
         )
         Text(
-            text = "Used for WhatsApp and other phone-based profiles.",
+            text = "Used for Contact, WhatsApp, and other phone-based profiles.",
             style = HomeType.caption,
             color = Mute,
             modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)

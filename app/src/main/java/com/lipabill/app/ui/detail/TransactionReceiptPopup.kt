@@ -1,14 +1,10 @@
 package com.lipabill.app.ui.detail
 
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.semantics.Role
 import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.sheet.SheetHeroAmountStyle
-import com.lipabill.app.ui.sheet.ReceiptCodeChip
-import com.lipabill.app.ui.sheet.MoneyDetailRow
-import com.lipabill.app.ui.sheet.MoneyDashedDivider
 import com.lipabill.app.ui.sheet.BottomUpSheet
-import com.lipabill.app.ui.AccentWideButton
+import com.lipabill.app.ui.sheet.copyTransactionId
 import com.lipabill.app.data.model.ActiveRegion
 import com.lipabill.app.ui.components.WalletMark
 import android.content.Context
@@ -21,23 +17,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,7 +89,10 @@ private val DetailFill: Color
     @androidx.compose.runtime.ReadOnlyComposable
     get() = SoftBlue
 
-/** What a receipt says, shortest first: amount, who, when, code, then only the rows that add something. */
+/**
+ * Compact receipt from history: code is the proof (hero), amount sits under it.
+ * Who / meta / fee stay quiet — no tall detail stack.
+ */
 @Composable
 fun TransactionReceiptPopup(
     tx: MpesaTransaction,
@@ -105,6 +109,7 @@ fun TransactionReceiptPopup(
     val canReverse = canRequestMpesaReverse(tx)
     val needsReview = needsCategoryReview(tx.type, tx.counterpartyName)
     val symbol = ActiveRegion.current.currencySymbol
+    val hasCode = tx.code.isNotBlank()
     var editing by remember(tx.id) { mutableStateOf(false) }
     var draftName by remember(tx.id) { mutableStateOf(tx.counterpartyName.orEmpty()) }
     var draftCategory by remember(tx.id) { mutableStateOf(spendCategory) }
@@ -120,90 +125,185 @@ fun TransactionReceiptPopup(
 
     BottomUpSheet(onDismiss = onDismiss) { close ->
         BackHandler(enabled = editing) { editing = false }
+
+        if (hasCode) {
+            // Code first — what people copy, share, and reverse with.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Transaction ID",
+                    style = HomeType.caption,
+                    color = Mute,
+                    textAlign = TextAlign.Center
+                )
+                Row(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(SoftBlue)
+                        .clickable(onClickLabel = "Copy transaction ID", role = Role.Button) {
+                            copyTransactionId(context, tx.code)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = tx.code,
+                        style = HomeType.greeting.copy(
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.4.sp
+                        ),
+                        color = Ink,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.recordingPrivacyCover()
+                    )
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Text(
+                text = "$symbol ${formatKes(tx.amount)}",
+                style = HomeType.section,
+                fontWeight = FontWeight.SemiBold,
+                color = txAmountColor(tx),
+                maxLines = 1,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+        } else {
+            // No code yet — amount remains the glance anchor.
+            Text(
+                text = "$symbol ${formatKes(tx.amount)}",
+                style = SheetHeroAmountStyle.copy(fontSize = 34.sp, lineHeight = 40.sp),
+                fontWeight = FontWeight.Bold,
+                color = txAmountColor(tx),
+                maxLines = 1,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        val party = tx.counterpartyName?.takeIf { it.isNotBlank() }
         Text(
-            text = "$symbol ${formatKes(tx.amount)}",
-            style = SheetHeroAmountStyle,
-            fontWeight = FontWeight.Bold,
-            color = txAmountColor(tx),
-            maxLines = 1
-        )
-        Spacer(Modifier.height(Space.tight))
-        Text(
-            text = tx.counterpartyName?.takeIf { it.isNotBlank() } ?: tx.source.label,
-            style = HomeType.section,
+            text = party ?: tx.source.label,
+            style = HomeType.rowTitle,
             color = Ink,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            modifier = Modifier.recordingPrivacyCover(!tx.counterpartyName.isNullOrBlank())
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .recordingPrivacyCover(party != null)
         )
-        Spacer(Modifier.height(Space.tight))
-        Text(
-            text = "${tx.type.displayLabel()} · ${formatTimestamp(tx.timestampMillis)}",
-            style = HomeType.caption,
-            color = Mute,
-            textAlign = TextAlign.Center
-        )
-        if (tx.code.isNotBlank()) {
-            Spacer(Modifier.height(Space.block))
-            ReceiptCodeChip(tx.code)
-        }
-        Spacer(Modifier.height(Space.section))
-        MoneyDashedDivider()
-        Spacer(Modifier.height(Space.gap))
 
-        MoneyDetailRow(if (tx.source.isWallet) "Wallet" else "Bank", tx.source.label) {
-            WalletMark(tx.source, size = 20.dp)
-        }
         tx.counterpartyPhone?.takeIf { it.isNotBlank() }?.let { phone ->
             val callable = phoneKey(phone) != null
-            MoneyDetailRow(
-                label = tx.source.partyIdLabel,
-                value = phone,
-                valueColor = if (callable) Accent else Ink,
-                private = true,
-                modifier = if (callable) {
-                    Modifier.clickable(onClickLabel = "Call", role = Role.Button) {
-                        if (!context.dialPhoneNumber(phone)) {
-                            Toast.makeText(context, "No dialer on this phone", Toast.LENGTH_SHORT).show()
+            Text(
+                text = phone,
+                style = HomeType.caption,
+                color = if (callable) Accent else Mute,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .recordingPrivacyCover(true)
+                    .then(
+                        if (callable) {
+                            Modifier.clickable(onClickLabel = "Call", role = Role.Button) {
+                                if (!context.dialPhoneNumber(phone)) {
+                                    Toast.makeText(
+                                        context,
+                                        "No dialer on this phone",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        } else {
+                            Modifier
                         }
-                    }
-                } else {
-                    Modifier
-                }
+                    )
             )
         }
+
+        // Wallet + type + time on one quiet meta line.
+        Row(
+            modifier = Modifier.padding(top = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WalletMark(tx.source, size = 16.dp)
+            Text(
+                text = "${tx.type.displayLabel()} · ${formatTimestamp(tx.timestampMillis)}",
+                style = HomeType.caption,
+                color = Mute,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Fee / total / Fuliza balance — one caption under the glance block.
         val cost = tx.cost?.takeIf { it > 0.0 }
-        if (cost != null) {
-            MoneyDetailRow(if (fuliza) "Access fee" else "Fee", "$symbol ${formatKes(cost)}")
+        val moneyNote = when {
+            fuliza && tx.balance != null ->
+                "Outstanding $symbol ${formatKes(tx.balance)}"
+            cost != null && tx.type.isOutgoing() ->
+                "Fee $symbol ${formatKes(cost)} · Total $symbol ${formatKes(receiptTotal(tx))}"
+            cost != null ->
+                "Fee $symbol ${formatKes(cost)}"
+            else -> null
         }
-        if (fuliza) {
-            MoneyDetailRow("Outstanding", "$symbol ${formatKes(tx.balance)}", strong = true, private = true)
-        } else if (cost != null && tx.type.isOutgoing()) {
-            // Without a fee the total is the amount already shown on top.
-            MoneyDetailRow("Total", "$symbol ${formatKes(receiptTotal(tx))}", strong = true)
+        if (moneyNote != null) {
+            Text(
+                text = moneyNote,
+                style = HomeType.caption,
+                color = Mute,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .recordingPrivacyCover(fuliza)
+            )
         }
+
         if (onSavePayee != null && !editing) {
-            MoneyDetailRow(
-                label = if (needsReview) "Check category" else "Category",
-                value = spendCategory.label,
-                modifier = Modifier.clickable(
-                    onClickLabel = "Edit name and category",
-                    role = Role.Button
-                ) {
-                    draftName = tx.counterpartyName.orEmpty()
-                    draftCategory = spendCategory
-                    editing = true
-                }
+            Row(
+                modifier = Modifier
+                    .padding(top = 12.dp)
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(SoftBlue)
+                    .clickable(
+                        onClickLabel = "Edit name and category",
+                        role = Role.Button
+                    ) {
+                        draftName = tx.counterpartyName.orEmpty()
+                        draftCategory = spendCategory
+                        editing = true
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Text(
+                    text = if (needsReview) "Set category" else spendCategory.label,
+                    style = HomeType.label,
+                    color = if (needsReview) Accent else Ink,
+                    maxLines = 1
+                )
                 Icon(
                     Icons.Outlined.Edit,
                     contentDescription = null,
                     tint = Accent,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
+
         if (onSavePayee != null && editing) {
             Spacer(Modifier.height(Space.gap))
             PayeeEditPanel(
@@ -231,27 +331,134 @@ fun TransactionReceiptPopup(
                 }
             )
         }
+
         if (!editing) {
-            Spacer(Modifier.height(Space.section))
-            if (canPay) {
-                AccentWideButton(
-                    onClick = { close { onRepeat?.invoke(tx.id) } },
-                    height = 52.dp
-                ) {
-                    Text("Pay again", style = HomeType.rowTitle)
-                }
+            Spacer(Modifier.height(Space.block))
+            ReceiptActionRow(
+                canPay = canPay,
+                canReverse = canReverse,
+                onPayAgain = { close { onRepeat?.invoke(tx.id) } },
+                onShare = { shareTransaction(context, tx) },
+                onReverse = { openMpesaReverseSms(context, tx) }
+            )
+        }
+    }
+}
+
+/** One toolbar: primary Pay again + Share / Reverse as equal tools. */
+@Composable
+private fun ReceiptActionRow(
+    canPay: Boolean,
+    canReverse: Boolean,
+    onPayAgain: () -> Unit,
+    onShare: () -> Unit,
+    onReverse: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (canPay) {
+            Button(
+                onClick = onPayAgain,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = OnAccent
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp)
+            ) {
+                Text("Pay again", style = HomeType.rowTitle, maxLines = 1)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(Space.section)) {
-                TextButton(onClick = { shareTransaction(context, tx) }) {
-                    Text("Share", style = HomeType.label, color = Accent)
-                }
-                if (canReverse) {
-                    TextButton(onClick = { openMpesaReverseSms(context, tx) }) {
-                        Text("Reverse", style = HomeType.label, color = Accent)
-                    }
-                }
+            ReceiptIconButton(
+                label = "Share",
+                icon = Icons.Outlined.IosShare,
+                onClick = onShare
+            )
+            if (canReverse) {
+                ReceiptIconButton(
+                    label = "Reverse",
+                    icon = Icons.Outlined.Undo,
+                    onClick = onReverse
+                )
+            }
+        } else {
+            ReceiptToolButton(
+                label = "Share",
+                icon = Icons.Outlined.IosShare,
+                onClick = onShare,
+                modifier = Modifier.weight(1f)
+            )
+            if (canReverse) {
+                ReceiptToolButton(
+                    label = "Reverse",
+                    icon = Icons.Outlined.Undo,
+                    onClick = onReverse,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun ReceiptIconButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .widthIn(min = 48.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, SoftBlue),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = CardWhite,
+            contentColor = Ink
+        ),
+        contentPadding = PaddingValues(0.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = Accent,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun ReceiptToolButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.height(48.dp),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, SoftBlue),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = CardWhite,
+            contentColor = Ink
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Accent,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(label, style = HomeType.rowTitle, color = Ink, maxLines = 1)
     }
 }
 

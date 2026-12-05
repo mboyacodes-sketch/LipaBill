@@ -3,8 +3,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ADB="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}/platform-tools/adb"
-PKG=com.lipabill.app
-COMPONENT="$PKG/$PKG.ussd.UssdAccessibilityService"
+# Debug builds use applicationIdSuffix ".debug" (see app/build.gradle.kts).
+PKG=com.lipabill.app.debug
+# Component class stays under the Java/Kotlin namespace (no .debug).
+COMPONENT="$PKG/com.lipabill.app.ussd.UssdAccessibilityService"
 APK="$ROOT/app/build/outputs/apk/play/debug/app-play-debug.apk"
 
 cd "$ROOT"
@@ -25,5 +27,6 @@ fi
 
 "$ADB" shell am force-stop "$PKG"
 # am start only. monkey injects a rotation event and rewrites the system Auto-rotate toggle.
-"$ADB" shell am start -n "$PKG/.MainActivity" >/dev/null
+# Class stays in the Kotlin namespace; only the applicationId has the .debug suffix.
+"$ADB" shell am start -n "$PKG/com.lipabill.app.MainActivity" >/dev/null
 echo "Installed + Accessibility restored for $COMPONENT"
