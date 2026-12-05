@@ -1,5 +1,8 @@
 package com.lipabill.app.ui.paylink
 
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
 import com.lipabill.app.ui.AccentWideButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -49,7 +52,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,6 +107,7 @@ import com.lipabill.app.ui.util.sanitizeDigits
 import com.lipabill.app.ui.util.sharePlainText
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Kept for PayProfileScreen call sites; keyboard now lives inside the social sheet. */
 data class SocialKeyboardBinding(
@@ -186,8 +189,14 @@ fun SocialRequestPanel(
         mutableStateOf(SocialDialCountries.defaultFor(prefs.appRegion))
     }
     var dialPickerOpen by remember { mutableStateOf(false) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val dialPickerState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
+    val dialPickerState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded)
+    )
 
     fun loadPhoneDraftFromSaved(handle: String) {
         val (country, national) = SocialDialCountries.splitInternational(handle, dialCountry)
@@ -914,29 +923,7 @@ private fun SocialNetworkSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CardWhite)
-                            .border(1.dp, SoftBlue, RoundedCornerShape(14.dp))
-                            .clickable(onClick = onOpenDialPicker)
-                            .padding(horizontal = 12.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = dialCountry.chipLabel,
-                            style = HomeType.rowTitle,
-                            color = Ink,
-                            maxLines = 1
-                        )
-                        Icon(
-                            Icons.Outlined.ArrowDropDown,
-                            contentDescription = "Country code",
-                            tint = Mute,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
+                    DialCountryChip(dialCountry = dialCountry, onClick = onOpenDialPicker)
                     InterceptSystemIme {
                         EditableSheetField(
                             editor = editor,
@@ -1140,21 +1127,9 @@ private fun SocialSwipeActionRow(
     val density = LocalDensity.current
     val dismissState = rememberSwipeToDismissBoxState(
         // Commit a bit earlier so the gesture feels decisive without a long drag.
-        positionalThreshold = { distance -> distance * 0.28f },
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.EndToStart -> {
-                    removing = true
-                    true
-                }
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onEdit()
-                    false // spring back into place
-                }
-                SwipeToDismissBoxValue.Settled -> true
-            }
-        }
+        positionalThreshold = { distance -> distance * 0.28f }
     )
+    val swipeScope = rememberCoroutineScope()
     LaunchedEffect(removing) {
         if (!removing) return@LaunchedEffect
         delay(220)
@@ -1209,6 +1184,17 @@ private fun SocialSwipeActionRow(
                 modifier = Modifier.fillMaxWidth(),
                 enableDismissFromStartToEnd = true,
                 enableDismissFromEndToStart = true,
+                onDismiss = { value ->
+                    when (value) {
+                        SwipeToDismissBoxValue.EndToStart -> removing = true
+                        SwipeToDismissBoxValue.StartToEnd -> {
+                            onEdit()
+                            // Slide back into place behind the edit sheet.
+                            swipeScope.launch { dismissState.reset() }
+                        }
+                        SwipeToDismissBoxValue.Settled -> Unit
+                    }
+                },
                 backgroundContent = {
                     val deleteSide = direction == SwipeToDismissBoxValue.EndToStart ||
                         (direction == SwipeToDismissBoxValue.Settled &&
@@ -1575,3 +1561,31 @@ private fun displayHandle(platform: SocialLink.Platform, handle: String): String
         SocialLink.Platform.THREADS -> "@$handle"
         SocialLink.Platform.FACEBOOK -> handle
     }
+
+/** Country-code chip that opens the dial picker; sits before a phone field. */
+@Composable
+internal fun DialCountryChip(dialCountry: SocialDialCountry, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardWhite)
+            .border(1.dp, SoftBlue, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = dialCountry.chipLabel,
+            style = HomeType.rowTitle,
+            color = Ink,
+            maxLines = 1
+        )
+        Icon(
+            Icons.Outlined.ArrowDropDown,
+            contentDescription = "Country code",
+            tint = Mute,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}

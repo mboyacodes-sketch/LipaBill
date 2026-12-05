@@ -1,8 +1,6 @@
 package com.lipabill.app.ui.paylink
 
 import com.lipabill.app.ui.AccentWideButton
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,18 +12,15 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
@@ -39,12 +34,10 @@ import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialDialCountry
 import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.SheetTextEditor
-import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Debit
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
-import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.util.sanitizeDigits
 
@@ -126,29 +119,7 @@ internal fun ContactNetworkSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(CardWhite)
-                        .border(1.dp, SoftBlue, RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenDialPicker)
-                        .padding(horizontal = 12.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = dialCountry.chipLabel,
-                        style = HomeType.rowTitle,
-                        color = Ink,
-                        maxLines = 1
-                    )
-                    Icon(
-                        Icons.Outlined.ArrowDropDown,
-                        contentDescription = "Country code",
-                        tint = Mute,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                DialCountryChip(dialCountry = dialCountry, onClick = onOpenDialPicker)
                 EditableSheetField(
                     editor = phoneEditor,
                     onText = onPhone,

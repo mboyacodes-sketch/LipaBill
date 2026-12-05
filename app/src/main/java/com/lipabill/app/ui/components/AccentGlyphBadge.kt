@@ -23,7 +23,8 @@ fun AccentGlyphBadge(
     modifier: Modifier = Modifier,
     fill: Color = SoftBlue,
     tint: Color = Accent,
-    size: Dp = 32.dp
+    size: Dp = 32.dp,
+    iconSize: Dp = size * 0.5f
 ) {
     Box(
         modifier = modifier
@@ -36,7 +37,7 @@ fun AccentGlyphBadge(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(size * 0.5f)
+            modifier = Modifier.size(iconSize)
         )
     }
 }
