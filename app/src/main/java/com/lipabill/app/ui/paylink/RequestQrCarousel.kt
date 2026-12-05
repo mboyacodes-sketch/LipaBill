@@ -36,15 +36,17 @@ import com.lipabill.app.ui.components.QrImageShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.lipabill.app.pay.PayLink
+import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialLink
 import kotlin.math.absoluteValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 
-/** One ready Request QR — payment destination or social profile. */
+/** One ready Request QR — payment destination, social profile, or contact card. */
 sealed class RequestQrSlide {
     abstract val id: String
+    /** Value encoded into the QR (HTTPS link or vCard text). */
     abstract val shareUrl: String
 
     data class Payment(
@@ -61,6 +63,13 @@ sealed class RequestQrSlide {
         override val id: String = "social_${target.platform.storageKey}"
         override val shareUrl: String get() = target.shareUrl
         val platform: SocialLink.Platform get() = target.platform
+    }
+
+    data class Contact(
+        val card: ContactCard
+    ) : RequestQrSlide() {
+        override val id: String = "social_${ContactCard.STORAGE_KEY}"
+        override val shareUrl: String get() = card.qrPayload
     }
 }
 
@@ -211,6 +220,7 @@ fun RequestQrSlideCard(
                 contentDescription = when (slide) {
                     is RequestQrSlide.Payment -> "Pay code"
                     is RequestQrSlide.Social -> "${slide.platform.label} code"
+                    is RequestQrSlide.Contact -> "Contact code"
                 },
                 modifier = Modifier
                     .fillMaxSize()
@@ -236,19 +246,33 @@ fun RequestQrSlideCard(
                         .clip(RoundedCornerShape(12.dp))
                 )
             }
-            if (slide is RequestQrSlide.Social) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(Color.White)
-                        .padding(2.dp)
-                ) {
-                    SocialBrandMark(
-                        platform = slide.platform,
-                        size = RequestQrBrandSize
-                    )
+            when (slide) {
+                is RequestQrSlide.Social -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.White)
+                            .padding(2.dp)
+                    ) {
+                        SocialBrandMark(
+                            platform = slide.platform,
+                            size = RequestQrBrandSize
+                        )
+                    }
                 }
+                is RequestQrSlide.Contact -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color.White)
+                            .padding(2.dp)
+                    ) {
+                        ContactBrandMark(size = RequestQrBrandSize)
+                    }
+                }
+                is RequestQrSlide.Payment -> Unit
             }
         }
     }
