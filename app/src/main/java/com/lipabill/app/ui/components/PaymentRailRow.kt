@@ -18,8 +18,7 @@ import com.lipabill.app.viewmodel.WalletAccount
 
 /**
  * Insights payment-rail row: capped ledger sources plus Fuliza.
- * One rail at a time (or All when [selectedSources] is empty). Home uses
- * [com.lipabill.app.ui.SourceFilterRow] instead.
+ * One rail at a time (or All when [selectedSources] is empty).
  */
 @Composable
 fun PaymentRailRow(

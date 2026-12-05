@@ -4,12 +4,12 @@ import com.lipabill.app.data.foldMerchantName
 import com.lipabill.app.data.foldPayeeName as foldPayeeKey
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
+import com.lipabill.app.data.model.localDate
 import com.lipabill.app.engage.CategoryMatcher
 import com.lipabill.app.engage.CategoryRules
 import com.lipabill.app.ui.util.formatKsh
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -324,7 +324,7 @@ fun detectRegulars(
         val displayName = payeeName(named)
         if (!isBusinessLikeRegular(displayName, key, named.type)) continue
         val byDay = ordered
-            .groupBy { Instant.ofEpochMilli(it.timestampMillis).atZone(zone).toLocalDate() }
+            .groupBy { it.localDate(zone) }
             .mapValues { (_, list) -> list.sumOf { it.amount ?: 0.0 } }
             .toSortedMap()
         val dates = byDay.keys.toList()
@@ -417,7 +417,7 @@ fun topHabit(
         .map { (_, list) ->
             SpendingHabit(
                 name = payeeName(list.maxBy { it.timestampMillis }),
-                visits = list.map { Instant.ofEpochMilli(it.timestampMillis).atZone(zone).toLocalDate() }
+                visits = list.map { it.localDate(zone) }
                     .distinct()
                     .size,
                 total = list.sumOf { it.amount ?: 0.0 }

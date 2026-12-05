@@ -50,7 +50,7 @@ data class SendMoneyUiState(
      * SubscriptionId chosen via the From picker this sheet session.
      * Required before Confirm when [PaymentLineSnapshot.requiresExplicitLinePick].
      */
-    val sessionPickedSubscriptionId: Int? = null
+    override val sessionPickedSubscriptionId: Int? = null
 ) : PaymentLineState
 
 class SendMoneyViewModel(application: Application) : AndroidViewModel(application) {
@@ -93,8 +93,7 @@ class SendMoneyViewModel(application: Application) : AndroidViewModel(applicatio
         val phone = draft.selected?.normalizedPhone ?: UssdMenuBuilder.normalizePhoneNumber(trimmed)
         val parsedAmount = RepeatTransactionViewModel.parseAmount(draft.amount)
         val simReady = gates.needsPhoneStatePermission || gates.hasEligiblePaySim
-        val lineReady = !gates.requiresExplicitLinePick ||
-            gates.sessionPickedSubscriptionId != null
+        val lineReady = !gates.needsLinePick
         gates.copy(
             contacts = filtered,
             query = draft.query,
@@ -111,8 +110,7 @@ class SendMoneyViewModel(application: Application) : AndroidViewModel(applicatio
                 detailsOk = detailsOk,
                 missingPaySim = !gates.needsPhoneStatePermission && !gates.hasEligiblePaySim,
                 missingPaySimMessage = gates.missingPaySimMessage,
-                needsLinePick = gates.requiresExplicitLinePick &&
-                    gates.sessionPickedSubscriptionId == null,
+                needsLinePick = gates.needsLinePick,
                 linePickMessage = gates.explicitLinePickMessage
             ),
             sentThisMonth = phoneKey(phone)?.let { counts[it] } ?: 0,
@@ -281,19 +279,12 @@ class SendMoneyViewModel(application: Application) : AndroidViewModel(applicatio
     fun startDial(prepared: RepeatTransactionCoordinator.PreparedRepeat): Boolean {
         refreshGates()
         val state = uiState.value
-        if (state.requiresExplicitLinePick && state.sessionPickedSubscriptionId == null) {
-            return false
-        }
-        val dialSubId = state.sessionPickedSubscriptionId ?: state.selectedSubscriptionId
-        val started = coordinator.startPaymentDial(
+        val started = coordinator.startSheetDial(
             prepared,
             app.securePreferences,
-            state.region,
-            state.simLines,
-            dialSubId,
+            state,
             preferredSource = state.activeWallet?.ledgerSource
         ) ?: return false
-        com.lipabill.app.ussd.SiblingLineRetry.noteTried(started.subscriptionId)
         _gates.update {
             it.copy(
                 dialStarted = true,

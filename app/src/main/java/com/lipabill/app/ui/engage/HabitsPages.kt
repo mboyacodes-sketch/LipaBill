@@ -70,6 +70,7 @@ import com.lipabill.app.engage.centsToKes
 import com.lipabill.app.ui.LipaFilterChip
 import com.lipabill.app.ui.LipaPillButton
 import com.lipabill.app.ui.LipaSoftChip
+import com.lipabill.app.ui.components.AccentGlyphBadge
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.CardWhite
@@ -170,15 +171,12 @@ internal fun LevelCard(
                     color = OnAccent
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(OnAccent.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Outlined.Star, contentDescription = null, tint = OnAccent, modifier = Modifier.size(28.dp))
-            }
+            AccentGlyphBadge(
+                Icons.Outlined.Star,
+                fill = OnAccent.copy(alpha = 0.14f),
+                tint = OnAccent,
+                size = 56.dp
+            )
         }
         Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
         HabitsProgressBar(
@@ -410,7 +408,7 @@ internal fun PatternCard(
                             label = stringResource(R.string.pattern_payday_cta),
                             filled = false,
                             accentOutline = true,
-                            onClick = { onStart(templateId!!) },
+                            onClick = { onStart(templateId) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -439,7 +437,7 @@ internal fun PatternCard(
                                 else -> stringResource(R.string.habits_make_challenge)
                             },
                             filled = true,
-                            onClick = { onStart(templateId!!) },
+                            onClick = { onStart(templateId) },
                             modifier = Modifier.weight(1f)
                         )
                     }

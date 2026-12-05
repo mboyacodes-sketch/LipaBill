@@ -129,6 +129,7 @@ import com.lipabill.app.ussd.PendingPaymentReceipt
 import com.lipabill.app.ussd.UssdAccessibilityService
 import com.lipabill.app.viewmodel.PayMoneyViewModel
 import com.lipabill.app.viewmodel.PayMethod
+import com.lipabill.app.viewmodel.PaymentLineState
 import com.lipabill.app.viewmodel.RepeatTransactionViewModel
 import com.lipabill.app.viewmodel.SendMoneyViewModel
 import com.lipabill.app.viewmodel.SettingsViewModel
@@ -792,8 +793,6 @@ private fun AuthenticatedApp(
         listVm.setSmsPermission(smsGranted)
     }
 
-    val mainActivity = activity as MainActivity
-
     val cameraLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -1159,66 +1158,27 @@ private fun AuthenticatedApp(
                 }
             }
         }
-        mainActivity.sendConfirmHandler = {
+        /** Send and Pay share one gate: access, phone state, then the SIM pick. */
+        fun gateSheetConfirm(refresh: () -> Unit, state: () -> PaymentLineState, dial: () -> Unit) =
+            gateConfirm(
+                refresh = refresh,
+                readState = { state().let { it.accessibilityEnabled to it.needsPhoneStatePermission } },
+                needsSimSetup = { state().needsSimSetup },
+                simSetupStayMessage = { state().linePickMessage },
+                dial = dial
+            )
+        activity.sendConfirmHandler = {
             if (BuildConfig.DEBUG) {
                 runStepUpAndDial(sendVm)
             } else {
-                gateConfirm(
-                    refresh = sendVm::refreshGates,
-                    readState = {
-                        val s = sendVm.uiState.value
-                        s.accessibilityEnabled to s.needsPhoneStatePermission
-                    },
-                    needsSimSetup = {
-                        val s = sendVm.uiState.value
-                        when {
-                            s.requiresExplicitLinePick ->
-                                s.sessionPickedSubscriptionId == null
-                            else ->
-                                s.simLines.size > 1 && !s.hasSavedSimPreference
-                        }
-                    },
-                    simSetupStayMessage = {
-                        val s = sendVm.uiState.value
-                        if (s.requiresExplicitLinePick && s.sessionPickedSubscriptionId == null) {
-                            s.explicitLinePickMessage ?: "Pick which SIM pays."
-                        } else {
-                            null
-                        }
-                    },
-                    dial = { runStepUpAndDial(sendVm) }
-                )
+                gateSheetConfirm(sendVm::refreshGates, { sendVm.uiState.value }) { runStepUpAndDial(sendVm) }
             }
         }
-        mainActivity.payConfirmHandler = {
+        activity.payConfirmHandler = {
             if (BuildConfig.DEBUG) {
                 runStepUpAndDial(payVm)
             } else {
-                gateConfirm(
-                    refresh = payVm::refreshGates,
-                    readState = {
-                        val s = payVm.uiState.value
-                        s.accessibilityEnabled to s.needsPhoneStatePermission
-                    },
-                    needsSimSetup = {
-                        val s = payVm.uiState.value
-                        when {
-                            s.requiresExplicitLinePick ->
-                                s.sessionPickedSubscriptionId == null
-                            else ->
-                                s.simLines.size > 1 && !s.hasSavedSimPreference
-                        }
-                    },
-                    simSetupStayMessage = {
-                        val s = payVm.uiState.value
-                        if (s.requiresExplicitLinePick && s.sessionPickedSubscriptionId == null) {
-                            s.explicitLinePickMessage ?: "Pick which SIM pays."
-                        } else {
-                            null
-                        }
-                    },
-                    dial = { runStepUpAndDial(payVm) }
-                )
+                gateSheetConfirm(payVm::refreshGates, { payVm.uiState.value }) { runStepUpAndDial(payVm) }
             }
         }
     }
@@ -1532,13 +1492,7 @@ private fun AuthenticatedApp(
         }
         composable(
             route = Route.RepeatConfirm.pattern,
-            arguments = listOf(
-                navArgument("id") { type = NavType.LongType },
-                navArgument("amount") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
-            )
+            arguments = repeatRouteArguments
         ) { entry ->
             val id = entry.arguments?.getLong("id") ?: return@composable
             val amountArg = entry.arguments?.getString("amount").orEmpty()
@@ -1574,13 +1528,7 @@ private fun AuthenticatedApp(
         }
         composable(
             route = Route.RepeatManual.pattern,
-            arguments = listOf(
-                navArgument("id") { type = NavType.LongType },
-                navArgument("amount") {
-                    type = NavType.StringType
-                    defaultValue = ""
-                }
-            )
+            arguments = repeatRouteArguments
         ) { entry ->
             val id = entry.arguments?.getLong("id") ?: return@composable
             val amountArg = entry.arguments?.getString("amount").orEmpty()
@@ -1731,3 +1679,12 @@ private fun incomingPayConfirmMessage(target: PayLink.Target): String {
         stringResource(R.string.pay_link_confirm_body, destination)
     }
 }
+
+/** Repeat Confirm and Repeat Manual both take a transaction id and an optional amount. */
+private val repeatRouteArguments = listOf(
+    navArgument("id") { type = NavType.LongType },
+    navArgument("amount") {
+        type = NavType.StringType
+        defaultValue = ""
+    }
+)

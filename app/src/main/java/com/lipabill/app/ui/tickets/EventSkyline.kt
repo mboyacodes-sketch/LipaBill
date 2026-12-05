@@ -633,20 +633,6 @@ internal class Skyline(private val w: Float, private val h: Float, val vScale: F
         return p
     }
 
-    /** Arbitrary outline with floor lines. */
-    fun slab(vararg p: Float, floorStep: Float = 0.03f): Path {
-        val path = polyShape(*p)
-        var minX = 1f; var maxX = 0f; var minH = 1f; var maxH = 0f
-        var i = 0
-        while (i < p.size) {
-            minX = minOf(minX, p[i]); maxX = maxOf(maxX, p[i])
-            minH = minOf(minH, p[i + 1]); maxH = maxOf(maxH, p[i + 1])
-            i += 2
-        }
-        floors(path, minX, maxX, minH, maxH, floorStep)
-        return path
-    }
-
     fun dome(cx: Float, b: Float, rx: Float, ry: Float, ribs: Int = 6): Path {
         val p = Path().apply {
             moveTo(x(cx - rx), y(b))

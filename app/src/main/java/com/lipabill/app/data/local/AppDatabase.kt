@@ -8,8 +8,6 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
-import androidx.security.crypto.EncryptedFile
-import androidx.security.crypto.MasterKey
 import com.lipabill.app.data.local.dao.ChallengeDao
 import com.lipabill.app.data.local.dao.ContextDao
 import com.lipabill.app.data.local.dao.MerchantDao
@@ -30,6 +28,7 @@ import com.lipabill.app.data.local.entity.RepeatAttemptEntity
 import com.lipabill.app.data.local.entity.TicketEntity
 import com.lipabill.app.data.local.entity.TransactionEntity
 import com.lipabill.app.data.local.entity.WeeklyCheckInEntity
+import com.lipabill.app.security.LocalEncryption
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import java.io.File
 import java.security.SecureRandom
@@ -101,7 +100,7 @@ abstract class AppDatabase : RoomDatabase() {
                 // Early draft schemas (pre–v8) had no migrations; wipe those only.
                 // From v8 onward, missing a Migration will crash instead of deleting
                 // learned merchants / tickets / transactions.
-                .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6, 7)
+                .fallbackToDestructiveMigrationFrom(dropAllTables = false, 1, 2, 3, 4, 5, 6, 7)
                 .build()
         }
 
@@ -135,17 +134,14 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /**
-         * Persists a random SQLCipher passphrase inside an [EncryptedFile]
+         * Persists a random SQLCipher passphrase in an encrypted file ([LocalEncryption])
          * so the DB key itself is never stored in plaintext.
          */
         private fun getOrCreatePassphrase(context: Context): ByteArray {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
             val file = File(context.filesDir, PASSPHRASE_FILE)
             if (file.exists()) {
                 return try {
-                    readPassphrase(context, masterKey, file)
+                    LocalEncryption.readBytes(context, file)
                 } catch (t: Throwable) {
                     AppLog.w(TAG, "passphrase_unreadable", t)
                     // On updates, never rotate the key — that would orphan the existing DB.
@@ -158,39 +154,15 @@ abstract class AppDatabase : RoomDatabase() {
                     }
                     AppLog.w(TAG, "passphrase_unreadable_rotating_fresh_install", t)
                     file.delete()
-                    createPassphrase(context, masterKey, file)
+                    createPassphrase(context, file)
                 }
             }
-            return createPassphrase(context, masterKey, file)
+            return createPassphrase(context, file)
         }
 
-        private fun readPassphrase(
-            context: Context,
-            masterKey: MasterKey,
-            file: File
-        ): ByteArray {
-            val encryptedFile = EncryptedFile.Builder(
-                context,
-                file,
-                masterKey,
-                EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB
-            ).build()
-            return encryptedFile.openFileInput().use { it.readBytes() }
-        }
-
-        private fun createPassphrase(
-            context: Context,
-            masterKey: MasterKey,
-            file: File
-        ): ByteArray {
+        private fun createPassphrase(context: Context, file: File): ByteArray {
             val passphrase = ByteArray(32).also { SecureRandom().nextBytes(it) }
-            val encryptedFile = EncryptedFile.Builder(
-                context,
-                file,
-                masterKey,
-                EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB
-            ).build()
-            encryptedFile.openFileOutput().use { it.write(passphrase) }
+            LocalEncryption.writeBytes(context, file, passphrase)
             return passphrase
         }
     }

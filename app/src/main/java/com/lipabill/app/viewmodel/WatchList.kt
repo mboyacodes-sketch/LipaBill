@@ -2,7 +2,7 @@ package com.lipabill.app.viewmodel
 
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
-import java.time.Instant
+import com.lipabill.app.data.model.localDate
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -45,8 +45,6 @@ private const val NEW_WITHIN_DAYS = 120L
 private const val MIN_CHANGE_SHILLINGS = 50.0
 private const val MIN_CHANGE_SHARE = 0.05
 
-private fun MpesaTransaction.date(zone: ZoneId): LocalDate =
-    Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
 
 private fun List<Double>.middle(): Double = sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
 
@@ -57,7 +55,7 @@ fun regularChanges(
 ): List<RegularChange> {
     val now = detectRegulars(txs, zone, today)
     val thenDay = today.minusDays(LOOKBACK_DAYS)
-    val then = detectRegulars(txs.filter { !it.date(zone).isAfter(thenDay) }, zone, thenDay)
+    val then = detectRegulars(txs.filter { !it.localDate(zone).isAfter(thenDay) }, zone, thenDay)
     val nowKeys = now.mapTo(HashSet()) { it.key }
     val thenKeys = then.mapTo(HashSet()) { it.key }
     val byPayee = txs.filter { (it.amount ?: 0.0) > 0.0 }.groupBy { payeeKey(it) }
@@ -65,7 +63,7 @@ fun regularChanges(
     val changes = mutableListOf<RegularChange>()
     for (regular in now) {
         val payments = byPayee[regular.key].orEmpty()
-            .groupBy { it.date(zone) }
+            .groupBy { it.localDate(zone) }
             .mapValues { (_, list) -> list.sumOf { it.amount ?: 0.0 } }
             .toSortedMap()
             .values.toList()
@@ -78,14 +76,14 @@ fun regularChanges(
                 continue
             }
         }
-        val first = byPayee[regular.key].orEmpty().minOfOrNull { it.date(zone) }
+        val first = byPayee[regular.key].orEmpty().minOfOrNull { it.localDate(zone) }
         if (regular.key !in thenKeys && first != null && ChronoUnit.DAYS.between(first, today) <= NEW_WITHIN_DAYS) {
             changes += RegularChange.NewCharge(regular.name, regular.typicalAmount, regular.cadence)
         }
     }
     for (old in then) {
         if (old.key in nowKeys) continue
-        val paidSince = byPayee[old.key].orEmpty().any { it.date(zone).isAfter(thenDay) }
+        val paidSince = byPayee[old.key].orEmpty().any { it.localDate(zone).isAfter(thenDay) }
         if (!paidSince) changes += RegularChange.Stopped(old.name, old.lastPaid, old.typicalAmount)
     }
     // Rises first (they cost money), then new charges, then stops.
@@ -115,10 +113,10 @@ fun priceTrends(
         .mapNotNull { (key, visits) ->
             if (key == null || visits.size < 6) return@mapNotNull null
             val dated = visits.sortedBy { it.timestampMillis }
-            val first = dated.first().date(zone)
+            val first = dated.first().localDate(zone)
             if (ChronoUnit.DAYS.between(first, today) < 90) return@mapNotNull null
-            val recent = dated.filter { it.date(zone).isAfter(cutoff) }.mapNotNull { it.amount }
-            val earlier = dated.filter { !it.date(zone).isAfter(cutoff) }.mapNotNull { it.amount }
+            val recent = dated.filter { it.localDate(zone).isAfter(cutoff) }.mapNotNull { it.amount }
+            val earlier = dated.filter { !it.localDate(zone).isAfter(cutoff) }.mapNotNull { it.amount }
             if (recent.size < 2 || earlier.size < 3) return@mapNotNull null
             val trend = PriceTrend(
                 name = payeeName(dated.last { !it.counterpartyName.isNullOrBlank() || it == dated.last() }),

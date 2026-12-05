@@ -2,6 +2,7 @@ package com.lipabill.app.viewmodel
 
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
+import com.lipabill.app.data.model.localDate
 import com.lipabill.app.engage.SpendCategory
 import java.time.DayOfWeek
 import java.time.Instant
@@ -92,8 +93,6 @@ enum class WrapPersonality(val id: String) {
     EVERYDAY_MOVER("everyday_mover")
 }
 
-private fun MpesaTransaction.date(zone: ZoneId): LocalDate =
-    Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
 
 private fun MpesaTransaction.hour(zone: ZoneId): Int =
     Instant.ofEpochMilli(timestampMillis).atZone(zone).hour
@@ -162,14 +161,14 @@ fun buildWrapCards(
     previous: Pair<LocalDate, LocalDate>? = null
 ): WrapCards? {
     val txs = moneyPictureLedger(ledger)
-    val inWindow = txs.filter { val d = it.date(zone); !d.isBefore(from) && !d.isAfter(to) }
+    val inWindow = txs.filter { val d = it.localDate(zone); !d.isBefore(from) && !d.isAfter(to) }
     if (inWindow.isEmpty()) return null
 
-    val ledgerStart = txs.minOf { it.date(zone) }
+    val ledgerStart = txs.minOf { it.localDate(zone) }
     val coveredFrom = if (ledgerStart.isAfter(from)) ledgerStart else from
     val coveredDays = (ChronoUnit.DAYS.between(coveredFrom, to) + 1).toInt().coerceAtLeast(1)
 
-    val byDate = inWindow.groupBy { it.date(zone) }
+    val byDate = inWindow.groupBy { it.localDate(zone) }
     val busiestDay = byDate.maxByOrNull { it.value.size }?.let { it.key to it.value.size }
 
     val broughtForward = openingBalanceBefore(txs, from, zone)
@@ -193,11 +192,11 @@ fun buildWrapCards(
         !it.ownTransfer && countsAsSpendOutflow(it.type, it.counterpartyName, (it.amount ?: 0.0) > 0.0)
     }
     val biggestPayment = spendRows.maxByOrNull { it.amount ?: 0.0 }?.let {
-        WrapCards.BiggestPayment(payeeName(it), it.amount ?: 0.0, it.date(zone))
+        WrapCards.BiggestPayment(payeeName(it), it.amount ?: 0.0, it.localDate(zone))
     }
 
     val prior = previous?.takeIf { !ledgerStart.isAfter(it.first) }?.let { (pFrom, pTo) ->
-        txs.filter { val d = it.date(zone); !d.isBefore(pFrom) && !d.isAfter(pTo) }
+        txs.filter { val d = it.localDate(zone); !d.isBefore(pFrom) && !d.isAfter(pTo) }
     }
     val quietDays = generateSequence(coveredFrom) { it.plusDays(1) }
         .takeWhile { !it.isAfter(to) }
@@ -224,7 +223,7 @@ fun buildWrapCards(
         biggestCategory = biggest?.key,
         biggestCategoryShare = if (biggest != null && spent > 0.0) ((biggest.value / spent) * 100).toInt() else 0,
         bars = wrapBars(from, to, inflowByDate, outflowByDate),
-        busiestWeekday = inWindow.groupingBy { it.date(zone).dayOfWeek }.eachCount().maxByOrNull { it.value }?.key,
+        busiestWeekday = inWindow.groupingBy { it.localDate(zone).dayOfWeek }.eachCount().maxByOrNull { it.value }?.key,
         afterMidnight = spendRows.count { it.hour(zone) in AFTER_MIDNIGHT_HOURS },
         biggestPayment = biggestPayment,
         quietDays = quietDays,

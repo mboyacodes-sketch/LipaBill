@@ -35,9 +35,6 @@ import com.lipabill.app.ui.privacy.RecordingCapture
 import com.lipabill.app.ui.util.findComponentActivity
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** Pay and send sheet width. The rest of the UI follows the window size. */
-val ContentMaxWidth = 600.dp
-
 /**
  * Night palette keeps the same navy family as the day screens.
  * Surfaces step from a blue-black canvas to a lifted card. Text is off-white,

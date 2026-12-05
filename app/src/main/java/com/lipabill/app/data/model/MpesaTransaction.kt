@@ -1,5 +1,9 @@
 package com.lipabill.app.data.model
 
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
 /**
  * Structured representation of a parsed money confirmation SMS.
  * Pure data — no Android framework types.
@@ -31,3 +35,7 @@ data class MpesaTransaction(
      */
     val ownTransfer: Boolean = false
 )
+
+/** Calendar day this transaction happened on, in [zone]. */
+fun MpesaTransaction.localDate(zone: ZoneId): LocalDate =
+    Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()

@@ -1,16 +1,9 @@
 package com.lipabill.app.social
 
-import android.content.ActivityNotFoundException
-import android.content.ContentValues
-import android.content.Context
-import android.content.Intent
-import android.provider.ContactsContract
-import com.lipabill.app.metrics.AppLog
 
 /**
  * One Contact card for Request → Socials: name + phone / email / website in a
- * single QR. The QR encodes a vCard so camera apps open Add contact; [openCreate]
- * prefills Android’s create-contact screen without WRITE_CONTACTS.
+ * single QR. The QR encodes a vCard so camera apps open Add contact.
  *
  * Lives next to [SocialLink] platforms — does not change how those work.
  */
@@ -20,8 +13,6 @@ data class ContactCard(
     val email: String? = null,
     val website: String? = null
 ) {
-    /** Digits-only international phone when set (same shape as WhatsApp handles). */
-    val phoneDigits: String? get() = phone
 
     /** Payload encoded into the Request QR (and copied / shared as text). */
     val qrPayload: String get() = toVCard()
@@ -52,7 +43,6 @@ data class ContactCard(
 
     companion object {
         const val STORAGE_KEY = "contact"
-        private const val TAG = "ContactCard"
 
         fun canonicalize(
             nameRaw: String?,
@@ -106,56 +96,6 @@ data class ContactCard(
                 }
             }
             return canonicalize(name, phone, email, website)
-        }
-
-        /**
-         * Opens the system “Create contact” screen with fields prefilled.
-         * User still confirms Save — no WRITE_CONTACTS permission.
-         */
-        fun openCreate(context: Context, card: ContactCard): Boolean {
-            val intent = Intent(ContactsContract.Intents.Insert.ACTION).apply {
-                type = ContactsContract.RawContacts.CONTENT_TYPE
-                putExtra(ContactsContract.Intents.Insert.NAME, card.name)
-                card.phone?.let { digits ->
-                    putExtra(ContactsContract.Intents.Insert.PHONE, "+$digits")
-                    putExtra(
-                        ContactsContract.Intents.Insert.PHONE_TYPE,
-                        ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE
-                    )
-                }
-                card.email?.let { mail ->
-                    putExtra(ContactsContract.Intents.Insert.EMAIL, mail)
-                    putExtra(
-                        ContactsContract.Intents.Insert.EMAIL_TYPE,
-                        ContactsContract.CommonDataKinds.Email.TYPE_HOME
-                    )
-                }
-                card.website?.let { url ->
-                    val values = ContentValues().apply {
-                        put(
-                            ContactsContract.Data.MIMETYPE,
-                            ContactsContract.CommonDataKinds.Website.CONTENT_ITEM_TYPE
-                        )
-                        put(ContactsContract.CommonDataKinds.Website.URL, url)
-                        put(
-                            ContactsContract.CommonDataKinds.Website.TYPE,
-                            ContactsContract.CommonDataKinds.Website.TYPE_HOME
-                        )
-                    }
-                    putParcelableArrayListExtra(
-                        ContactsContract.Intents.Insert.DATA,
-                        arrayListOf(values)
-                    )
-                }
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            return try {
-                context.startActivity(intent)
-                true
-            } catch (e: ActivityNotFoundException) {
-                AppLog.w(TAG, "contacts_insert_missing", e)
-                false
-            }
         }
 
         fun shareText(card: ContactCard): String = buildString {

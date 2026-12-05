@@ -52,10 +52,6 @@ enum class MoneySource(val label: String, val addressLikes: List<String>) {
             else -> false
         }
 
-    /** Secondary party id: phone on wallets, account / till on bank rails. */
-    val partyIdLabel: String
-        get() = if (isWallet) "Phone" else "Account"
-
     companion object {
         fun fromSender(address: String?, region: AppRegion? = null): MoneySource? {
             val mapped = mapSender(address, region) ?: return null

@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.lipabill.app.data.model.localDate
 import kotlinx.coroutines.launch
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
@@ -859,7 +860,7 @@ internal fun RhythmCard(
     val zone = remember { ZoneId.systemDefault() }
     val txsByDate = remember(stats.periodTransactions, zone) {
         stats.periodTransactions
-            .groupBy { Instant.ofEpochMilli(it.timestampMillis).atZone(zone).toLocalDate() }
+            .groupBy { it.localDate(zone) }
             .mapValues { (_, rows) -> rows.sortedByDescending { it.timestampMillis } }
     }
     val comingUp = if (fuliza) emptyList() else upcomingDue(stats.regulars, today)

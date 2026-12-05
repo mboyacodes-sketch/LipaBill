@@ -1,5 +1,9 @@
 package com.lipabill.app.ui.detail
 
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.ui.semantics.Role
 import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.sheet.SheetHeroAmountStyle
@@ -32,7 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -111,7 +114,7 @@ fun TransactionReceiptPopup(
     val symbol = ActiveRegion.current.currencySymbol
     val hasCode = tx.code.isNotBlank()
     var editing by remember(tx.id) { mutableStateOf(false) }
-    var draftName by remember(tx.id) { mutableStateOf(tx.counterpartyName.orEmpty()) }
+    val draftName = remember(tx.id) { TextFieldState(tx.counterpartyName.orEmpty()) }
     var draftCategory by remember(tx.id) { mutableStateOf(spendCategory) }
     var linkedCount by remember(tx.id) { mutableIntStateOf(1) }
     var saving by remember { mutableStateOf(false) }
@@ -281,7 +284,7 @@ fun TransactionReceiptPopup(
                         onClickLabel = "Edit name and category",
                         role = Role.Button
                     ) {
-                        draftName = tx.counterpartyName.orEmpty()
+                        draftName.setTextAndPlaceCursorAtEnd(tx.counterpartyName.orEmpty())
                         draftCategory = spendCategory
                         editing = true
                     }
@@ -308,7 +311,6 @@ fun TransactionReceiptPopup(
             Spacer(Modifier.height(Space.gap))
             PayeeEditPanel(
                 draftName = draftName,
-                onNameChange = { draftName = it },
                 draftCategory = draftCategory,
                 onCategoryChange = { draftCategory = it },
                 linkedCount = linkedCount,
@@ -318,7 +320,7 @@ fun TransactionReceiptPopup(
                     if (saving) return@PayeeEditPanel
                     saving = true
                     scope.launch {
-                        val result = onSavePayee(draftName.trim().ifEmpty { null }, draftCategory)
+                        val result = onSavePayee(draftName.text.toString().trim().ifEmpty { null }, draftCategory)
                         saving = false
                         editing = false
                         val n = result.linkedCount.coerceAtLeast(1)
@@ -382,7 +384,7 @@ private fun ReceiptActionRow(
             if (canReverse) {
                 ReceiptIconButton(
                     label = "Reverse",
-                    icon = Icons.Outlined.Undo,
+                    icon = Icons.AutoMirrored.Outlined.Undo,
                     onClick = onReverse
                 )
             }
@@ -396,7 +398,7 @@ private fun ReceiptActionRow(
             if (canReverse) {
                 ReceiptToolButton(
                     label = "Reverse",
-                    icon = Icons.Outlined.Undo,
+                    icon = Icons.AutoMirrored.Outlined.Undo,
                     onClick = onReverse,
                     modifier = Modifier.weight(1f)
                 )
@@ -464,8 +466,7 @@ private fun ReceiptToolButton(
 
 @Composable
 private fun PayeeEditPanel(
-    draftName: String,
-    onNameChange: (String) -> Unit,
+    draftName: TextFieldState,
     draftCategory: SpendCategory,
     onCategoryChange: (SpendCategory) -> Unit,
     linkedCount: Int,
@@ -484,9 +485,8 @@ private fun PayeeEditPanel(
         Text("Name", style = HomeType.label, color = Mute, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(4.dp))
         BasicTextField(
-            value = draftName,
-            onValueChange = onNameChange,
-            singleLine = true,
+            state = draftName,
+            lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = TextStyle(
                 color = Ink,
                 fontSize = 14.sp,

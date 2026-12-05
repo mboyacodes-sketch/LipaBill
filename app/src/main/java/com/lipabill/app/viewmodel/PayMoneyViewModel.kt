@@ -73,7 +73,7 @@ data class PayMoneyUiState(
     /** What the user should do next on the details step (null when ready). */
     val guidanceMessage: String? = null,
     /** From-picker choice this sheet session (required for same-MNO dual-SIM). */
-    val sessionPickedSubscriptionId: Int? = null
+    override val sessionPickedSubscriptionId: Int? = null
 ) : PaymentLineState
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -452,19 +452,12 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
     fun startDial(prepared: RepeatTransactionCoordinator.PreparedRepeat): Boolean {
         refreshGates()
         val state = uiState.value
-        if (state.requiresExplicitLinePick && state.sessionPickedSubscriptionId == null) {
-            return false
-        }
-        val dialSubId = state.sessionPickedSubscriptionId ?: state.selectedSubscriptionId
-        val started = coordinator.startPaymentDial(
+        val started = coordinator.startSheetDial(
             prepared,
             app.securePreferences,
-            state.region,
-            state.simLines,
-            dialSubId,
+            state,
             preferredSource = state.activeWallet?.ledgerSource
         ) ?: return false
-        com.lipabill.app.ussd.SiblingLineRetry.noteTried(started.subscriptionId)
         _ui.update {
             it.copy(
                 dialStarted = true,
@@ -559,9 +552,7 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
         if (!needsPhoneStatePermission && !hasEligiblePaySim) {
             return missingPaySimMessage.ifBlank { "Insert a SIM for this wallet to pay." }
         }
-        if (requiresExplicitLinePick && sessionPickedSubscriptionId == null) {
-            return explicitLinePickMessage ?: "Pick which SIM pays."
-        }
+        linePickMessage?.let { return it }
         if (detailsOk) return null
         return when (method) {
             null -> {
@@ -640,7 +631,7 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
         if (state.dialStarted) return false
         val simReady = state.needsPhoneStatePermission || state.hasEligiblePaySim
         if (!simReady) return false
-        if (state.requiresExplicitLinePick && state.sessionPickedSubscriptionId == null) return false
+        if (state.needsLinePick) return false
         val wallet = state.activeWallet ?: return false
         val probe = buildProbe(state) ?: return false
         return WalletMenuPlans.canRepeat(wallet, probe)

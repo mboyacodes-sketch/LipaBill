@@ -30,7 +30,7 @@ data class RepeatConfirmUiState(
     val statusMessage: String? = null,
     val dialStarted: Boolean = false,
     override val lines: PaymentLineSnapshot = InitialPaymentLines,
-    val sessionPickedSubscriptionId: Int? = null
+    override val sessionPickedSubscriptionId: Int? = null
 ) : PaymentLineState
 
 class RepeatTransactionViewModel(
@@ -147,19 +147,12 @@ class RepeatTransactionViewModel(
 
     fun startDial(prepared: RepeatTransactionCoordinator.PreparedRepeat): Boolean {
         val state = _ui.value
-        if (state.requiresExplicitLinePick && state.sessionPickedSubscriptionId == null) {
-            return false
-        }
-        val dialSubId = state.sessionPickedSubscriptionId ?: state.selectedSubscriptionId
-        val started = coordinator.startPaymentDial(
+        val started = coordinator.startSheetDial(
             prepared,
             app.securePreferences,
-            state.region,
-            state.simLines,
-            dialSubId,
+            state,
             preferredSource = state.transaction?.source
         ) ?: return false
-        com.lipabill.app.ussd.SiblingLineRetry.noteTried(started.subscriptionId)
         _ui.value = state.copy(
             dialStarted = true,
             statusMessage = started.status,

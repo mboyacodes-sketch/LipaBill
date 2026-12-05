@@ -2,12 +2,12 @@ package com.lipabill.app.engage
 
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
+import com.lipabill.app.data.model.localDate
 import com.lipabill.app.ui.util.formatKsh
 import com.lipabill.app.viewmodel.CategoryBudget
 import com.lipabill.app.viewmodel.GoalProgress
 import com.lipabill.app.viewmodel.spendByCategory
 import com.lipabill.app.viewmodel.spendCategoryOf
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -43,8 +43,6 @@ object MoneyMoments {
         return moments.filter { it.key !in alreadySent }
     }
 
-    private fun MpesaTransaction.date(zone: ZoneId): LocalDate =
-        Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
 
     private fun budgetMoment(
         tx: MpesaTransaction,
@@ -60,7 +58,7 @@ object MoneyMoments {
         val month = YearMonth.from(today)
         val monthTxs = (recent + tx)
             .distinctBy { "${it.source}:${it.code}" }
-            .filter { YearMonth.from(it.date(zone)) == month }
+            .filter { YearMonth.from(it.localDate(zone)) == month }
         val after = spendByCategory(monthTxs, overrides)[category] ?: return null
         val before = after - (tx.amount ?: 0.0)
         val limit = budget.monthlyLimit
@@ -94,7 +92,7 @@ object MoneyMoments {
             .distinctBy { "${it.source}:${it.code}" }
             .count {
                 it.type.isOutgoing() &&
-                    !it.date(zone).isBefore(weekAgo) &&
+                    !it.localDate(zone).isBefore(weekAgo) &&
                     CategoryMatcher.matches(CategoryRules.foodDelivery, it.counterpartyName)
             }
         if (count < FOOD_DELIVERIES_PER_WEEK) return null
@@ -145,7 +143,7 @@ object MoneyMoments {
         if (amount < PAYDAY_MIN) return null
         val since = today.minusDays(90)
         val receipts = recent
-            .filter { (it.type == TransactionType.RECEIVED || it.type == TransactionType.DEPOSIT) && !it.date(zone).isBefore(since) && it.code != tx.code }
+            .filter { (it.type == TransactionType.RECEIVED || it.type == TransactionType.DEPOSIT) && !it.localDate(zone).isBefore(since) && it.code != tx.code }
             .mapNotNull { it.amount }
             .sorted()
         val typical = if (receipts.isEmpty()) 0.0 else receipts[receipts.size / 2]

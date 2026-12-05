@@ -73,47 +73,6 @@ class PassDocumentReader(private val documents: PassDocumentRepository) {
         )
     }
 
-    /**
-     * Re-reads a stored original. Uses the saved MIME so a decrypted
-     * `file://…/pass_previews/<id>.pdf|.img` still routes PDF vs image correctly.
-     */
-    suspend fun rereadStored(
-        context: Context,
-        documentId: String,
-        kind: TicketDocumentKind = TicketDocumentKind.AUTO
-    ): PassDraft {
-        val opened = documents.openDocumentCopy(documentId)
-            ?: throw IllegalArgumentException("That original is no longer on this phone.")
-        return try {
-            val uri = Uri.fromFile(opened.file)
-            val analyzed = ETicketAnalyzer.analyzeDetailed(context, uri, kind, opened.mimeType)
-            val classification = DocumentClassifier.classify(
-                text = analyzed.read.text,
-                hasBarcode = analyzed.read.barcodes.isNotEmpty(),
-                hint = kind
-            )
-            val extraction = PassFieldReader.read(
-                analyzed.draft,
-                ReadEvidence(
-                    fromPdfText = analyzed.read.fromPdfText,
-                    barcodeFromPixels = analyzed.codeFromPixels
-                ),
-                classification
-            )
-            documents.recordExtraction(documentId, extraction)
-            finish(
-                analyzed.draft,
-                documentId,
-                extraction,
-                classification.kind,
-                analyzed.read.text,
-                extraCodes = extraCodes(analyzed)
-            )
-        } finally {
-            opened.file.delete()
-        }
-    }
-
     private fun finish(
         draft: TicketImport,
         documentId: String?,

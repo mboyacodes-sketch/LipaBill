@@ -194,7 +194,6 @@ fun WalletCardStack(
     var settles by remember { mutableIntStateOf(0) }
 
     val frontIndex = cards.indexOfFirst { it.source == frontSource }.let { if (it < 0) 0 else it }
-    val frontCard = cards[frontIndex]
     /** True while a finger drives the deck; then the animation takes over with no gap. */
     var dragging by remember { mutableStateOf(false) }
     /** Set during and just after a swipe so its release can never read as a tap (flip). */

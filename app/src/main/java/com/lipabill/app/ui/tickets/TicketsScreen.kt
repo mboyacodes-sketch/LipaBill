@@ -1088,23 +1088,21 @@ private fun PassSwipeToDelete(
     content: @Composable () -> Unit
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
-        positionalThreshold = { distance -> distance * 0.28f },
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onRequestDelete()
-                    false // spring back; confirm dialog owns the delete
-                }
-                SwipeToDismissBoxValue.StartToEnd -> false
-                SwipeToDismissBoxValue.Settled -> true
-            }
-        }
+        positionalThreshold = { distance -> distance * 0.28f }
     )
+    val scope = rememberCoroutineScope()
     SwipeToDismissBox(
         state = dismissState,
         modifier = Modifier.fillMaxWidth(),
         enableDismissFromStartToEnd = false,
         enableDismissFromEndToStart = true,
+        onDismiss = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onRequestDelete()
+                // Slide back into place; the confirm dialog owns the delete.
+                scope.launch { dismissState.reset() }
+            }
+        },
         backgroundContent = {
             val reveal = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart ||
                 dismissState.targetValue == SwipeToDismissBoxValue.EndToStart
@@ -1577,20 +1575,7 @@ private fun PassesNoticeSheet(
     onDismiss: () -> Unit
 ) {
     BottomUpSheet(onDismiss = onDismiss) { close ->
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(SoftBlue),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Outlined.ErrorOutline,
-                contentDescription = null,
-                tint = Accent,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+        AccentGlyphBadge(Icons.Outlined.ErrorOutline, size = 56.dp, iconSize = 26.dp)
         Spacer(Modifier.height(14.dp))
         Text(
             text = title,
@@ -1622,20 +1607,7 @@ private fun PasteConfirmationDialog(
 ) {
     var message by remember { mutableStateOf("") }
     BottomUpSheet(onDismiss = onDismiss) { close ->
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(SoftBlue),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Outlined.Sms,
-                contentDescription = null,
-                tint = Accent,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+        AccentGlyphBadge(Icons.Outlined.Sms, size = 56.dp, iconSize = 26.dp)
         Spacer(Modifier.height(14.dp))
         Text(
             text = "Ticket SMS",

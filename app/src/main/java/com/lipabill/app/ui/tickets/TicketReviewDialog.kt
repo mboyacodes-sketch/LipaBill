@@ -8,7 +8,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -62,6 +60,7 @@ import com.lipabill.app.data.tickets.intelligence.PassLifecycleResolver
 import com.lipabill.app.data.tickets.intelligence.PassValidator
 import com.lipabill.app.ui.AccentWideButton
 import com.lipabill.app.ui.LipaChoiceChip
+import com.lipabill.app.ui.components.AccentGlyphBadge
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.theme.Accent
@@ -149,20 +148,7 @@ fun TicketReviewDialog(
     }
 
     BottomUpSheet(onDismiss = onCancel) { close ->
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(SoftBlue),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                Icons.Outlined.ConfirmationNumber,
-                contentDescription = null,
-                tint = Accent,
-                modifier = Modifier.size(26.dp)
-            )
-        }
+        AccentGlyphBadge(Icons.Outlined.ConfirmationNumber, size = 56.dp, iconSize = 26.dp)
         Spacer(Modifier.height(14.dp))
         Text(
             text = "Check your ticket",

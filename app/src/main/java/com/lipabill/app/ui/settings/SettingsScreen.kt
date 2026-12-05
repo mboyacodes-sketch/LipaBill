@@ -180,7 +180,7 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.page, vertical = Space.pageV)
         ) {
-            SettingsSection("Picture", Icons.Outlined.AccountBalanceWallet) {
+            SettingsSection("Country and wallets", Icons.Outlined.AccountBalanceWallet) {
                 SettingsChoiceBlock(
                     title = "Country",
                     hint = when {
@@ -320,95 +320,37 @@ fun SettingsScreen(
                 val leads = state.passReminderLeadTimes
                 SettingsChoiceBlock(
                     title = "Evening before",
-                    hint = "A reminder the day before."
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                        verticalArrangement = Arrangement.spacedBy(Space.gap),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = Space.card)
-                    ) {
-                        listOf(-1 to "Off", 18 to "6 PM", 20 to "8 PM").forEach { (hour, label) ->
-                            LipaChoiceChip(
-                                label = label,
-                                selected = leads.dayBeforeHour == hour,
-                                onClick = {
-                                    viewModel.setPassReminderLeadTimes(leads.copy(dayBeforeHour = hour))
-                                }
-                            )
-                        }
-                    }
-                }
+                    hint = "A reminder the day before.",
+                    options = listOf(-1 to "Off", 18 to "6 PM", 20 to "8 PM"),
+                    selected = leads.dayBeforeHour,
+                    onSelect = { viewModel.setPassReminderLeadTimes(leads.copy(dayBeforeHour = it)) }
+                )
                 SettingsDivider()
                 SettingsChoiceBlock(
                     title = "Ahead of time",
-                    hint = "A reminder a few hours before it starts."
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                        verticalArrangement = Arrangement.spacedBy(Space.gap),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = Space.card)
-                    ) {
-                        listOf(-1 to "Off", 2 to "2 h", 12 to "12 h", 24 to "24 h", 48 to "48 h").forEach { (hours, label) ->
-                            LipaChoiceChip(
-                                label = label,
-                                selected = leads.hoursBefore == hours,
-                                onClick = {
-                                    viewModel.setPassReminderLeadTimes(leads.copy(hoursBefore = hours))
-                                }
-                            )
-                        }
-                    }
-                }
+                    hint = "A reminder a few hours before it starts.",
+                    options = listOf(-1 to "Off", 2 to "2 h", 12 to "12 h", 24 to "24 h", 48 to "48 h"),
+                    selected = leads.hoursBefore,
+                    onSelect = { viewModel.setPassReminderLeadTimes(leads.copy(hoursBefore = it)) }
+                )
                 SettingsDivider()
                 SettingsChoiceBlock(
                     title = "Morning of",
-                    hint = "For events starting by 9 am, this comes two hours earlier."
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                        verticalArrangement = Arrangement.spacedBy(Space.gap),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = Space.card)
-                    ) {
-                        listOf(-1 to "Off", 6 to "6 AM", 8 to "8 AM").forEach { (hour, label) ->
-                            LipaChoiceChip(
-                                label = label,
-                                selected = leads.morningHour == hour,
-                                onClick = {
-                                    viewModel.setPassReminderLeadTimes(leads.copy(morningHour = hour))
-                                }
-                            )
-                        }
-                    }
-                }
+                    hint = "For events starting by 9 am, this comes two hours earlier.",
+                    options = listOf(-1 to "Off", 6 to "6 AM", 8 to "8 AM"),
+                    selected = leads.morningHour,
+                    onSelect = { viewModel.setPassReminderLeadTimes(leads.copy(morningHour = it)) }
+                )
             }
 
             SettingsSection("Security", Icons.Outlined.Shield) {
                 SettingsChoiceBlock(
                     title = "Lock after",
-                    hint = "Ask to unlock again after you've been away this long."
-                ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Space.gap),
-                        verticalArrangement = Arrangement.spacedBy(Space.gap),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = Space.card)
-                    ) {
-                        lockMinuteChoices(state.timeoutMinutes).forEach { minutes ->
-                            LipaChoiceChip(
-                                label = minutesLabel(minutes),
-                                selected = minutes == state.timeoutMinutes,
-                                onClick = { viewModel.setTimeoutMinutes(minutes) }
-                            )
-                        }
-                    }
-                }
+                    hint = "Ask to unlock again after you've been away this long.",
+                    options = lockMinuteChoices(state.timeoutMinutes).map { it to minutesLabel(it) },
+                    selected = state.timeoutMinutes,
+                    onSelect = { viewModel.setTimeoutMinutes(it) }
+                )
                 SettingsDivider()
                 SettingsNavRow(
                     title = "Lock now",
@@ -545,6 +487,34 @@ private fun SettingsChoiceBlock(
         }
         Spacer(modifier = Modifier.height(Space.gap))
         content()
+    }
+}
+
+/** A [SettingsChoiceBlock] whose answer is one chip out of [options] (value to label). */
+@Composable
+private fun <T> SettingsChoiceBlock(
+    title: String,
+    hint: String? = null,
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit
+) {
+    SettingsChoiceBlock(title = title, hint = hint) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Space.gap),
+            verticalArrangement = Arrangement.spacedBy(Space.gap),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = Space.card)
+        ) {
+            options.forEach { (value, label) ->
+                LipaChoiceChip(
+                    label = label,
+                    selected = value == selected,
+                    onClick = { onSelect(value) }
+                )
+            }
+        }
     }
 }
 
