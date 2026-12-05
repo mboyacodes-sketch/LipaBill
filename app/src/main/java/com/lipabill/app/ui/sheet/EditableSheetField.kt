@@ -138,6 +138,7 @@ fun EditableSheetField(
     sanitize: (String) -> String = ::sanitizeSheetLine,
     onBulkText: ((String) -> Boolean)? = null,
     onFocused: (Boolean) -> Unit = {},
+    keyboardOptions: KeyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
     shape: Shape = RoundedCornerShape(14.dp),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
     contentPadding: PaddingValues = OutlinedTextFieldDefaults.contentPadding(),
@@ -187,7 +188,7 @@ fun EditableSheetField(
         singleLine = false,
         maxLines = 1,
         textStyle = textStyle,
-        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+        keyboardOptions = keyboardOptions,
         cursorBrush = SolidColor(if (enabled) Ink else Mute),
         interactionSource = interaction,
         onTextLayout = { result ->
