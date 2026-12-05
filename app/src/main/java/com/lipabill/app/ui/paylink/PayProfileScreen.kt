@@ -161,6 +161,7 @@ fun PayProfileScreen(
     var collectKindBeforeEdit by remember { mutableStateOf<PayLink.Kind?>(null) }
     var addDialExpanded by remember { mutableStateOf(false) }
     var pendingSocialAdd by remember { mutableStateOf<SocialLink.Platform?>(null) }
+    var pendingContactAdd by remember { mutableStateOf(false) }
     var socialEditing by remember { mutableStateOf(false) }
     var socialRevision by remember { mutableIntStateOf(0) }
     var draftPrimary by remember {
@@ -307,6 +308,8 @@ fun PayProfileScreen(
             },
             pendingAddPlatform = pendingSocialAdd,
             onPendingAddConsumed = { pendingSocialAdd = null },
+            pendingAddContact = pendingContactAdd,
+            onPendingAddContactConsumed = { pendingContactAdd = false },
             onEditingChange = { socialEditing = it },
             onHandlesChanged = { socialRevision += 1 }
         )
@@ -430,6 +433,9 @@ fun PayProfileScreen(
             prefs.socialHandle(platform.storageKey).isNullOrBlank()
         }
     }
+    val contactUnset = remember(socialRevision) {
+        prefs.socialContactCard() == null
+    }
 
     // Recover if we left add mid-flow with a kind that has no destination saved.
     LaunchedEffect(editing, paymentSlides, collectKind) {
@@ -540,20 +546,35 @@ fun PayProfileScreen(
                 }
                 RequestQrMode.Socials -> {
                     if (socialEditing) return@Scaffold
-                    // Only unset networks — when everything is linked, edit via the row sheet.
-                    if (unsetSocialPlatforms.isEmpty()) return@Scaffold
+                    // Only unset hub items — when everything is linked, edit via the row sheet.
+                    if (unsetSocialPlatforms.isEmpty() && !contactUnset) return@Scaffold
                     SpeedDialColumn(
                         expanded = addDialExpanded,
                         onToggle = { addDialExpanded = !addDialExpanded },
-                        actions = unsetSocialPlatforms.map { platform ->
-                            SpeedDialItem(
-                                label = platform.label,
-                                glyph = {
-                                    SocialBrandMark(platform = platform, size = 24.dp)
-                                }
-                            ) {
-                                addDialExpanded = false
-                                pendingSocialAdd = platform
+                        actions = buildList {
+                            if (contactUnset) {
+                                add(
+                                    SpeedDialItem(
+                                        label = "Contact",
+                                        glyph = { ContactBrandMark(size = 24.dp) }
+                                    ) {
+                                        addDialExpanded = false
+                                        pendingContactAdd = true
+                                    }
+                                )
+                            }
+                            unsetSocialPlatforms.forEach { platform ->
+                                add(
+                                    SpeedDialItem(
+                                        label = platform.label,
+                                        glyph = {
+                                            SocialBrandMark(platform = platform, size = 24.dp)
+                                        }
+                                    ) {
+                                        addDialExpanded = false
+                                        pendingSocialAdd = platform
+                                    }
+                                )
                             }
                         }
                     )
@@ -584,7 +605,8 @@ fun PayProfileScreen(
                         .background(SoftBlue)
                 )
                 val socialsEmpty = requestMode == RequestQrMode.Socials &&
-                    unsetSocialPlatforms.size == SocialLink.Platform.entries.size
+                    unsetSocialPlatforms.size == SocialLink.Platform.entries.size &&
+                    contactUnset
                 val paymentsQrReady = requestMode == RequestQrMode.Payments &&
                     !editing &&
                     link != null
