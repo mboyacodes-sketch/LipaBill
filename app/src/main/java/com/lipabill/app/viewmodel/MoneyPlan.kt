@@ -2,11 +2,11 @@ package com.lipabill.app.viewmodel
 
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
+import com.lipabill.app.data.model.localDate
 import com.lipabill.app.engage.RecurringChoice
 import com.lipabill.app.engage.RecurringPatterns
 import com.lipabill.app.engage.SpendCategory
 import com.lipabill.app.engage.resolveSpendCategory
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -106,8 +106,6 @@ fun spendByCategory(
     return out
 }
 
-private fun MpesaTransaction.date(zone: ZoneId): LocalDate =
-    Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
 
 /**
  * Payday from the ledger: the biggest money-in of each month, when it is clearly larger than
@@ -127,14 +125,14 @@ fun estimateNextPayday(
     if (inflows.size < 3) return null
     val months = (1L..3L).map { YearMonth.from(today).minusMonths(it) }
     val biggest = months.mapNotNull { month ->
-        inflows.filter { YearMonth.from(it.date(zone)) == month }.maxByOrNull { it.amount ?: 0.0 }
+        inflows.filter { YearMonth.from(it.localDate(zone)) == month }.maxByOrNull { it.amount ?: 0.0 }
     }
     // "Everyday" receipts are everything except each month's biggest one.
     val everyday = (inflows - biggest.toSet()).mapNotNull { it.amount }.sorted()
     val typical = if (everyday.isEmpty()) 0.0 else everyday[everyday.size / 2]
     val paydays = biggest
         .filter { (it.amount ?: 0.0) >= typical * 3 }
-        .map { it.date(zone).dayOfMonth }
+        .map { it.localDate(zone).dayOfMonth }
     if (paydays.size < 2) return null
     val sorted = paydays.sorted()
     // Days that wander more than a few days are not a salary rhythm.
@@ -183,7 +181,7 @@ fun budgetStatuses(
 ): List<BudgetStatus> {
     if (budgets.isEmpty()) return emptyList()
     val month = YearMonth.from(today)
-    val spent = spendByCategory(ledger.filter { YearMonth.from(it.date(zone)) == month }, overrides)
+    val spent = spendByCategory(ledger.filter { YearMonth.from(it.localDate(zone)) == month }, overrides)
     val dayOfMonth = today.dayOfMonth
     val days = month.lengthOfMonth()
     return budgets.map { budget ->
@@ -330,7 +328,7 @@ data class MonthFlow(
 /** [MonthFlow] for the month [today] falls in, or null when nothing moved yet. */
 fun monthToDateFlow(txs: List<MpesaTransaction>, today: LocalDate, zone: ZoneId): MonthFlow? {
     val first = today.withDayOfMonth(1)
-    val inMonth = txs.filter { val d = it.date(zone); !d.isBefore(first) && !d.isAfter(today) }
+    val inMonth = txs.filter { val d = it.localDate(zone); !d.isBefore(first) && !d.isAfter(today) }
     if (inMonth.isEmpty()) return null
     val (moneyIn, moneyOut) = flowTotals(inMonth, WalletAccount.MPESA)
     return MonthFlow(

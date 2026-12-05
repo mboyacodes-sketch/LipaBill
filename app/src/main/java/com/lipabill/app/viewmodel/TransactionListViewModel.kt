@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lipabill.app.LipaBillApp
+import com.lipabill.app.data.model.localDate
 import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.data.model.AppRegion
@@ -36,7 +37,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -1026,7 +1026,7 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         val yesterday = today.minusDays(1)
 
         return txs
-            .groupBy { Instant.ofEpochMilli(it.timestampMillis).atZone(zone).toLocalDate() }
+            .groupBy { it.localDate(zone) }
             .toSortedMap(compareByDescending { it })
             .map { (date, items) ->
                 val label = when (date) {

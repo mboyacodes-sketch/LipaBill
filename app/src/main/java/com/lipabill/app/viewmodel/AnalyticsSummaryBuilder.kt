@@ -1,6 +1,7 @@
 package com.lipabill.app.viewmodel
 
 import com.lipabill.app.data.model.MpesaTransaction
+import com.lipabill.app.data.model.localDate
 import com.lipabill.app.engage.RecurringChoice
 import com.lipabill.app.engage.RecurringPatterns
 import com.lipabill.app.ui.util.displayLabel
@@ -49,7 +50,7 @@ internal fun buildAnalyticsSummary(
 
     // Date once per row — filtered + prior period share this walk.
     val datedTxs = txs.map { tx ->
-        tx to Instant.ofEpochMilli(tx.timestampMillis).atZone(zone).toLocalDate()
+        tx to tx.localDate(zone)
     }
     val filtered = datedTxs.mapNotNull { (tx, date) ->
         tx.takeIf { !date.isBefore(from) && !date.isAfter(to) }
@@ -67,7 +68,7 @@ internal fun buildAnalyticsSummary(
         }
     }
     val ledgerStart = txs.minOfOrNull {
-        Instant.ofEpochMilli(it.timestampMillis).atZone(zone).toLocalDate()
+        it.localDate(zone)
     }
     // Compare only when the ledger covers the whole stretch before; a half-recorded
     // prior period makes every "+300% vs prior" and "kept more" wrong.
@@ -349,7 +350,7 @@ internal fun flowByDate(
     val inflow = mutableMapOf<LocalDate, Double>()
     val outflow = mutableMapOf<LocalDate, Double>()
     for (tx in txs) {
-        val date = Instant.ofEpochMilli(tx.timestampMillis).atZone(zone).toLocalDate()
+        val date = tx.localDate(zone)
         if (account == WalletAccount.FULIZA) {
             outflow[date] = (outflow[date] ?: 0.0) + (tx.amount ?: 0.0)
             continue
