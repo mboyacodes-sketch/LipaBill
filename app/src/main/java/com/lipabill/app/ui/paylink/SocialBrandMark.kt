@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContactPage
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,6 +25,31 @@ import com.lipabill.app.social.SocialLink
 private val InstagramBrush = Brush.linearGradient(
     listOf(Color(0xFFF58529), Color(0xFFDD2A7B), Color(0xFF8134AF), Color(0xFF515BD4))
 )
+
+private val ContactPlate = Color(0xFF0F766E)
+
+/** Contact card mark — sits next to network brand marks on Socials. */
+@Composable
+fun ContactBrandMark(
+    modifier: Modifier = Modifier,
+    size: Dp = 32.dp
+) {
+    val shape = RoundedCornerShape(size * 0.28f)
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(shape)
+            .background(ContactPlate),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.ContactPage,
+            contentDescription = "Contact",
+            tint = Color.White,
+            modifier = Modifier.size(size * 0.58f)
+        )
+    }
+}
 
 @Composable
 fun SocialBrandMark(
