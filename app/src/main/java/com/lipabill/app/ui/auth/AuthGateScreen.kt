@@ -270,7 +270,7 @@ private fun WalletCardFan() {
             iconTint = BrandNavy,
             label = "Insights",
             caption = "Where it went",
-            detail = "Wallets and banks, one picture",
+            detail = "All your wallets and banks in one place",
             showDetails = false,
             modifier = Modifier
                 .offset(x = 108.dp, y = (-28).dp)
