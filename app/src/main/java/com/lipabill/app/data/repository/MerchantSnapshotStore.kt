@@ -2,11 +2,10 @@ package com.lipabill.app.data.repository
 
 import android.content.Context
 import com.lipabill.app.metrics.AppLog
-import androidx.security.crypto.EncryptedFile
-import androidx.security.crypto.MasterKey
 import com.lipabill.app.data.local.entity.MerchantEntity
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.security.AppAtRestCrypto
+import com.lipabill.app.security.LocalEncryption
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -42,7 +41,7 @@ class MerchantSnapshotStore(context: Context) {
             .toString()
             .toByteArray(Charsets.UTF_8)
         if (file.exists()) file.delete()
-        encryptedFile().openFileOutput().use { it.write(payload) }
+        LocalEncryption.writeBytes(appContext, file, payload)
         if (legacyPlain.exists()) legacyPlain.delete()
     }
 
@@ -56,7 +55,7 @@ class MerchantSnapshotStore(context: Context) {
     }
 
     private fun readKeystore(): List<MerchantEntity>? = try {
-        val plain = encryptedFile().openFileInput().use { it.readBytes() }
+        val plain = LocalEncryption.readBytes(appContext, file)
         parseJson(String(plain, Charsets.UTF_8))
     } catch (_: Throwable) {
         null
@@ -68,18 +67,6 @@ class MerchantSnapshotStore(context: Context) {
     } catch (t: Throwable) {
         AppLog.w(TAG, "read_failed", t)
         null
-    }
-
-    private fun encryptedFile(): EncryptedFile {
-        val masterKey = MasterKey.Builder(appContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        return EncryptedFile.Builder(
-            appContext,
-            file,
-            masterKey,
-            EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB
-        ).build()
     }
 
     private fun migrateLegacyPlainIfNeeded() {

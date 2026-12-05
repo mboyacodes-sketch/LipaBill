@@ -2,8 +2,6 @@ package com.lipabill.app.data.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.lipabill.app.BuildConfig
 import com.lipabill.app.data.model.AppRegion
 import com.lipabill.app.data.model.MoneySource
@@ -13,6 +11,7 @@ import com.lipabill.app.data.model.resolvedLedgerSources
 import com.lipabill.app.data.model.serializeLedgerSources
 import com.lipabill.app.data.tickets.PassReminderLeadTimes
 import com.lipabill.app.pay.PayLink
+import com.lipabill.app.security.LocalEncryption
 import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialLink
 import com.lipabill.app.ui.privacy.RecordingCapture
@@ -28,16 +27,7 @@ class SecurePreferences(context: Context) {
     private val prefs: SharedPreferences
 
     init {
-        val masterKey = MasterKey.Builder(context.applicationContext)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        prefs = EncryptedSharedPreferences.create(
-            context.applicationContext,
-            PREFS_FILE,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-        )
+        prefs = LocalEncryption.preferences(context.applicationContext, PREFS_FILE)
     }
 
     var authRequired: Boolean

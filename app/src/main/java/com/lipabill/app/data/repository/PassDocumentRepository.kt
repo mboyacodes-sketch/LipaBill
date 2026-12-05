@@ -7,14 +7,13 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.net.Uri
 import androidx.room.withTransaction
-import androidx.security.crypto.EncryptedFile
-import androidx.security.crypto.MasterKey
 import com.lipabill.app.data.local.AppDatabase
 import com.lipabill.app.data.local.entity.DocumentExtractionEntity
 import com.lipabill.app.data.local.entity.PassDocumentEntity
 import com.lipabill.app.data.tickets.intelligence.DocumentRules
 import com.lipabill.app.data.tickets.intelligence.PassExtraction
 import com.lipabill.app.metrics.AppLog
+import com.lipabill.app.security.LocalEncryption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -52,7 +51,7 @@ class PassDocumentRepository(
             val id = UUID.randomUUID().toString()
             val storedName = "$id.bin"
             val file = File(dir, storedName)
-            encrypted(file).openFileOutput().use { it.write(bytes) }
+            LocalEncryption.writeBytes(context, file, bytes)
             val row = PassDocumentEntity(
                 id = id,
                 storedName = storedName,
@@ -160,7 +159,7 @@ class PassDocumentRepository(
         val source = File(dir, row.storedName).takeIf { it.exists() } ?: return@withContext null
         val ext = if (DocumentRules.isPdf(row.mimeType)) ".pdf" else ".img"
         val out = File(File(context.cacheDir, CACHE_DIR).apply { mkdirs() }, "${row.id}$ext")
-        encrypted(source).openFileInput().use { input -> out.outputStream().use { input.copyTo(it) } }
+        LocalEncryption.openInput(context, source).use { input -> out.outputStream().use { input.copyTo(it) } }
         out
     }
 
@@ -231,17 +230,6 @@ class PassDocumentRepository(
             out.toByteArray()
         }
     }
-
-    private fun encrypted(file: File): EncryptedFile = EncryptedFile.Builder(
-        context,
-        file,
-        masterKey(),
-        EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB
-    ).build()
-
-    private fun masterKey(): MasterKey = MasterKey.Builder(context)
-        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-        .build()
 
     private fun PassExtraction.toEntity(documentId: String, nowMillis: Long) = DocumentExtractionEntity(
         id = UUID.randomUUID().toString(),
