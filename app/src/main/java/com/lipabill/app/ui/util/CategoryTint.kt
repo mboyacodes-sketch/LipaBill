@@ -51,14 +51,6 @@ fun TransactionType.categoryInk(): Color {
     return if (dark) categoryInkDark() else categoryInkLight()
 }
 
-/** Selected chip fill. Quiet on the home canvas. */
-@Composable
-@ReadOnlyComposable
-fun TransactionType.categoryWash(): Color {
-    val dark = LocalLipaColors.current.canvas == LipaPalette.Dark.canvas
-    return if (dark) categoryInk().copy(alpha = 0.22f) else categoryDisc()
-}
-
 private fun TransactionType.categoryInkLight(): Color = when (this) {
     TransactionType.SENT -> Color(0xFF4C6280)
     TransactionType.RECEIVED -> Color(0xFF3D7A56)

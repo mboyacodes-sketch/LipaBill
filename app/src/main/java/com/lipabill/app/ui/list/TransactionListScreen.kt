@@ -119,8 +119,6 @@ import kotlinx.coroutines.launch
 internal object HomeMock {
     /** Aligns with Space.page * ~1.6 at default font; kept fixed for mock parity. */
     val Margin = 20.dp
-    /** Prefer Space.section * 2 on new call sites; kept for existing Home spacing. */
-    val SectionGap = 18.dp
     val HeaderIcon = 40.dp
     val HeaderIconGap = 10.dp
     /** Breathing room under status bar (inset applied on the list container). */

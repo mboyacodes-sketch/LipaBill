@@ -38,7 +38,6 @@
     <string name="pay_link_sealed_invalid">This payment link isn’t valid anymore. Ask the sender for a fresh one.</string>
     <string name="habits_title">Habits</string>
     <string name="habits_subtitle">A short pause, and a look at the week.</string>
-    <string name="habits_teaser_checkin">Check-in ready</string>
     <string name="habits_settings">Habit settings</string>
     <string name="habits_settings_title">Settings</string>
     <string name="habits_settings_body">Reminders and privacy for Habits stay on this phone.</string>

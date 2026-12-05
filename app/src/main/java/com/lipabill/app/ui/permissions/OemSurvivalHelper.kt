@@ -108,12 +108,6 @@ object OemSurvivalHelper {
         return safeStart(context, intent)
     }
 
-    fun openBatteryOptimizationList(context: Context): Boolean {
-        val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return safeStart(context, intent)
-    }
-
     private fun openSamsungDeviceCare(context: Context): Boolean {
         // Never sleeping apps / sleeping apps — OEM activity names vary by One UI.
         val candidates = listOf(

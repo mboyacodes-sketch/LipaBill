@@ -1,19 +1,16 @@
 package com.lipabill.app.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import com.lipabill.app.data.model.MoneySource
-import com.lipabill.app.ui.components.LedgerSourceChips
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Mute
@@ -44,27 +41,6 @@ fun LipaChoiceChip(
         unselectedContainer = unselectedContainer,
         unselectedBorder = unselectedBorder,
         enabled = enabled
-    )
-}
-
-@Composable
-fun SourceFilterRow(
-    sources: List<MoneySource>,
-    selected: MoneySource?,
-    onSelect: (MoneySource?) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (sources.size <= 1) return
-    LedgerSourceChips(
-        sources = sources,
-        showAllChip = true,
-        allSelected = selected == null,
-        selectedSources = setOfNotNull(selected),
-        onSelectAll = { onSelect(null) },
-        onSelectSource = { onSelect(it) },
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
     )
 }
 

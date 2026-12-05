@@ -686,7 +686,7 @@ fun PayProfileScreen(
                                 .fillMaxWidth()
                         )
                     } else if (paymentsQrReady) {
-                        val payLink = link!!
+                        val payLink = link
                         val title = when (collectKind) {
                             PayLink.Kind.PHONE -> "Phone"
                             PayLink.Kind.TILL -> "Till"

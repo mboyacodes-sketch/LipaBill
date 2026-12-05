@@ -76,9 +76,6 @@ class EngagementRepository(
         challenges.listActive()
     }
 
-    /** Newest active challenge, if any. */
-    suspend fun activeChallenge(): ChallengeEntity? = listActive().firstOrNull()
-
     /** Starts a known template. Unknown ids do nothing. At most [MAX_ACTIVE] concurrent. */
     suspend fun startChallenge(templateId: String, now: Long = System.currentTimeMillis()): Long? {
         val template = ChallengeTemplates.byId(templateId) ?: return null
@@ -121,19 +118,6 @@ class EngagementRepository(
             completedAt = row.completedAt,
             brokenAt = row.brokenAt
         )
-    }
-
-    /** Cancels every active challenge (tests / rare wipe). */
-    suspend fun cancelActive() = withContext(Dispatchers.IO) {
-        for (row in challenges.listActive()) {
-            challenges.updateOutcome(
-                id = row.id,
-                status = ChallengeStatus.CANCELLED.name,
-                breakingTransactionId = row.breakingTransactionId,
-                completedAt = row.completedAt,
-                brokenAt = row.brokenAt
-            )
-        }
     }
 
     /** @return the end instant of a challenge that is still active, if any. */

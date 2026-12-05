@@ -40,9 +40,6 @@ object SocialDialCountries {
         all.firstOrNull { it.iso.equals(region.iso, ignoreCase = true) }
             ?: all.first()
 
-    fun byDial(dial: String): SocialDialCountry? =
-        all.firstOrNull { it.dial == dial.filter { ch -> ch.isDigit() } }
-
     /**
      * Split a stored international number into dial + national.
      * Longest dial match wins so `1` does not steal `254`.

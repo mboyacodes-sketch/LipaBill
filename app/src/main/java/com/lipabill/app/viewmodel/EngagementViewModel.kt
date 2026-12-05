@@ -425,15 +425,6 @@ class EngagementViewModel(application: Application) : AndroidViewModel(applicati
         openHabits()
     }
 
-    /**
-     * Duo tracking has no backend yet. Invite still shares a message from the UI;
-     * prefs are kept for a future badge without earning one today.
-     */
-    fun setDuoPending(pending: Boolean = true) {
-        app.securePreferences.pendingDuoInvite = pending
-        duoPending.value = pending
-    }
-
     /** Build and start a DIY challenge; the template id is remembered for the catalog. */
     fun startDiy(
         categoryId: String,

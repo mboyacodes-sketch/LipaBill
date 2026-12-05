@@ -37,12 +37,6 @@ object DemoLedger {
         SocialLink.Platform.THREADS -> "lipabill"
     }
 
-    val requestSocialPlatforms: List<SocialLink.Platform> = listOf(
-        SocialLink.Platform.WHATSAPP,
-        SocialLink.Platform.INSTAGRAM,
-        SocialLink.Platform.X
-    )
-
     /** Contact card shown on Request while Screen recording is on. */
     val requestContactCard: ContactCard = ContactCard(
         name = "Ada Otieno",

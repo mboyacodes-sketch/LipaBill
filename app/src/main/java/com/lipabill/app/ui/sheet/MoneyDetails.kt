@@ -2,19 +2,7 @@ package com.lipabill.app.ui.sheet
 
 import android.content.Context
 import com.lipabill.app.ui.util.copyPlainText
-import com.lipabill.app.ui.theme.SoftBlue
-import com.lipabill.app.ui.theme.Accent
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.draw.clip
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
 import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -108,40 +96,6 @@ fun MoneyDashedDivider(modifier: Modifier = Modifier) {
 @ReadOnlyComposable
 fun receiptCodeStyle(): TextStyle =
     HomeType.greeting.copy(letterSpacing = 1.2.sp)
-
-/** Transaction ID pill; tap copies it. */
-@Composable
-fun ReceiptCodeChip(code: String) {
-    val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(SoftBlue)
-            .clickable(onClickLabel = "Copy transaction ID", role = Role.Button) {
-                copyTransactionId(context, code)
-            }
-            .heightIn(min = 48.dp)
-            .padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            code,
-            style = receiptCodeStyle().let { it.copy(fontSize = it.fontSize * 1.2f, lineHeight = it.lineHeight * 1.2f) },
-            color = Ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .weight(1f, fill = false)
-                .recordingPrivacyCover()
-        )
-        Icon(
-            Icons.Outlined.ContentCopy,
-            contentDescription = null,
-            tint = Accent,
-            modifier = Modifier.size(18.dp)
-        )
-    }
-}
 
 fun copyTransactionId(context: Context, code: String) {
     val ok = context.copyPlainText("LipaBill", code)

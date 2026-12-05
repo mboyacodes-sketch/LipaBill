@@ -29,7 +29,6 @@ import com.lipabill.app.viewmodel.payeeKey
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import com.lipabill.app.viewmodel.reversedOriginalCode
