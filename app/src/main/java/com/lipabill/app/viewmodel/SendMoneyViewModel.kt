@@ -236,6 +236,9 @@ class SendMoneyViewModel(application: Application) : AndroidViewModel(applicatio
         amountResume.mark()
     }
 
+    /** True when a recipient is picked, even before [uiState] has its first collector. */
+    fun hasSelection(): Boolean = selected.value != null
+
     fun consumeResumeOnAmountStep(): Boolean = amountResume.consume()
 
     fun setAmountInput(value: String) {

@@ -176,10 +176,10 @@ fun PayMoneySheetContent(
 
     LaunchedEffect(Unit) {
         payVm.refreshGates()
-        if (payVm.uiState.value.method == null) {
+        if (payVm.currentState().method == null) {
             payVm.selectMethod(PayMethod.PAYBILL)
         }
-        if (!editingDestination && payVm.uiState.value.detailsValid) {
+        if (!editingDestination && payVm.currentState().detailsValid) {
             amountFocused = true
         }
     }

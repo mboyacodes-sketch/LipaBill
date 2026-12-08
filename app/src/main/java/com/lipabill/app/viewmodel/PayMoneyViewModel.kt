@@ -281,6 +281,14 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
 
     fun consumeResumeOnAmountStep(): Boolean = amountResume.consume()
 
+    /**
+     * State right now. [uiState] starts from an empty default until something collects it,
+     * so a sheet opened straight after [restoreAmountEntry] (pay link, Scan to Pay, cold
+     * start) must not read its `.value` to decide what to reset.
+     */
+    fun currentState(): PayMoneyUiState =
+        _ui.value.copy(merchantQuery = merchantQuery.value).revalidate()
+
     fun setMerchantQuery(value: String) {
         merchantQuery.value = value
         val digits = sanitizeDigits(value)
