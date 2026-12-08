@@ -1,5 +1,6 @@
 package com.lipabill.app.ui.payment
 
+import com.lipabill.app.viewmodel.ScanPayViewModel
 import android.content.Context
 import android.widget.Toast
 import androidx.navigation.NavHostController
@@ -127,6 +128,26 @@ class PaymentDialCoordinator(
             startDial = { payVm.startDial(it) },
             pendingId = null,
             wallet = { payVm.uiState.value.activeWallet }
+        )
+    }
+
+    /** Scan to Pay: dials straight from the scan sheet's own draft. */
+    fun runScan(scanVm: ScanPayViewModel) {
+        if (BuildConfig.DEBUG) {
+            runDemoWalkthrough(
+                flow = "scan_pay",
+                prepare = { scanVm.prepare() },
+                summary = { scanVm.confirmSummary() },
+                wallet = { scanVm.lineState().activeWallet }
+            )
+            return
+        }
+        run(
+            flow = "scan_pay",
+            prepare = { scanVm.prepare() },
+            startDial = { scanVm.startDial(it) },
+            pendingId = null,
+            wallet = { scanVm.lineState().activeWallet }
         )
     }
 

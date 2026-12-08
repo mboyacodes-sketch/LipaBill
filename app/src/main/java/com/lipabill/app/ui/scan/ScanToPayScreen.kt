@@ -64,6 +64,8 @@ import com.lipabill.app.ui.permissions.rememberCameraAccessOffer
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.sheet.InAppKeyboard
+import com.lipabill.app.ui.sheet.AmountKeypad
+import com.lipabill.app.ui.payment.MoneySheetWalletBlock
 import com.lipabill.app.ui.sheet.MoneyDetailRow
 import com.lipabill.app.ui.sheet.SheetGroup
 import com.lipabill.app.ui.sheet.SheetTitleBar
@@ -85,14 +87,14 @@ import kotlinx.coroutines.launch
 private const val TAG = "LipaBill.ScanPay"
 
 /**
- * Scan to Pay: camera (or a screenshot) → check sheet → the usual Pay / Send sheet,
- * filled in. The user always checks it there and types their own PIN.
+ * Scan to Pay: camera (or a screenshot) → this sheet → the M-Pesa menu runs straight away
+ * (same checks and dialer as Pay / Send, without those sheets). The user types their own PIN.
  */
 @Composable
 fun ScanToPayScreen(
     viewModel: ScanPayViewModel,
     onBack: () -> Unit,
-    onPay: (PayLink.Target) -> Unit
+    onPay: () -> Unit
 ) {
     val context = LocalContext.current
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -102,7 +104,10 @@ fun ScanToPayScreen(
     var scanKey by remember { mutableIntStateOf(0) }
     var picking by remember { mutableStateOf(false) }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { cameraGranted = hasCamera(context) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        cameraGranted = hasCamera(context)
+        viewModel.refreshGates()
+    }
     LaunchedEffect(Unit) { viewModel.clear() }
     BackHandler(onBack = onBack)
 
@@ -170,11 +175,15 @@ fun ScanToPayScreen(
             onChooseType = viewModel::chooseType,
             onAmountChar = viewModel::typeAmountChar,
             onAmountDelete = viewModel::deleteAmountChar,
+            onAccountChar = viewModel::typeAccountChar,
+            onAccountDelete = viewModel::deleteAccountChar,
+            onSelectLine = viewModel::selectLine,
+            canPay = viewModel.canPay(),
             onDismiss = {
                 viewModel.clear()
                 scanKey++
             },
-            onPay = { viewModel.handoff()?.let(onPay) },
+            onPay = onPay,
             onCopy = { label, text ->
                 if (context.copyPlainText(label, text)) {
                     Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
@@ -232,6 +241,10 @@ private fun ScanPaySheet(
     onChooseType: (PayType) -> Unit,
     onAmountChar: (String) -> Unit,
     onAmountDelete: () -> Unit,
+    onAccountChar: (String) -> Unit,
+    onAccountDelete: () -> Unit,
+    onSelectLine: (Int) -> Unit,
+    canPay: Boolean,
     onDismiss: () -> Unit,
     onPay: () -> Unit,
     onCopy: (label: String, text: String) -> Unit,
@@ -255,7 +268,8 @@ private fun ScanPaySheet(
         else -> qr.creditParty
     }
     val copyOnly = !state.payable && !state.typeEditable
-    var editingAmount by remember(qr) { mutableStateOf(!state.presetAmount) }
+    // Which field the pad types into. Paybill codes without an account start there.
+    var editingAccount by remember(qr, type) { mutableStateOf(state.needsAccount) }
 
     BottomUpSheet(onDismiss = onDismiss) { close ->
         SheetTitleBar(title = "Scan to pay", onClose = { close(onDismiss) })
@@ -316,6 +330,38 @@ private fun ScanPaySheet(
         }
 
         Spacer(Modifier.height(Space.gap))
+        MoneySheetWalletBlock(
+            title = "Pay from",
+            region = state.region,
+            eligibleLines = state.eligiblePayLines,
+            selectedSubscriptionId = state.selectedSubscriptionId,
+            activeWallet = state.activeWallet,
+            missingMessage = state.missingPaySimMessage,
+            onSelect = onSelectLine,
+            requiresExplicitPick = state.requiresExplicitLinePick,
+            explicitPickMessage = state.explicitLinePickMessage,
+            sessionPickedSubscriptionId = state.sessionPickedSubscriptionId,
+            showPicker = !state.needsPhoneStatePermission
+        )
+
+        if (state.needsAccount) {
+            Spacer(Modifier.height(Space.gap))
+            SheetGroup(label = "Account number") {
+                Text(
+                    state.accountInput.ifEmpty { "Tap to type the account" },
+                    style = HomeType.rowTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (state.accountInput.isEmpty()) Mute else Ink,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { editingAccount = true }
+                        .padding(vertical = 6.dp)
+                        .recordingPrivacyCover()
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Space.gap))
         SheetGroup(label = "Amount") {
             if (state.presetAmount) {
                 MoneyDetailRow("Amount", formatMoneyInputLabel(state.amountText), strong = true)
@@ -328,7 +374,7 @@ private fun ScanPaySheet(
                     color = if (state.amountInput.isEmpty()) Mute else Ink,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { editingAmount = true }
+                        .clickable { editingAccount = false }
                         .padding(vertical = 6.dp)
                 )
             }
@@ -338,12 +384,15 @@ private fun ScanPaySheet(
         val blocked = when {
             !state.payable -> "Pick what kind of payment this is first."
             isPhone && phone == null -> "This isn’t a Kenyan mobile number, so it can’t be sent to."
+            state.needsAccount && state.accountInput.isBlank() -> "Type the account number first."
+            state.linePickMessage != null -> state.linePickMessage
             else -> null
         }
         Spacer(Modifier.height(Space.section))
         AccentWideButton(
-            onClick = { close(onPay) },
-            enabled = blocked == null && state.amountCheck == MpesaLimits.Check.Ok,
+            // Not close(): if a check stops the payment (access, SIM), the sheet stays put.
+            onClick = onPay,
+            enabled = blocked == null && canPay,
             height = 52.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -355,7 +404,7 @@ private fun ScanPaySheet(
         }
         Spacer(Modifier.height(Space.gap))
         Text(
-            blocked ?: "Next you’ll check the payment, then type your own M-Pesa PIN.",
+            blocked ?: "The M-Pesa menu opens next. Type your PIN yourself; LipaBill never does.",
             style = HomeType.caption,
             color = Mute,
             textAlign = TextAlign.Center,
@@ -366,13 +415,20 @@ private fun ScanPaySheet(
                 Text("Debug: open this link in the M-Pesa app", style = HomeType.caption, color = Mute)
             }
         }
-        if (!state.presetAmount && editingAmount) {
+        if (state.needsAccount && editingAccount) {
             Spacer(Modifier.height(Space.gap))
             InAppKeyboard(
-                onChar = onAmountChar,
-                onBackspace = onAmountDelete,
-                onDone = { editingAmount = false },
+                onChar = onAccountChar,
+                onBackspace = onAccountDelete,
+                onDone = { editingAccount = false },
                 startOnDigits = true
+            )
+        } else if (!state.presetAmount) {
+            Spacer(Modifier.height(Space.gap))
+            AmountKeypad(
+                onKey = onAmountChar,
+                onBackspace = onAmountDelete,
+                phoneLayout = true
             )
         }
     }

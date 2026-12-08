@@ -1136,76 +1136,97 @@ private fun AuthenticatedApp(
         }
     }
 
-    SideEffect {
-        fun gateConfirm(
-            refresh: () -> Unit,
-            readState: () -> Pair<Boolean, Boolean>,
-            needsSimSetup: () -> Boolean,
-            /** When set, toast this and stay on the sheet (same-MNO pick) instead of Settings. */
-            simSetupStayMessage: () -> String? = { null },
-            dial: () -> Unit
-        ) {
-            refresh()
-            if (UssdAccessibilityService.foreignServicesEnabled(context)) {
-                Toast.makeText(
-                    context,
-                    payBlockedOtherAccessibility,
-                    Toast.LENGTH_LONG
-                ).show()
-                return
-            }
-            // Live check — wait briefly for OEM rebind when Secure still lists us.
-            val needsPhoneState = readState().second
-            scope.launch {
-                val health = AccessibilityHealthProbe.checkAndLog(
-                    context,
-                    app.securePreferences,
-                    trigger = "payment",
-                    awaitBind = true
-                )
-                when {
-                    !health.bound && !AccessibilityHelper.isLipaBillServiceEnabled(context) -> {
-                        AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
-                        val kind = if (health.secureOn) A11yCoachKind.Unbound else A11yCoachKind.GrantCleared
-                        openConsent(
-                            AccessibilityHealthProbe.consentPageFor(kind),
-                            note = AccessibilityHealthProbe.resumeNoteFor(kind)
-                        )
-                    }
-                    !health.bound && health.secureOn -> {
-                        // Listed but still unbound after wait — survival coach.
-                        AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
-                        openConsent(
-                            FirstRunPage.OemSurvival,
-                            note = AccessibilityHealthProbe.resumeNoteFor(A11yCoachKind.Unbound)
-                        )
-                    }
-                    needsPhoneState -> {
-                        AppMetrics.setupBlocked(SetupBlocker.NoSim)
-                        requestPhoneStateWithGuide()
-                    }
-                    needsSimSetup() -> {
-                        AppMetrics.setupBlocked(SetupBlocker.NoSim)
-                        val stay = simSetupStayMessage()
-                        if (stay != null) {
-                            Toast.makeText(context, stay, Toast.LENGTH_LONG).show()
-                        } else {
-                            navController.navigate(Route.Settings.path)
-                        }
-                    }
-                    else -> dial()
+    fun gateConfirm(
+        refresh: () -> Unit,
+        readState: () -> Pair<Boolean, Boolean>,
+        needsSimSetup: () -> Boolean,
+        /** When set, toast this and stay on the sheet (same-MNO pick) instead of Settings. */
+        simSetupStayMessage: () -> String? = { null },
+        dial: () -> Unit
+    ) {
+        refresh()
+        if (UssdAccessibilityService.foreignServicesEnabled(context)) {
+            Toast.makeText(
+                context,
+                payBlockedOtherAccessibility,
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        // Live check — wait briefly for OEM rebind when Secure still lists us.
+        val needsPhoneState = readState().second
+        scope.launch {
+            val health = AccessibilityHealthProbe.checkAndLog(
+                context,
+                app.securePreferences,
+                trigger = "payment",
+                awaitBind = true
+            )
+            when {
+                !health.bound && !AccessibilityHelper.isLipaBillServiceEnabled(context) -> {
+                    AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
+                    val kind = if (health.secureOn) A11yCoachKind.Unbound else A11yCoachKind.GrantCleared
+                    openConsent(
+                        AccessibilityHealthProbe.consentPageFor(kind),
+                        note = AccessibilityHealthProbe.resumeNoteFor(kind)
+                    )
                 }
+                !health.bound && health.secureOn -> {
+                    // Listed but still unbound after wait — survival coach.
+                    AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
+                    openConsent(
+                        FirstRunPage.OemSurvival,
+                        note = AccessibilityHealthProbe.resumeNoteFor(A11yCoachKind.Unbound)
+                    )
+                }
+                needsPhoneState -> {
+                    AppMetrics.setupBlocked(SetupBlocker.NoSim)
+                    requestPhoneStateWithGuide()
+                }
+                needsSimSetup() -> {
+                    AppMetrics.setupBlocked(SetupBlocker.NoSim)
+                    val stay = simSetupStayMessage()
+                    if (stay != null) {
+                        Toast.makeText(context, stay, Toast.LENGTH_LONG).show()
+                    } else {
+                        navController.navigate(Route.Settings.path)
+                    }
+                }
+                else -> dial()
             }
         }
-        /** Send and Pay share one gate: access, phone state, then the SIM pick. */
-        fun gateSheetConfirm(refresh: () -> Unit, state: () -> PaymentLineState, dial: () -> Unit) =
-            gateConfirm(
-                refresh = refresh,
-                readState = { state().let { it.accessibilityEnabled to it.needsPhoneStatePermission } },
-                needsSimSetup = { state().needsSimSetup },
-                simSetupStayMessage = { state().linePickMessage },
-                dial = dial
-            )
+    }
+    /** Send and Pay share one gate: access, phone state, then the SIM pick. */
+    fun gateSheetConfirm(refresh: () -> Unit, state: () -> PaymentLineState, dial: () -> Unit) =
+        gateConfirm(
+            refresh = refresh,
+            readState = { state().let { it.accessibilityEnabled to it.needsPhoneStatePermission } },
+            needsSimSetup = { state().needsSimSetup },
+            simSetupStayMessage = { state().linePickMessage },
+            dial = dial
+        )
+
+    /**
+     * Scan to Pay: the scan sheet is the check, so Pay goes straight to the same access and
+     * SIM gate and dial coordinator as the Pay / Send sheets, skipping those sheets.
+     */
+    fun runScanPay(scanVm: ScanPayViewModel) {
+        attemptPayment {
+            if (BuildConfig.DEBUG) {
+                paymentDial.runScan(scanVm)
+            } else {
+                gateConfirm(
+                    refresh = scanVm::refreshGates,
+                    readState = { scanVm.lineState().let { it.accessibilityEnabled to it.needsPhoneStatePermission } },
+                    needsSimSetup = { scanVm.lineState().needsSimSetup },
+                    simSetupStayMessage = { scanVm.lineState().linePickMessage },
+                    dial = { paymentDial.runScan(scanVm) }
+                )
+            }
+        }
+    }
+
+    SideEffect {
         activity.sendConfirmHandler = {
             if (BuildConfig.DEBUG) {
                 runStepUpAndDial(sendVm)
@@ -1481,10 +1502,7 @@ private fun AuthenticatedApp(
             ScanToPayScreen(
                 viewModel = scanVm,
                 onBack = { navigateHome() },
-                onPay = { target ->
-                    navigateHome()
-                    openIncomingPay(target)
-                }
+                onPay = { runScanPay(scanVm) }
             )
         }
         composable(Route.Habits.path) {

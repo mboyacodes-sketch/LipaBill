@@ -1,6 +1,10 @@
 package com.lipabill.app.viewmodel
 
 import androidx.lifecycle.ViewModel
+import com.lipabill.app.ussd.UssdMenuBuilder
+import com.lipabill.app.ussd.RepeatTransactionCoordinator
+import com.lipabill.app.data.model.MpesaTransaction
+import com.lipabill.app.data.model.MoneySource
 import androidx.lifecycle.viewModelScope
 import com.lipabill.app.BuildConfig
 import com.lipabill.app.LipaBillApp
@@ -38,11 +42,22 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
         /** What the user picked when the code's type wasn't certain. */
         val chosenType: PayType? = null,
         val amountInput: String = "",
+        /** Paybill account typed by the user when the code has none. */
+        val accountInput: String = "",
         val history: String? = null,
+        /** SIM / wallet readiness, same checks as the Pay sheet. */
+        override val lines: PaymentLineSnapshot = InitialPaymentLines,
+        override val sessionPickedSubscriptionId: Int? = null,
         /** Debug builds only: the saf.cx link, for the open-in-M-Pesa experiment. */
         val debugSafLink: String? = null
-    ) {
+    ) : PaymentLineState {
         val type: PayType get() = chosenType ?: qr?.type ?: PayType.UNKNOWN
+
+        /** The account to send: from the code, else what the user typed. */
+        val account: String? get() = qr?.accountRef ?: accountInput.trim().ifEmpty { null }
+
+        /** Paybill needs an account; ask when the code doesn't carry one. */
+        val needsAccount: Boolean get() = type == PayType.PAYBILL && qr?.accountRef == null
         val presetAmount: Boolean get() = qr?.amount != null
 
         /** The type badge is a picker whenever we aren't certain. */
@@ -59,6 +74,7 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
         val amountCheck: MpesaLimits.Check get() = MpesaLimits.check(amountText)
     }
 
+    private val coordinator = app.repeatCoordinator
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
     private var historyJob: Job? = null
@@ -79,6 +95,7 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
             return false
         }
         _ui.value = UiState(
+            lines = _ui.value.lines,
             qr = qr,
             debugSafLink = raw.trim().takeIf { BuildConfig.DEBUG && it.startsWith("http", ignoreCase = true) }
         )
@@ -88,8 +105,30 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
 
     fun clear() {
         historyJob?.cancel()
-        _ui.value = UiState()
+        _ui.value = UiState(lines = _ui.value.lines)
+        refreshGates()
     }
+
+    /** Same SIM / access snapshot the Pay sheet uses. */
+    fun refreshGates() {
+        val lines = app.paymentLineSnapshot(coordinator, app.securePreferences)
+        _ui.update { it.copy(lines = lines) }
+    }
+
+    fun lineState(): PaymentLineState = _ui.value
+
+    fun selectLine(subscriptionId: Int) {
+        val state = _ui.value
+        setPreferredPayLine(app.securePreferences, state.region, state.simLines, subscriptionId) ?: return
+        _ui.update { it.copy(sessionPickedSubscriptionId = subscriptionId) }
+        refreshGates()
+    }
+
+    fun typeAccountChar(ch: String) = _ui.update {
+        it.copy(accountInput = (it.accountInput + ch).filter(Char::isLetterOrDigit).take(20))
+    }
+
+    fun deleteAccountChar() = _ui.update { it.copy(accountInput = it.accountInput.dropLast(1)) }
 
     fun clearScanMessage() = _ui.update { it.copy(scanMessage = null) }
 
@@ -104,30 +143,72 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
 
     fun deleteAmountChar() = _ui.update { it.copy(amountInput = it.amountInput.dropLast(1)) }
 
+    /** Ready to dial: payable type, valid amount, phone / account present. */
+    fun canPay(): Boolean = draft() != null
+
     /**
-     * Arms reconciliation and returns what the Pay / Send sheet needs, or null when the
-     * details aren't payable yet. The user still checks it there and enters the PIN.
+     * The payment as a ledger-shaped draft, same shape the Pay / Send sheets build,
+     * so the shared dial steps, receipts and SMS matching treat it the same.
      */
-    fun handoff(): PayLink.Target? {
+    internal fun draft(nowMillis: Long = System.currentTimeMillis()): MpesaTransaction? {
         val state = _ui.value
         val qr = state.qr ?: return null
         if (!state.payable || state.amountCheck != MpesaLimits.Check.Ok) return null
-        val amount = state.amountText.replace(",", "").toBigDecimal().toLong()
-        val (kind, identifier) = when (state.type) {
-            PayType.TILL -> PayLink.Kind.TILL to qr.creditParty
-            PayType.PAYBILL -> PayLink.Kind.PAYBILL to qr.creditParty
-            PayType.SEND_MONEY -> PayLink.Kind.PHONE to (PayLink.canonicalPhone(qr.creditParty) ?: return null)
-            else -> return null
+        val amount = state.amountText.replace(",", "").toDouble()
+        val source = state.activeWallet?.ledgerSource ?: MoneySource.MPESA
+        return when (state.type) {
+            PayType.TILL -> manualPayment(
+                kind = "TILL", type = TransactionType.BUY_GOODS, amount = amount,
+                name = qr.merchantName ?: "Till ${qr.creditParty}", phone = qr.creditParty,
+                now = nowMillis, source = source
+            )
+            PayType.PAYBILL -> {
+                val account = state.account?.let { PayLink.canonicalAccount(it) } ?: return null
+                manualPayment(
+                    kind = "PB", type = TransactionType.PAYBILL, amount = amount,
+                    name = qr.merchantName ?: "Paybill ${qr.creditParty}", phone = qr.creditParty,
+                    rawBody = "Account $account", now = nowMillis, source = source
+                )
+            }
+            PayType.SEND_MONEY -> {
+                val phone = UssdMenuBuilder.normalizePhoneNumber(qr.creditParty) ?: return null
+                manualPayment(
+                    kind = "SEND", type = TransactionType.SENT, amount = amount,
+                    name = qr.merchantName ?: phone, phone = phone,
+                    now = nowMillis, source = source
+                )
+            }
+            PayType.AGENT_WITHDRAW, PayType.UNKNOWN -> null
         }
-        ScanPayHandoff.arm(transactionTypeFor(state.type) ?: return null, identifier, amount.toDouble())
-        if (BuildConfig.DEBUG) AppLog.d(TAG, "handoff type=${state.type} amount=$amount")
-        return PayLink.Target(
-            kind = kind,
-            identifier = identifier,
-            account = qr.accountRef?.let { PayLink.canonicalAccount(it) },
-            amountShillings = amount,
-            token = "scan"
-        )
+    }
+
+    /** Builds the dial session and marks it as a scan for SMS matching. */
+    suspend fun prepare(): RepeatTransactionCoordinator.PreparedRepeat? {
+        val tx = draft() ?: return null
+        val amount = tx.amount ?: return null
+        ScanPayHandoff.arm(tx.type, tx.counterpartyPhone.orEmpty(), amount)
+        if (BuildConfig.DEBUG) AppLog.d(TAG, "dial type=${tx.type} amount=$amount")
+        return coordinator.prepareSession(tx, amount)
+    }
+
+    fun startDial(prepared: RepeatTransactionCoordinator.PreparedRepeat): Boolean {
+        refreshGates()
+        val state = _ui.value
+        val started = coordinator.startSheetDial(
+            prepared,
+            app.securePreferences,
+            state,
+            preferredSource = state.activeWallet?.ledgerSource
+        ) ?: return false
+        _ui.update { it.copy(lines = it.lines.after(started), sessionPickedSubscriptionId = started.subscriptionId) }
+        return true
+    }
+
+    /** Title, detail, amount label for the debug walkthrough. */
+    fun confirmSummary(): Triple<String, String, String>? {
+        val tx = draft() ?: return null
+        return Triple(label(_ui.value.type), listOfNotNull(tx.counterpartyName, tx.counterpartyPhone).joinToString(" · "),
+            "KES ${"%,.0f".format(Locale.ENGLISH, tx.amount ?: 0.0)}")
     }
 
     private fun loadHistory() {
