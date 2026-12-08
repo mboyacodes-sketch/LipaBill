@@ -18,6 +18,8 @@ sealed class Route(val path: String) {
     data object Metrics : Route("metrics")
     data object Tickets : Route("tickets")
     data object Habits : Route("habits")
+    /** Kenya M-Pesa only (same gate as Send / Pay). */
+    data object ScanPay : Route("scan_pay")
     data class TicketDetail(val id: Long) : Route("ticket/$id") {
         companion object {
             const val pattern = "ticket/{id}"

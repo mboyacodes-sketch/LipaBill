@@ -122,6 +122,9 @@ import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.ui.device.UnsupportedDeviceScreen
 import com.lipabill.app.pay.PayLink
+import com.lipabill.app.ui.scan.ScanPayShortcut
+import com.lipabill.app.ui.scan.ScanToPayScreen
+import com.lipabill.app.viewmodel.ScanPayViewModel
 import com.lipabill.app.pay.PayLinkResolver
 import com.lipabill.app.ui.paylink.PayProfileScreen
 import com.lipabill.app.ussd.AccessibilityHelper
@@ -142,6 +145,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity(),
@@ -162,6 +168,12 @@ class MainActivity : AppCompatActivity(),
 
     override fun onPaySheetConfirm() {
         payConfirmHandler?.invoke()
+    }
+
+    var payScanHandler: (() -> Unit)? = null
+
+    override fun onPayScanRequested() {
+        payScanHandler?.invoke()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -386,6 +398,8 @@ class MainActivity : AppCompatActivity(),
         const val EXTRA_OPEN_RECEIPT_ID = "com.lipabill.app.OPEN_RECEIPT_ID"
         const val EXTRA_OPEN_RECEIPT_CODE = "com.lipabill.app.OPEN_RECEIPT_CODE"
         const val EXTRA_OPEN_CHECK_IN = "com.lipabill.app.OPEN_CHECK_IN"
+        /** Launcher shortcut: open Scan to Pay. */
+        const val EXTRA_OPEN_SCAN_PAY = "com.lipabill.app.OPEN_SCAN_PAY"
         /** Money moments open Insights, where the plan and budgets live. */
         const val EXTRA_OPEN_INSIGHTS = "com.lipabill.app.OPEN_INSIGHTS"
         /** With [EXTRA_OPEN_INSIGHTS]: open last month's Wrapped story straight away. */
@@ -503,6 +517,9 @@ private fun AuthenticatedApp(
     var openInsights by remember {
         mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_INSIGHTS, false) == true)
     }
+    var openScanPay by remember {
+        mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, false) == true)
+    }
     var openWrapped by remember {
         mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_WRAPPED, false) == true)
     }
@@ -528,6 +545,9 @@ private fun AuthenticatedApp(
             }
             if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_INSIGHTS, false)) {
                 openInsights = true
+            }
+            if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, false)) {
+                openScanPay = true
             }
             if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_WRAPPED, false)) {
                 openWrapped = true
@@ -936,6 +956,24 @@ private fun AuthenticatedApp(
         navController.navigate(Route.Habits.path) { launchSingleTop = true }
     }
 
+    // Shortcut: only where Scan to Pay is offered; elsewhere Home opens as usual.
+    LaunchedEffect(openScanPay) {
+        if (!openScanPay || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+        openScanPay = false
+        activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_SCAN_PAY)
+        val state = listVm.uiState.first { !it.isLoading }
+        if (state.showScanPay) {
+            navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
+        }
+    }
+
+    val scanPayAvailable by remember {
+        listVm.uiState.map { if (it.isLoading) null else it.showScanPay }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = null)
+    LaunchedEffect(scanPayAvailable) {
+        scanPayAvailable?.let { ScanPayShortcut.sync(context, it) }
+    }
+
     LaunchedEffect(openInsights) {
         if (!openInsights || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
         navController.navigate(Route.Metrics.path) { launchSingleTop = true }
@@ -1174,6 +1212,9 @@ private fun AuthenticatedApp(
                 gateSheetConfirm(sendVm::refreshGates, { sendVm.uiState.value }) { runStepUpAndDial(sendVm) }
             }
         }
+        activity.payScanHandler = {
+            navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
+        }
         activity.payConfirmHandler = {
             if (BuildConfig.DEBUG) {
                 runStepUpAndDial(payVm)
@@ -1399,6 +1440,9 @@ private fun AuthenticatedApp(
                 onRepeatTransaction = { id -> navigateRepeat(id) },
                 onOpenSend = { attemptPayment { showSendSheet() } },
                 onOpenPay = { attemptPayment { showPaySheet() } },
+                onOpenScanPay = {
+                    navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
+                },
                 onOpenMetrics = {
                     navController.navigate(Route.Metrics.path)
                 },
@@ -1428,6 +1472,19 @@ private fun AuthenticatedApp(
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
+        composable(Route.ScanPay.path) {
+            val scanVm: ScanPayViewModel = viewModel(
+                factory = viewModelFactory { ScanPayViewModel(app) }
+            )
+            ScanToPayScreen(
+                viewModel = scanVm,
+                onBack = { navigateHome() },
+                onPay = { target ->
+                    navigateHome()
+                    openIncomingPay(target)
+                }
+            )
         }
         composable(Route.Habits.path) {
             BackHandler { navigateHome() }

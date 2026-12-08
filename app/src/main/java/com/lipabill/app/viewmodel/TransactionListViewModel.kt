@@ -239,6 +239,8 @@ data class TransactionListUiState(
     val sourceFilter: MoneySource? = null,
     val availableSources: List<MoneySource> = emptyList(),
     val showSendPay: Boolean = true,
+    /** Scan to Pay: Kenya with M-Pesa on, same place Send/Pay are offered. */
+    val showScanPay: Boolean = false,
     val showFuliza: Boolean = true,
     /** payeeKey → SpendCategory.id from secure prefs. */
     val spendCategoryOverrides: Map<String, String> = emptyMap(),
@@ -514,6 +516,8 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             sourceFilters = activeSources,
             availableSources = availableSources,
             showSendPay = region.canSendPay && dialWalletOn,
+            showScanPay = region.canSendPay && dialWalletOn &&
+                region == AppRegion.KENYA && MoneySource.MPESA in sources,
             showFuliza = region.hasFuliza && MoneySource.MPESA in sources
         )
     }
@@ -599,6 +603,7 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             sourceFilter = wallet.sourceFilter,
             availableSources = wallet.availableSources,
             showSendPay = wallet.showSendPay,
+            showScanPay = wallet.showScanPay,
             showFuliza = wallet.showFuliza,
             isLoading = !hydrated
         )
@@ -1121,6 +1126,7 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         val sourceFilters: Set<MoneySource> = emptySet(),
         val availableSources: List<MoneySource> = emptyList(),
         val showSendPay: Boolean = true,
+        val showScanPay: Boolean = false,
         val showFuliza: Boolean = true
     )
 

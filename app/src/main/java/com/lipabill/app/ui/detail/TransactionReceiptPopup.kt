@@ -1,5 +1,6 @@
 package com.lipabill.app.ui.detail
 
+import com.lipabill.app.data.model.PaidVia
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -243,7 +244,11 @@ fun TransactionReceiptPopup(
         ) {
             WalletMark(tx.source, size = 16.dp)
             Text(
-                text = "${tx.type.displayLabel()} · ${formatTimestamp(tx.timestampMillis)}",
+                text = buildString {
+                    append(tx.type.displayLabel())
+                    if (tx.paidVia == PaidVia.SCAN_TO_PAY) append(" · Scan to Pay")
+                    append(" · ").append(formatTimestamp(tx.timestampMillis))
+                },
                 style = HomeType.caption,
                 color = Mute,
                 maxLines = 1,

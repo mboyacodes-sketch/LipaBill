@@ -43,7 +43,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE (
             (:fuliza = 1 AND type = 'FULIZA')
@@ -62,7 +62,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND source IN (:sources)
         ORDER BY timestampMillis DESC
@@ -78,7 +78,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND source IN (:sources)
           AND (counterpartyName LIKE '%' || :query || '%' COLLATE NOCASE
@@ -102,7 +102,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND source IN (:sources)
           AND (counterpartyPhone LIKE '%' || :query || '%'
@@ -123,7 +123,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type = 'FULIZA'
           AND (counterpartyName LIKE '%' || :query || '%' COLLATE NOCASE
@@ -139,7 +139,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type = 'FULIZA'
           AND (counterpartyPhone LIKE '%' || :query || '%'
@@ -158,7 +158,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type = 'SENT'
         ORDER BY timestampMillis DESC
@@ -351,7 +351,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND timestampMillis >= :sinceMillis
         ORDER BY timestampMillis DESC

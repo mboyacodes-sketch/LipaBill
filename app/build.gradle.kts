@@ -53,6 +53,10 @@ android {
         buildConfigField("int", "PAYLINK_V4_KID", "1")
         buildConfigField("String", "PAYLINK_V4_PUBLIC_KEY", "\"\"")
         buildConfigField("String", "PAYLINK_RESOLVE_URL", "\"https://lipabill.app/api/paylink/resolve\"")
+        // Scan to Pay experiment (debug builds only, off by default): hand a scanned saf.cx
+        // link to Android to see whether the M-Pesa app opens on its pay screen. Set true
+        // locally to try it; release ignores it.
+        buildConfigField("boolean", "SCAN_SAFCX_EXPERIMENT", "false")
     }
 
     /**

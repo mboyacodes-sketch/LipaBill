@@ -29,6 +29,8 @@
     <string name="update_allow_installs">Allow LipaBill to install updates, then tap Check for updates again.</string>
     <string name="update_untrusted_apk">This update is not signed by LipaBill. It was not installed.</string>
     <string name="pay_blocked_other_accessibility">Turn off every accessibility service except LipaBill before paying. Other services can read the M-PESA PIN field.</string>
+    <string name="shortcut_scan_pay_short">Scan to Pay</string>
+    <string name="shortcut_scan_pay_long">Scan an M-Pesa QR to pay</string>
     <string name="pay_link_confirm_title">Open payment link?</string>
     <string name="pay_link_confirm_continue">Continue</string>
     <string name="pay_link_confirm_cancel">Cancel</string>

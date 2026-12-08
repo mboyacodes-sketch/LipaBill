@@ -36,6 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -147,6 +148,7 @@ fun TransactionListScreen(
     onRepeatTransaction: (Long) -> Unit = {},
     onSend: () -> Unit = {},
     onReceive: () -> Unit = {},
+    onScanPay: () -> Unit = {},
     onExchange: () -> Unit = {},
     onTickets: () -> Unit = {},
     onRequestSms: () -> Unit = {},
@@ -470,6 +472,7 @@ fun TransactionListScreen(
                 account = state.account,
                 showFuliza = state.showFuliza,
                 showSendPay = state.showSendPay,
+                onScanPay = onScanPay.takeIf { state.showScanPay },
                 grouped = state.grouped,
                 hasSmsPermission = state.hasSmsPermission,
                 searchQuery = typedQuery,
@@ -527,7 +530,8 @@ fun TransactionListScreen(
                     HomeBrandHeader(
                         horizontalPadding = pageMargin,
                         onSearch = { openSearch(txHeaderIndex) },
-                        onOpenSettings = onOpenSettings
+                        onOpenSettings = onOpenSettings,
+                        onScanPay = onScanPay.takeIf { state.showScanPay }
                     )
                 }
                 item(key = "balance-actions") {
@@ -682,6 +686,7 @@ private fun HomeExpandedPane(
     account: WalletAccount,
     showFuliza: Boolean,
     showSendPay: Boolean,
+    onScanPay: (() -> Unit)?,
     grouped: List<DayGroup>,
     hasSmsPermission: Boolean,
     searchQuery: String,
@@ -723,6 +728,7 @@ private fun HomeExpandedPane(
             HomeBrandHeader(
                 onSearch = onSearch,
                 onOpenSettings = onOpenSettings,
+                onScanPay = onScanPay,
                 horizontalPadding = pageMargin,
                 bottomPadding = 16.dp
             )
@@ -811,6 +817,8 @@ private const val HISTORY_PREFETCH_ROWS = 12
 private fun HomeBrandHeader(
     onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** Null hides Scan (outside Kenya M-Pesa). */
+    onScanPay: (() -> Unit)? = null,
     horizontalPadding: Dp = HomeMock.Margin,
     bottomPadding: Dp = HomeMock.HeaderBottom
 ) {
@@ -826,6 +834,14 @@ private fun HomeBrandHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.End
     ) {
+        if (onScanPay != null) {
+            HeaderIconButton(
+                icon = Icons.Outlined.QrCodeScanner,
+                contentDescription = "Scan to pay",
+                onClick = onScanPay
+            )
+            Spacer(modifier = Modifier.width(HomeMock.HeaderIconGap))
+        }
         HeaderIconButton(
             icon = Icons.Outlined.Search,
             contentDescription = "Search transactions",

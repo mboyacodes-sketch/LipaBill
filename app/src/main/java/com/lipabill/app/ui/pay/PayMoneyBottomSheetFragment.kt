@@ -1,5 +1,9 @@
 package com.lipabill.app.ui.pay
 
+import com.lipabill.app.ussd.PaymentWallet
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import com.lipabill.app.ui.send.SendSearchResultsOverlay
 import com.lipabill.app.ui.send.SendSearchMatch
 import androidx.compose.ui.platform.LocalDensity
@@ -94,6 +98,8 @@ class PayMoneyBottomSheetFragment : BottomSheetDialogFragment() {
 
     interface Host {
         fun onPaySheetConfirm()
+        /** "Scan a QR instead" from the destination step (Kenya M-Pesa only). */
+        fun onPayScanRequested() {}
     }
 
     private val payVm: PayMoneyViewModel by activityViewModels()
@@ -122,6 +128,10 @@ class PayMoneyBottomSheetFragment : BottomSheetDialogFragment() {
             onConfirm = {
                 // Keep sheet state until dial starts — dismiss resets the VM.
                 host?.onPaySheetConfirm()
+            },
+            onScanQr = {
+                dismissAllowingStateLoss()
+                host?.onPayScanRequested()
             }
         )
     }
@@ -136,9 +146,11 @@ class PayMoneyBottomSheetFragment : BottomSheetDialogFragment() {
 fun PayMoneySheetContent(
     payVm: PayMoneyViewModel,
     listVm: TransactionListViewModel,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    onScanQr: () -> Unit = {}
 ) {
     val state by payVm.uiState.collectAsStateWithLifecycle()
+    val scanAvailable = listVm.uiState.collectAsStateWithLifecycle().value.showScanPay
     val homeBalance by listVm.latestBalance.collectAsStateWithLifecycle()
     val walletBalances by listVm.walletBalances.collectAsStateWithLifecycle()
     // The balance of the wallet this sheet will dial (e.g. Airtel on a dual-SIM phone).
@@ -406,6 +418,17 @@ fun PayMoneySheetContent(
                             payVm.selectMethod(it)
                         }
                     )
+                    if (scanAvailable && state.activeWallet == PaymentWallet.SAFARICOM_MPESA) {
+                        TextButton(onClick = onScanQr) {
+                            Icon(
+                                Icons.Outlined.QrCodeScanner,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("Scan a QR code instead", style = HomeType.caption)
+                        }
+                    }
                 }
             }
         },
