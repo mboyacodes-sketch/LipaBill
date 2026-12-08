@@ -123,6 +123,7 @@ import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.ui.device.UnsupportedDeviceScreen
 import com.lipabill.app.pay.PayLink
 import com.lipabill.app.ui.scan.ScanPayShortcut
+import com.lipabill.app.pay.ScanPayGate
 import com.lipabill.app.ui.scan.ScanToPayScreen
 import com.lipabill.app.viewmodel.ScanPayViewModel
 import com.lipabill.app.pay.PayLinkResolver
@@ -957,21 +958,21 @@ private fun AuthenticatedApp(
     }
 
     // Shortcut: only where Scan to Pay is offered; elsewhere Home opens as usual.
+    // Read the gate from settings, not Home state: Home's wallet details load a beat later.
+    val scanRegion by app.appRegion.collectAsStateWithLifecycle()
+    val scanSources by app.enabledSources.collectAsStateWithLifecycle()
+    val scanPayAvailable = ScanPayGate.isAvailable(scanRegion, scanSources)
     LaunchedEffect(openScanPay) {
         if (!openScanPay || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
-        openScanPay = false
-        activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_SCAN_PAY)
-        val state = listVm.uiState.first { !it.isLoading }
-        if (state.showScanPay) {
+        if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
             navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
         }
+        // Reset the key only after navigating: changing it cancels this effect.
+        activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_SCAN_PAY)
+        openScanPay = false
     }
-
-    val scanPayAvailable by remember {
-        listVm.uiState.map { if (it.isLoading) null else it.showScanPay }.distinctUntilChanged()
-    }.collectAsStateWithLifecycle(initialValue = null)
     LaunchedEffect(scanPayAvailable) {
-        scanPayAvailable?.let { ScanPayShortcut.sync(context, it) }
+        ScanPayShortcut.sync(context, scanPayAvailable)
     }
 
     LaunchedEffect(openInsights) {

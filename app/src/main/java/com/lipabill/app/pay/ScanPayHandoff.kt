@@ -1,9 +1,12 @@
 package com.lipabill.app.pay
 
+import com.lipabill.app.data.model.AppRegion
+import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.parser.digitsOnly
 import com.lipabill.app.data.parser.phonesMatch
+import com.lipabill.app.ussd.PaymentWallet
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -54,5 +57,21 @@ object ScanPayHandoff {
         } else {
             digitsOnly(dialed) == armed.identifier
         }
+    }
+}
+
+/**
+ * Where Scan to Pay is offered: Kenya with M-Pesa on. Send / Pay must be possible too
+ * (same rule as the Home Send / Pay buttons). One rule for Home, the Pay sheet, and the
+ * launcher shortcut.
+ */
+object ScanPayGate {
+    fun isAvailable(
+        region: AppRegion,
+        enabled: Set<MoneySource>
+    ): Boolean {
+        if (region != AppRegion.KENYA || !region.canSendPay) return false
+        if (MoneySource.MPESA !in enabled) return false
+        return PaymentWallet.forRegion(region).any { it.ledgerSource in enabled }
     }
 }

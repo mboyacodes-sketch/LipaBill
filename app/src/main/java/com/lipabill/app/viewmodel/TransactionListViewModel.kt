@@ -8,6 +8,7 @@ import com.lipabill.app.data.model.localDate
 import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.data.model.AppRegion
+import com.lipabill.app.pay.ScanPayGate
 import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
@@ -516,8 +517,7 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             sourceFilters = activeSources,
             availableSources = availableSources,
             showSendPay = region.canSendPay && dialWalletOn,
-            showScanPay = region.canSendPay && dialWalletOn &&
-                region == AppRegion.KENYA && MoneySource.MPESA in sources,
+            showScanPay = ScanPayGate.isAvailable(region, sources),
             showFuliza = region.hasFuliza && MoneySource.MPESA in sources
         )
     }
