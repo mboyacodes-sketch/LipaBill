@@ -5,6 +5,8 @@ import com.lipabill.app.data.foldMerchantName
 import com.lipabill.app.data.local.dao.MerchantDao
 import com.lipabill.app.data.local.entity.MerchantEntity
 import com.lipabill.app.data.local.entity.PendingMerchantPaymentEntity
+import com.lipabill.app.data.local.entity.PendingOrigin
+import com.lipabill.app.data.model.PaidVia
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.parser.digitsOnly
@@ -21,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 data class MerchantHit(
     val id: Long,
@@ -77,7 +80,11 @@ class MerchantDirectory(
      * Called when dialing so the next matching SMS can learn the recipient name
      * (especially for numbers not already in contacts / history).
      */
-    suspend fun rememberOutgoing(tx: MpesaTransaction, amount: Double) = withContext(Dispatchers.IO) {
+    suspend fun rememberOutgoing(
+        tx: MpesaTransaction,
+        amount: Double,
+        origin: String? = null
+    ) = withContext(Dispatchers.IO) {
         if (!isLearnableType(tx.type)) return@withContext
         val identifier = digitsOnly(tx.counterpartyPhone) ?: return@withContext
         val account = if (tx.type == TransactionType.PAYBILL) {
@@ -93,7 +100,8 @@ class MerchantDirectory(
                 identifier = identifier,
                 accountCode = account,
                 amount = amount,
-                createdAtMillis = now
+                createdAtMillis = now,
+                origin = origin
             )
         )
         // Seed directory immediately so search works before SMS arrives.
@@ -137,6 +145,12 @@ class MerchantDirectory(
         // Pochi receipts are often ordinary "sent to" messages, so a Send pending that
         // names a different phone must not swallow them.
         enrichPochiIncoming(tx, amount, now)
+    }
+
+    /** The SMS business name learned for this number, or null while it's still a placeholder. */
+    suspend fun learnedName(type: TransactionType, identifier: String): String? = withContext(Dispatchers.IO) {
+        val row = dao.findByIdentifier(type, identifier) ?: return@withContext null
+        row.displayName.takeUnless { isPlaceholderName(it, identifier) }
     }
 
     /**
@@ -225,9 +239,15 @@ class MerchantDirectory(
             type = pending.type,
             counterpartyPhone = phone,
             counterpartyName = bestName ?: tx.counterpartyName,
-            rawBody = enrichedRaw
+            rawBody = enrichedRaw,
+            paidVia = if (isScanToPay(pending, tx)) PaidVia.SCAN_TO_PAY else tx.paidVia
         )
     }
+
+    /** Scan to Pay tag needs the SMS within [QR_MATCH_WINDOW_MS] of the dial; type and amount already match. */
+    private fun isScanToPay(pending: PendingMerchantPaymentEntity, tx: MpesaTransaction): Boolean =
+        pending.origin == PendingOrigin.QR &&
+            abs(tx.timestampMillis - pending.createdAtMillis) <= QR_MATCH_WINDOW_MS
 
     private suspend fun upsertMerchant(
         type: TransactionType,
@@ -318,5 +338,6 @@ class MerchantDirectory(
     companion object {
         private const val TAG = "LipaBill.Merchants"
         private val PENDING_TTL_MS = TimeUnit.MINUTES.toMillis(45)
+        internal val QR_MATCH_WINDOW_MS = TimeUnit.MINUTES.toMillis(10)
     }
 }

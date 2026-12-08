@@ -40,5 +40,11 @@ data class PendingMerchantPaymentEntity(
     val accountCode: String?,
     val amount: Double,
     val createdAtMillis: Long,
-    val consumed: Boolean = false
+    val consumed: Boolean = false,
+    /** Where the dial came from, e.g. [PendingOrigin.QR]. Null for an ordinary Pay / Send. */
+    val origin: String? = null
 )
+
+object PendingOrigin {
+    const val QR = "QR"
+}

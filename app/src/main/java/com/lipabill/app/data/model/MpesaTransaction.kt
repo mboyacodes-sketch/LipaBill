@@ -33,8 +33,15 @@ data class MpesaTransaction(
      * Read-time only (never stored): one leg of a transfer between the user's own accounts,
      * e.g. bank → M-PESA. Money pictures count it as neither spend nor income.
      */
-    val ownTransfer: Boolean = false
+    val ownTransfer: Boolean = false,
+    /** Stored: how LipaBill started this payment ([PaidVia]). Null for ordinary SMS rows. */
+    val paidVia: String? = null
 )
+
+/** Values for [MpesaTransaction.paidVia]. */
+object PaidVia {
+    const val SCAN_TO_PAY = "SCAN_TO_PAY"
+}
 
 /** Calendar day this transaction happened on, in [zone]. */
 fun MpesaTransaction.localDate(zone: ZoneId): LocalDate =

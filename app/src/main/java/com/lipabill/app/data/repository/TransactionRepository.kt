@@ -1,5 +1,9 @@
 package com.lipabill.app.data.repository
 
+import com.lipabill.app.pay.ScanPayHandoff
+import com.lipabill.app.data.parser.digitsOnly
+import com.lipabill.app.data.local.dao.PaidHistoryRow
+import com.lipabill.app.data.local.entity.PendingOrigin
 import com.lipabill.app.data.local.dao.ClassificationRepairRow
 import com.lipabill.app.BuildConfig
 import com.lipabill.app.data.DemoLedger
@@ -261,8 +265,33 @@ class TransactionRepository(
         false
     }
 
+    /**
+     * How often the user has paid this till / paybill / phone before, for the Scan to Pay sheet.
+     * Matches the dialed number LipaBill stored, or the SMS business name ([extraNames] adds
+     * e.g. the name printed in the QR).
+     */
+    suspend fun paidHistory(
+        type: TransactionType,
+        identifier: String,
+        extraNames: List<String> = emptyList()
+    ): PaidHistoryRow = withContext(Dispatchers.IO) {
+        val digits = digitsOnly(identifier) ?: return@withContext PaidHistoryRow(0, null, null)
+        val isPhone = type == TransactionType.SENT
+        val names = buildList {
+            if (!isPhone) merchantDirectory.learnedName(type, digits)?.let(::add)
+            addAll(extraNames)
+        }.map { it.trim().uppercase(java.util.Locale.ROOT) }.filter { it.length >= 3 }.distinct()
+        dao.paidHistory(
+            type = type,
+            identifier = if (isPhone) null else digits,
+            phoneTail = if (isPhone) digits.takeLast(9).takeIf { it.length == 9 } else null,
+            upperNames = names
+        )
+    }
+
     suspend fun rememberMerchantPayment(tx: MpesaTransaction, amount: Double) {
-        merchantDirectory.rememberOutgoing(tx, amount)
+        val origin = if (ScanPayHandoff.consumeIfMatches(tx, amount)) PendingOrigin.QR else null
+        merchantDirectory.rememberOutgoing(tx, amount, origin)
     }
 
     /**
