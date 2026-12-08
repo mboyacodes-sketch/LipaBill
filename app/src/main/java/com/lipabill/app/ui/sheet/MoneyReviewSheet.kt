@@ -1,7 +1,9 @@
 package com.lipabill.app.ui.sheet
 
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,8 +22,8 @@ import com.lipabill.app.ussd.PaymentWallet
 
 /**
  * Payment check in the same floating card as a Home receipt. The amount page stays behind it,
- * so dragging down, tapping outside, or Back returns with everything still filled in.
- * [detail] is "name · number · account"; the first part is the headline.
+ * so dragging down, tapping outside, Back, or the close button returns with everything still
+ * filled in. [detail] is "name · number · account"; the first part is the headline.
  */
 @Composable
 fun MoneyReviewSheet(
@@ -36,50 +38,54 @@ fun MoneyReviewSheet(
 ) {
     val parts = detail.split(" · ").filter { it.isNotBlank() }
     BottomUpSheet(onDismiss = onBack) { close ->
-        Text("Check the details", style = HomeType.caption, color = Mute)
-        Spacer(Modifier.height(Space.tight))
-        Text(
-            amountLabel,
-            style = SheetHeroAmountStyle,
-            fontWeight = FontWeight.Bold,
-            color = Ink,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(Space.tight))
-        Text(
-            parts.firstOrNull() ?: "Recipient",
-            style = HomeType.section,
-            color = Ink,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.recordingPrivacyCover()
-        )
-        parts.drop(1).forEach { line ->
-            Spacer(Modifier.height(Space.tight))
-            Text(
-                line,
-                style = HomeType.caption,
-                color = Mute,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.recordingPrivacyCover()
-            )
-        }
+        SheetTitleBar(title = "Check your payment", onClose = { close(onBack) })
         Spacer(Modifier.height(Space.section))
-        MoneyDashedDivider()
-        Spacer(Modifier.height(Space.gap))
-        if (from != null) {
-            MoneyDetailRow("Paying from", from.badge) {
-                WalletMark(from.ledgerSource, size = 20.dp)
+
+        SheetGroup(label = if (actionVerb == "Send") "Sending to" else "Paying to") {
+            Text(
+                parts.firstOrNull() ?: "Recipient",
+                style = HomeType.rowTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink,
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .recordingPrivacyCover()
+            )
+            parts.drop(1).forEach { line ->
+                Text(
+                    line,
+                    style = HomeType.caption,
+                    color = Mute,
+                    modifier = Modifier
+                        .padding(bottom = 2.dp)
+                        .recordingPrivacyCover()
+                )
             }
         }
-        MoneyDetailRow(
-            "Fee",
-            feeEstimate?.let { "about ${formatKesMoney(it)}" } ?: "Shown after you pay"
-        )
-        if (amount != null && feeEstimate != null) {
-            MoneyDetailRow("Total", "about ${formatKesMoney(amount + feeEstimate)}", strong = true)
+        Spacer(Modifier.height(Space.gap))
+
+        SheetGroup(label = "Payment") {
+            MoneyDetailRow("Amount", amountLabel, strong = feeEstimate == null)
+            if (from != null) {
+                MoneyDetailRow("From", from.badge) {
+                    WalletMark(from.ledgerSource, size = 20.dp)
+                }
+            }
+            MoneyDetailRow(
+                "Fee",
+                feeEstimate?.let { "about ${formatKesMoney(it)}" } ?: "Shown after you pay"
+            )
+            if (amount != null && feeEstimate != null) {
+                MoneyDetailRow("Total", "about ${formatKesMoney(amount + feeEstimate)}", strong = true)
+            }
         }
         Spacer(Modifier.height(Space.section))
-        AccentWideButton(onClick = { close(onConfirm) }, height = 52.dp) {
+
+        AccentWideButton(
+            onClick = { close(onConfirm) },
+            height = 52.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text("$actionVerb $amountLabel", style = HomeType.rowTitle, maxLines = 1)
         }
         Spacer(Modifier.height(Space.gap))
