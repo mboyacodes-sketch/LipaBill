@@ -167,7 +167,8 @@ enum class AppRegion(
                 MoneySource.CBE,
                 MoneySource.AWASH,
                 MoneySource.DASHEN,
-                MoneySource.ABYSSINIA
+                MoneySource.ABYSSINIA,
+                MoneySource.ZEMEN
             )
         )
 

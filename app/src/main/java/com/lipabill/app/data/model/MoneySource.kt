@@ -37,7 +37,9 @@ enum class MoneySource(val label: String, val addressLikes: List<String>) {
     CBE("CBE", listOf("CBE", "%CBEBIRR%", "%CBE BIRR%", "%COMMERCIALBANK%")),
     AWASH("Awash Bank", listOf("%AWASH%")),
     DASHEN("Dashen Bank", listOf("%DASHEN%")),
-    ABYSSINIA("Bank of Abyssinia", listOf("BOA", "%ABYSSINIA%"));
+    ABYSSINIA("Bank of Abyssinia", listOf("BOA", "%ABYSSINIA%")),
+    // Sender name not yet seen on a real text; these are the likely forms.
+    ZEMEN("Zemen Bank", listOf("%ZEMEN%"));
 
     val isWallet: Boolean
         get() = when (this) {
@@ -94,6 +96,7 @@ enum class MoneySource(val label: String, val addressLikes: List<String>) {
                 "AWASH", "AWASHBANK" -> AWASH
                 "DASHEN", "DASHENBANK" -> DASHEN
                 "BOA", "ABYSSINIA", "BANKOFABYSSINIA" -> ABYSSINIA
+                "ZEMEN", "ZEMENBANK", "ZEMENBANKSC" -> ZEMEN
                 else -> null
             }
         }
