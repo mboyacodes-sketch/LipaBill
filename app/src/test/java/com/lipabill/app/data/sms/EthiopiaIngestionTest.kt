@@ -135,6 +135,31 @@ class EthiopiaIngestionTest {
         assertEquals(12345.67, tx.balance!!, 0.001)
     }
 
+    private val zemenDebit =
+        "Dear Customer, your account 103****1234 has been debited with ETB 5,000.00 on 09-Dec-2026. " +
+            "Ref: FT26AB00CD003333. Available Balance: ETB 12,450.00. View receipt: https://zemenbank.com"
+
+    @Test
+    fun zemen_bank_is_an_ethiopian_source() {
+        for (sender in listOf("ZEMEN", "ZemenBank", "Zemen Bank", "ZEMEN-BANK")) {
+            assertEquals(sender, MoneySource.ZEMEN, MoneySource.fromSender(sender, et))
+        }
+        assertNull(MoneySource.fromSender("ZemenBank", AppRegion.KENYA))
+        assertTrue(MoneySource.ZEMEN in et.sources)
+    }
+
+    @Test
+    fun zemen_debit_is_read() {
+        val tx = ConfirmationIngestion.acceptAndParse("ZemenBank", zemenDebit, ts, et)
+        assertNotNull(tx)
+        tx!!
+        assertEquals(MoneySource.ZEMEN, tx.source)
+        assertEquals(5000.0, tx.amount!!, 0.001)
+        assertEquals(12450.0, tx.balance!!, 0.001)
+        assertEquals("FT26AB00CD003333", tx.code)
+        assertTrue(tx.type.isOutgoing())
+    }
+
     @Test
     fun kenya_texts_are_ignored_in_ethiopia() {
         val kenya = "THX7K2LM9P Confirmed. Ksh1,500.00 sent to JOHN KAMAU 254712345678 on 15/3/24 at 2:15 PM. " +
