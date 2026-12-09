@@ -1,5 +1,6 @@
 package com.lipabill.app.ui.pay
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.lipabill.app.ussd.PaymentWallet
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -156,6 +157,8 @@ fun PayMoneySheetContent(
     // The balance of the wallet this sheet will dial (e.g. Airtel on a dual-SIM phone).
     val shownBalance = sheetBalance(state.activeWallet, walletBalances, homeBalance)
     var showConfirm by remember { mutableStateOf(false) }
+    // Scan sits inside the number field, where people look when they have a code in front of them.
+    val showScan = scanAvailable && state.activeWallet == PaymentWallet.SAFARICOM_MPESA
     var focusedField by remember { mutableStateOf<PayFocusedField?>(null) }
     var amountFocused by remember { mutableStateOf(false) }
     var editingDestination by remember {
@@ -406,30 +409,17 @@ fun PayMoneySheetContent(
         },
         recipientsContent = {
             if (showDestinationEditor) {
-                Column {
-                    MethodSegmentedRow(
-                        methods = payMethodsFor(state.activeWallet),
-                        selected = state.method,
-                        onSelect = {
-                            dismissTextKeyboard()
-                            amountFocused = false
-                            editingDestination = true
-                            fillNote = null
-                            payVm.selectMethod(it)
-                        }
-                    )
-                    if (scanAvailable && state.activeWallet == PaymentWallet.SAFARICOM_MPESA) {
-                        TextButton(onClick = onScanQr) {
-                            Icon(
-                                Icons.Outlined.QrCodeScanner,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Scan a QR code instead", style = HomeType.caption)
-                        }
+                MethodSegmentedRow(
+                    methods = payMethodsFor(state.activeWallet),
+                    selected = state.method,
+                    onSelect = {
+                        dismissTextKeyboard()
+                        amountFocused = false
+                        editingDestination = true
+                        fillNote = null
+                        payVm.selectMethod(it)
                     }
-                }
+                )
             }
         },
         extraAboveKeypad = {
@@ -451,6 +441,9 @@ fun PayMoneySheetContent(
                                             payVm.setMerchantQuery(it)
                                         },
                                         placeholder = "Business name or number",
+                                        trailingIcon = if (showScan) {
+                                            { PayScanButton(onClick = onScanQr) }
+                                        } else null,
                                         onBulkText = ::claimPaybillPaste,
                                         onFocused = onFieldFocus(PayFocusedField.Merchant)
                                     )
@@ -483,6 +476,9 @@ fun PayMoneySheetContent(
                                             payVm.setMerchantQuery(it)
                                         },
                                         placeholder = "Business name or till number",
+                                        trailingIcon = if (showScan) {
+                                            { PayScanButton(onClick = onScanQr) }
+                                        } else null,
                                         onFocused = onFieldFocus(PayFocusedField.Merchant)
                                     )
                                 }
@@ -654,6 +650,27 @@ private fun MethodSegmentedRow(
                 )
             }
         }
+    }
+}
+
+/** "Scan" inside the Till / Business number field; opens Scan to Pay. */
+@Composable
+private fun PayScanButton(onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        // Screen readers hear "Scan a QR code, button" rather than just "Scan".
+        Icon(
+            Icons.Outlined.QrCodeScanner,
+            contentDescription = "Scan a QR code",
+            tint = Accent,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "Scan",
+            style = HomeType.label,
+            color = Accent,
+            modifier = Modifier.clearAndSetSemantics {}
+        )
     }
 }
 

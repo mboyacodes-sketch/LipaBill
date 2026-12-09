@@ -9,8 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.lipabill.app.BuildConfig
 import com.lipabill.app.LipaBillApp
 import com.lipabill.app.data.model.TransactionType
+import com.lipabill.app.data.parser.sanitizeAccountNumber
 import com.lipabill.app.metrics.AppLog
-import com.lipabill.app.pay.PayLink
 import com.lipabill.app.pay.PayLinkQrFormat
 import com.lipabill.app.pay.ScanPayHandoff
 import com.lipabill.app.payments.qr.MpesaLimits
@@ -125,7 +125,7 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
     }
 
     fun typeAccountChar(ch: String) = _ui.update {
-        it.copy(accountInput = (it.accountInput + ch).filter(Char::isLetterOrDigit).take(20))
+        it.copy(accountInput = sanitizeAccountNumber(it.accountInput + ch))
     }
 
     fun deleteAccountChar() = _ui.update { it.copy(accountInput = it.accountInput.dropLast(1)) }
@@ -163,7 +163,7 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
                 now = nowMillis, source = source
             )
             PayType.PAYBILL -> {
-                val account = state.account?.let { PayLink.canonicalAccount(it) } ?: return null
+                val account = state.account?.let { sanitizeAccountNumber(it).trim() }?.ifEmpty { null } ?: return null
                 manualPayment(
                     kind = "PB", type = TransactionType.PAYBILL, amount = amount,
                     name = qr.merchantName ?: "Paybill ${qr.creditParty}", phone = qr.creditParty,
