@@ -398,6 +398,13 @@ fun SettingsScreen(
                     )
                     SettingsDivider()
                     SettingsSwitchRow(
+                        title = "Show mock details unblurred",
+                        subtitle = "For screenshots of the sample transactions. Only works while SMS access is off, so real transactions stay blurred.",
+                        checked = state.sharpDemoDetails,
+                        onCheckedChange = viewModel::setSharpDemoDetails
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
                         title = "Skip setup wizard",
                         subtitle = "Open Home without first-run. Permissions stay as they are. Turn off and use Replay to walk through setup again.",
                         checked = state.skipSetupWizard,
