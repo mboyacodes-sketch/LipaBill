@@ -41,6 +41,13 @@ interface MerchantDao {
     @Query("SELECT * FROM merchants WHERE type = :type AND identifier = :identifier LIMIT 1")
     suspend fun findByIdentifier(type: TransactionType, identifier: String): MerchantEntity?
 
+    /** Same (folded) name stored under a different number, most recent first. */
+    @Query(
+        "SELECT * FROM merchants WHERE type = :type AND normalizedName = :normalizedName " +
+            "AND identifier != :identifier ORDER BY lastUsedMillis DESC LIMIT 1"
+    )
+    suspend fun findSameNameElsewhere(type: TransactionType, normalizedName: String, identifier: String): MerchantEntity?
+
     @Query("SELECT COUNT(*) FROM merchants")
     suspend fun count(): Int
 

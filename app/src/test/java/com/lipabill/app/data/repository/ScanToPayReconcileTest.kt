@@ -7,7 +7,6 @@ import com.lipabill.app.data.local.entity.TransactionEntity
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.PaidVia
 import com.lipabill.app.data.model.TransactionType
-import com.lipabill.app.pay.ScanPayHandoff
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,13 +35,11 @@ class ScanToPayReconcileTest {
             .allowMainThreadQueries()
             .build()
         directory = MerchantDirectory(db.merchantDao(), MerchantSnapshotStore(context))
-        ScanPayHandoff.clear()
     }
 
     @After
     fun close() {
         db.close()
-        ScanPayHandoff.clear()
     }
 
     private fun dial(type: TransactionType, id: String) = MpesaTransaction(
@@ -139,26 +136,19 @@ class ScanToPayReconcileTest {
     }
 
     @Test
-    fun handoff_only_counts_when_number_and_amount_are_unchanged() {
-        ScanPayHandoff.arm(TransactionType.BUY_GOODS, "4992342", 350.0)
-        assertFalse(ScanPayHandoff.consumeIfMatches(dial(TransactionType.BUY_GOODS, "4992343"), 350.0))
-        assertFalse(ScanPayHandoff.consumeIfMatches(dial(TransactionType.BUY_GOODS, "4992342"), 400.0))
-        assertFalse(ScanPayHandoff.consumeIfMatches(dial(TransactionType.PAYBILL, "4992342"), 350.0))
-        assertTrue(ScanPayHandoff.consumeIfMatches(dial(TransactionType.BUY_GOODS, "4992342"), 350.0))
-        // Used once.
-        assertFalse(ScanPayHandoff.consumeIfMatches(dial(TransactionType.BUY_GOODS, "4992342"), 350.0))
-    }
+    fun learned_name_and_same_name_on_another_till() = runBlocking {
+        // Paid PREMIER 001 CAFE on till 4992342 through LipaBill; the SMS taught the name.
+        directory.rememberOutgoing(dial(TransactionType.BUY_GOODS, "4992342"), 350.0)
+        directory.enrichIncomingSms(sms(System.currentTimeMillis()))
 
-    @Test
-    fun handoff_matches_phone_in_either_format_and_expires() {
-        ScanPayHandoff.arm(TransactionType.SENT, "254712345678", 100.0)
-        assertTrue(ScanPayHandoff.consumeIfMatches(dial(TransactionType.SENT, "0712345678"), 100.0))
-
-        ScanPayHandoff.arm(TransactionType.SENT, "0712345678", 100.0, nowMillis = 0L)
-        assertFalse(
-            ScanPayHandoff.consumeIfMatches(
-                dial(TransactionType.SENT, "0712345678"), 100.0, nowMillis = ScanPayHandoff.TTL_MS + 1
-            )
+        assertEquals("PREMIER 001 CAFE", directory.learnedName(TransactionType.BUY_GOODS, "4992342"))
+        // A code naming that cafe but pointing at another till.
+        assertEquals(
+            "4992342",
+            directory.numberForNameElsewhere(TransactionType.BUY_GOODS, "Premier 001 Cafe", "5555555")
         )
+        // The same till is not "elsewhere"; paybills are a separate list.
+        assertNull(directory.numberForNameElsewhere(TransactionType.BUY_GOODS, "PREMIER 001 CAFE", "4992342"))
+        assertNull(directory.numberForNameElsewhere(TransactionType.PAYBILL, "PREMIER 001 CAFE", "5555555"))
     }
 }

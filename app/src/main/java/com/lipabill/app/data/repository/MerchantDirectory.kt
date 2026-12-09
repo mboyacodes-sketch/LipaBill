@@ -153,6 +153,14 @@ class MerchantDirectory(
         row.displayName.takeUnless { isPlaceholderName(it, identifier) }
     }
 
+    /** Another number you've paid under this exact business name, or null. */
+    suspend fun numberForNameElsewhere(type: TransactionType, name: String, identifier: String): String? =
+        withContext(Dispatchers.IO) {
+            val folded = normalizeName(name).takeIf { it.isNotBlank() } ?: return@withContext null
+            val row = dao.findSameNameElsewhere(type, folded, identifier) ?: return@withContext null
+            row.identifier.takeUnless { isPlaceholderName(row.displayName, row.identifier) }
+        }
+
     /**
      * A failure SMS for this amount means the dial never settled — drop the pending enrich slot.
      */

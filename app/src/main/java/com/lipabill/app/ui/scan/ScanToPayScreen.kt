@@ -1,5 +1,23 @@
 package com.lipabill.app.ui.scan
 
+import com.lipabill.app.ui.util.sanitizeAmountInput
+import com.lipabill.app.data.parser.sanitizeAccountNumber
+import com.lipabill.app.ui.sheet.rememberSheetEditor
+import com.lipabill.app.ui.sheet.EditableSheetField
+import com.lipabill.app.ui.payment.PayWalletPicker
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import android.net.Uri
+import com.lipabill.app.ui.theme.Expense
+import androidx.compose.material.icons.outlined.WarningAmber
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -28,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -63,11 +80,6 @@ import com.lipabill.app.ui.AccentWideButton
 import com.lipabill.app.ui.permissions.rememberCameraAccessOffer
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.sheet.BottomUpSheet
-import com.lipabill.app.ui.sheet.InAppKeyboard
-import com.lipabill.app.ui.sheet.AmountKeypad
-import com.lipabill.app.ui.payment.MoneySheetWalletBlock
-import com.lipabill.app.ui.sheet.MoneyDetailRow
-import com.lipabill.app.ui.sheet.SheetGroup
 import com.lipabill.app.ui.sheet.SheetTitleBar
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Canvas
@@ -94,7 +106,10 @@ private const val TAG = "LipaBill.ScanPay"
 fun ScanToPayScreen(
     viewModel: ScanPayViewModel,
     onBack: () -> Unit,
-    onPay: () -> Unit
+    onPay: () -> Unit,
+    /** A QR image shared from another app ("Scan to Pay" in the share sheet). */
+    sharedImage: Uri? = null,
+    onSharedImageRead: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -112,19 +127,26 @@ fun ScanToPayScreen(
     BackHandler(onBack = onBack)
 
     val askCamera = rememberCameraAccessOffer { cameraGranted = true }
+    suspend fun readImage(uri: Uri) {
+        picking = true
+        val values = QrImageDecoder.decodeUri(context, uri)
+        picking = false
+        if (values.isEmpty()) {
+            Toast.makeText(context, "No QR code found in that image.", Toast.LENGTH_LONG).show()
+        } else {
+            // First one that's an M-Pesa code wins; otherwise the last reason shows.
+            values.firstOrNull { viewModel.offer(it) }
+        }
+    }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        picking = true
-        scope.launch {
-            val values = QrImageDecoder.decodeUri(context, uri)
-            picking = false
-            if (values.isEmpty()) {
-                Toast.makeText(context, "No QR code found in that screenshot.", Toast.LENGTH_LONG).show()
-            } else {
-                // First one that's an M-Pesa code wins; otherwise the last reason shows.
-                values.firstOrNull { viewModel.offer(it) }
-            }
-        }
+        scope.launch { readImage(uri) }
+    }
+    LaunchedEffect(sharedImage) {
+        val uri = sharedImage ?: return@LaunchedEffect
+        readImage(uri)
+        // Clear only after reading: clearing changes this effect's key and would cancel it.
+        onSharedImageRead()
     }
     val openGallery = {
         pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -150,7 +172,7 @@ fun ScanToPayScreen(
                         accept = { viewModel.offer(it) },
                         title = "Scan an M-Pesa QR",
                         hint = "Hold the till or paybill code inside the frame",
-                        message = ui.scanMessage ?: if (picking) "Reading the screenshot…" else null,
+                        message = ui.scanMessage ?: if (picking) "Reading the image…" else null,
                         frameColor = Accent,
                         showTorch = true,
                         onPickImage = openGallery,
@@ -173,10 +195,8 @@ fun ScanToPayScreen(
         ScanPaySheet(
             state = ui,
             onChooseType = viewModel::chooseType,
-            onAmountChar = viewModel::typeAmountChar,
-            onAmountDelete = viewModel::deleteAmountChar,
-            onAccountChar = viewModel::typeAccountChar,
-            onAccountDelete = viewModel::deleteAccountChar,
+            onAmount = viewModel::setAmountInput,
+            onAccount = viewModel::setAccountInput,
             onSelectLine = viewModel::selectLine,
             canPay = viewModel.canPay(),
             onDismiss = {
@@ -191,7 +211,15 @@ fun ScanToPayScreen(
             },
             onDebugOpenInMpesa = ui.debugSafLink
                 ?.takeIf { BuildConfig.DEBUG && BuildConfig.SCAN_SAFCX_EXPERIMENT }
-                ?.let { link -> { openSafLinkExperiment(context, link) } }
+                ?.let { link -> { openSafLinkExperiment(context, link) } },
+            onDebugSaveSample = if (BuildConfig.DEBUG && ui.debugRaw != null) {
+                {
+                    val name = viewModel.saveDebugSample()
+                    Toast.makeText(context, name?.let { "Saved $it" } ?: "Couldn’t save the code", Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                null
+            }
         )
     }
 }
@@ -239,88 +267,122 @@ private fun NoCameraPanel(
 private fun ScanPaySheet(
     state: ScanPayViewModel.UiState,
     onChooseType: (PayType) -> Unit,
-    onAmountChar: (String) -> Unit,
-    onAmountDelete: () -> Unit,
-    onAccountChar: (String) -> Unit,
-    onAccountDelete: () -> Unit,
+    onAmount: (String) -> Unit,
+    onAccount: (String) -> Unit,
     onSelectLine: (Int) -> Unit,
     canPay: Boolean,
     onDismiss: () -> Unit,
     onPay: () -> Unit,
     onCopy: (label: String, text: String) -> Unit,
-    onDebugOpenInMpesa: (() -> Unit)?
+    onDebugOpenInMpesa: (() -> Unit)?,
+    onDebugSaveSample: (() -> Unit)? = null
 ) {
     val qr = state.qr ?: return
     val type = state.type
     val isPhone = type == PayType.SEND_MONEY
     val phone = if (isPhone) PayLink.canonicalPhone(qr.creditParty) else null
-    val partyLabel = when (type) {
-        PayType.TILL -> "Till number"
-        PayType.PAYBILL -> "Paybill number"
-        PayType.SEND_MONEY -> "Phone"
-        else -> "Number"
-    }
     val partyShown = if (isPhone) maskPhone(qr.creditParty) else qr.creditParty
-    val headline = qr.merchantName ?: when (type) {
-        PayType.TILL -> "Till ${qr.creditParty}"
-        PayType.PAYBILL -> "Paybill ${qr.creditParty}"
+    val numberLine = when (type) {
+        PayType.TILL -> "Till $partyShown"
+        PayType.PAYBILL -> "Paybill $partyShown"
         PayType.SEND_MONEY -> partyShown
-        else -> qr.creditParty
-    }
+        else -> partyShown
+    } + (qr.accountRef?.let { " · Account $it" } ?: "")
+    val headline = qr.merchantName ?: numberLine
     val copyOnly = !state.payable && !state.typeEditable
-    // Which field the pad types into. Paybill codes without an account start there.
-    var editingAccount by remember(qr, type) { mutableStateOf(state.needsAccount) }
+    // One screen, phone keyboard: focus the first empty field so the keyboard is up at once.
+    val accountFocus = remember { FocusRequester() }
+    val amountFocus = remember { FocusRequester() }
+    val accountEditor = rememberSheetEditor(state.accountInput)
+    val amountEditor = rememberSheetEditor(state.amountInput)
+    LaunchedEffect(qr, state.needsAccount, state.needsTypeConfirm) {
+        if (copyOnly || state.needsTypeConfirm) return@LaunchedEffect
+        runCatching {
+            when {
+                state.needsAccount && state.accountInput.isBlank() -> accountFocus.requestFocus()
+                !state.presetAmount -> amountFocus.requestFocus()
+            }
+        }
+    }
 
     BottomUpSheet(onDismiss = onDismiss) { close ->
         SheetTitleBar(title = "Scan to pay", onClose = { close(onDismiss) })
-        Spacer(Modifier.height(Space.section))
+        Spacer(Modifier.height(Space.gap))
 
-        SheetGroup(label = if (isPhone) "Sending to" else "Paying to") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        // Who: name, number, type, history. One block, no labels.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text(
                     headline,
                     style = HomeType.rowTitle,
                     fontWeight = FontWeight.SemiBold,
                     color = Ink,
-                    modifier = Modifier.weight(1f).padding(vertical = 4.dp).recordingPrivacyCover()
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.recordingPrivacyCover()
                 )
-                TypeBadge(type)
+                if (qr.merchantName != null) {
+                    Text(
+                        numberLine,
+                        style = HomeType.caption,
+                        color = Mute,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.recordingPrivacyCover()
+                    )
+                }
             }
-            PartyRow(partyLabel, partyShown, copy = { onCopy(partyLabel, phone ?: qr.creditParty) }.takeIf { copyOnly || state.typeEditable })
-            qr.accountRef?.let { account ->
-                PartyRow("Account", account, copy = { onCopy("Account", account) }.takeIf { copyOnly || state.typeEditable })
+            if (copyOnly) {
+                IconButton(onClick = { onCopy("Number", phone ?: qr.creditParty) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy number", tint = Ink, modifier = Modifier.size(18.dp))
+                }
             }
+            Spacer(Modifier.size(8.dp))
+            TypeChip(type = type, editable = state.typeEditable && !state.needsTypeConfirm, onChoose = onChooseType)
+        }
+        state.history?.let { line ->
+            Text(
+                line,
+                style = HomeType.caption,
+                color = Mute,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Start,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).recordingPrivacyCover()
+            )
         }
 
-        if (state.typeEditable) {
+        // Only when we're guessing: one tap to confirm the type.
+        if (state.needsTypeConfirm) {
             Spacer(Modifier.height(Space.gap))
             TypePicker(
-                selected = type.takeIf { state.chosenType != null || it != PayType.UNKNOWN },
-                guessed = state.chosenType == null && type != PayType.UNKNOWN,
+                selected = type.takeIf { it != PayType.UNKNOWN },
+                guessed = type != PayType.UNKNOWN,
+                needsConfirm = true,
                 onChoose = onChooseType
             )
         }
 
-        state.history?.let { line ->
+        state.nameWarning?.let { warning ->
             Spacer(Modifier.height(Space.gap))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Accent.copy(alpha = 0.12f))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Expense.copy(alpha = 0.10f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Icon(Icons.Outlined.History, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.size(10.dp))
-                Text(line, style = HomeType.body, color = Ink, modifier = Modifier.recordingPrivacyCover())
+                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = Expense, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.size(8.dp))
+                Text(warning, style = HomeType.caption, color = Ink, modifier = Modifier.recordingPrivacyCover())
             }
         }
 
         if (copyOnly) {
             Spacer(Modifier.height(Space.section))
             Text(
-                "LipaBill can’t pay this kind of code yet. Copy the details into M-Pesa instead.",
+                "LipaBill can’t pay this kind of code yet. Copy the number into M-Pesa instead.",
                 style = HomeType.caption,
                 color = Mute,
                 textAlign = TextAlign.Center,
@@ -329,60 +391,72 @@ private fun ScanPaySheet(
             return@BottomUpSheet
         }
 
-        Spacer(Modifier.height(Space.gap))
-        MoneySheetWalletBlock(
-            title = "Pay from",
-            region = state.region,
-            eligibleLines = state.eligiblePayLines,
-            selectedSubscriptionId = state.selectedSubscriptionId,
-            activeWallet = state.activeWallet,
-            missingMessage = state.missingPaySimMessage,
-            onSelect = onSelectLine,
-            requiresExplicitPick = state.requiresExplicitLinePick,
-            explicitPickMessage = state.explicitLinePickMessage,
-            sessionPickedSubscriptionId = state.sessionPickedSubscriptionId,
-            showPicker = !state.needsPhoneStatePermission
-        )
+        // SIM: only when there's a choice to make or something to fix.
+        val lineNeedsAttention = !state.needsPhoneStatePermission && (
+            state.eligiblePayLines.size > 1 || state.eligiblePayLines.isEmpty() || state.requiresExplicitLinePick
+            )
+        if (lineNeedsAttention) {
+            Spacer(Modifier.height(Space.gap))
+            PayWalletPicker(
+                region = state.region,
+                eligibleLines = state.eligiblePayLines,
+                selectedSubscriptionId = state.selectedSubscriptionId,
+                activeWallet = state.activeWallet,
+                missingMessage = state.missingPaySimMessage,
+                onSelect = onSelectLine,
+                requiresExplicitPick = state.requiresExplicitLinePick,
+                explicitPickMessage = state.explicitLinePickMessage,
+                sessionPickedSubscriptionId = state.sessionPickedSubscriptionId
+            )
+        }
 
         if (state.needsAccount) {
             Spacer(Modifier.height(Space.gap))
-            SheetGroup(label = "Account number") {
-                Text(
-                    state.accountInput.ifEmpty { "Tap to type the account" },
-                    style = HomeType.rowTitle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (state.accountInput.isEmpty()) Mute else Ink,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { editingAccount = true }
-                        .padding(vertical = 6.dp)
-                        .recordingPrivacyCover()
-                )
-            }
+            EditableSheetField(
+                editor = accountEditor,
+                onText = onAccount,
+                placeholder = "Account number",
+                sanitize = ::sanitizeAccountNumber,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Ascii,
+                    capitalization = KeyboardCapitalization.Characters,
+                    autoCorrectEnabled = false,
+                    imeAction = if (state.presetAmount) ImeAction.Done else ImeAction.Next
+                ),
+                modifier = Modifier.fillMaxWidth().focusRequester(accountFocus)
+            )
         }
 
         Spacer(Modifier.height(Space.gap))
-        SheetGroup(label = "Amount") {
-            if (state.presetAmount) {
-                MoneyDetailRow("Amount", formatMoneyInputLabel(state.amountText), strong = true)
-                Text("Set by the merchant", style = HomeType.caption, color = Mute)
-            } else {
-                Text(
-                    if (state.amountInput.isEmpty()) "KES 0" else formatMoneyInputLabel(state.amountInput),
-                    style = HomeType.section,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (state.amountInput.isEmpty()) Mute else Ink,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { editingAccount = false }
-                        .padding(vertical = 6.dp)
-                )
-            }
-            amountProblem(state)?.let { Text(it, style = HomeType.caption, color = Mute) }
+        if (state.presetAmount) {
+            Text(
+                "${formatMoneyInputLabel(state.amountText)} · set by the shop",
+                style = HomeType.rowTitle,
+                fontWeight = FontWeight.SemiBold,
+                color = Ink
+            )
+        } else {
+            EditableSheetField(
+                editor = amountEditor,
+                onText = onAmount,
+                placeholder = "Amount",
+                sanitize = { sanitizeAmountInput(it).take(9) },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Phone,
+                    autoCorrectEnabled = false,
+                    imeAction = ImeAction.Done
+                ),
+                leadingIcon = { Text("KES", style = HomeType.body, color = Mute) },
+                modifier = Modifier.fillMaxWidth().focusRequester(amountFocus)
+            )
+        }
+        amountProblem(state)?.let {
+            Text(it, style = HomeType.caption, color = Expense, modifier = Modifier.padding(top = 4.dp))
         }
 
         val blocked = when {
             !state.payable -> "Pick what kind of payment this is first."
+            state.needsTypeConfirm -> "Tap the kind of payment above to confirm it."
             isPhone && phone == null -> "This isn’t a Kenyan mobile number, so it can’t be sent to."
             state.needsAccount && state.accountInput.isBlank() -> "Type the account number first."
             state.linePickMessage != null -> state.linePickMessage
@@ -402,34 +476,59 @@ private fun ScanPaySheet(
                 maxLines = 1
             )
         }
-        Spacer(Modifier.height(Space.gap))
         Text(
-            blocked ?: "The M-Pesa menu opens next. Type your PIN yourself; LipaBill never does.",
+            blocked ?: "You’ll type your M-Pesa PIN yourself; LipaBill never does.",
             style = HomeType.caption,
             color = Mute,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
         )
-        onDebugOpenInMpesa?.let { open ->
-            TextButton(onClick = open, modifier = Modifier.fillMaxWidth()) {
-                Text("Debug: open this link in the M-Pesa app", style = HomeType.caption, color = Mute)
+        if (onDebugOpenInMpesa != null || onDebugSaveSample != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                onDebugSaveSample?.let { save ->
+                    TextButton(onClick = save) { Text("Debug: save code", style = HomeType.caption, color = Mute) }
+                }
+                onDebugOpenInMpesa?.let { open ->
+                    TextButton(onClick = open) { Text("Debug: open in M-Pesa", style = HomeType.caption, color = Mute) }
+                }
             }
         }
-        if (state.needsAccount && editingAccount) {
-            Spacer(Modifier.height(Space.gap))
-            InAppKeyboard(
-                onChar = onAccountChar,
-                onBackspace = onAccountDelete,
-                onDone = { editingAccount = false },
-                startOnDigits = true
+    }
+}
+
+/** The type, as a chip. Tap to change it when the code didn't say for sure. */
+@Composable
+private fun TypeChip(type: PayType, editable: Boolean, onChoose: (PayType) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Accent)
+                .then(if (editable) Modifier.clickable(onClickLabel = "Change payment type") { open = true } else Modifier)
+                .padding(start = 10.dp, end = if (editable) 6.dp else 10.dp, top = 4.dp, bottom = 4.dp)
+        ) {
+            Text(
+                ScanPayViewModel.label(type),
+                style = HomeType.caption,
+                fontWeight = FontWeight.SemiBold,
+                color = OnAccent
             )
-        } else if (!state.presetAmount) {
-            Spacer(Modifier.height(Space.gap))
-            AmountKeypad(
-                onKey = onAmountChar,
-                onBackspace = onAmountDelete,
-                phoneLayout = true
-            )
+            if (editable) {
+                Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (option in listOf(PayType.TILL, PayType.PAYBILL, PayType.SEND_MONEY)) {
+                DropdownMenuItem(
+                    text = { Text(ScanPayViewModel.label(option), style = HomeType.body) },
+                    onClick = {
+                        open = false
+                        onChoose(option)
+                    }
+                )
+            }
         }
     }
 }
@@ -442,46 +541,26 @@ private fun amountProblem(state: ScanPayViewModel.UiState): String? = when (stat
     MpesaLimits.Check.TooLarge -> "M-Pesa allows up to KES ${"%,d".format(MpesaLimits.MAX_KES.toLong())} at a time."
 }
 
-@Composable
-private fun TypeBadge(type: PayType) {
-    Text(
-        ScanPayViewModel.label(type),
-        style = HomeType.caption,
-        fontWeight = FontWeight.SemiBold,
-        color = OnAccent,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Accent)
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    )
-}
-
-@Composable
-private fun PartyRow(label: String, value: String, copy: (() -> Unit)?) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        MoneyDetailRow(label, value, modifier = Modifier.weight(1f), private = true)
-        if (copy != null) {
-            IconButton(onClick = copy, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy $label", tint = Ink, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
 /** Shown whenever the code's type isn't certain; never pay on a silent guess. */
 @Composable
-private fun TypePicker(selected: PayType?, guessed: Boolean, onChoose: (PayType) -> Unit) {
+private fun TypePicker(selected: PayType?, guessed: Boolean, needsConfirm: Boolean, onChoose: (PayType) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Text(
-            if (guessed) "This looks like a ${ScanPayViewModel.label(selected!!).lowercase()} payment. Change it if that’s wrong."
-            else "What kind of payment is this?",
+            when {
+                guessed && needsConfirm ->
+                    "This looks like a ${ScanPayViewModel.label(selected!!).lowercase()} payment. Check the sign, then tap the right one."
+                guessed -> "This looks like a ${ScanPayViewModel.label(selected!!).lowercase()} payment. Change it if that’s wrong."
+                else -> "What kind of payment is this?"
+            },
             style = HomeType.caption,
             color = Mute
         )
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in listOf(PayType.TILL, PayType.PAYBILL, PayType.SEND_MONEY)) {
-                val on = option == selected
+                // A guess waiting for a tap is outlined, not filled, so it doesn't look chosen.
+                val on = option == selected && !needsConfirm
+                val hinted = option == selected && needsConfirm
                 Text(
                     ScanPayViewModel.label(option),
                     style = HomeType.caption,
@@ -490,7 +569,11 @@ private fun TypePicker(selected: PayType?, guessed: Boolean, onChoose: (PayType)
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(if (on) Accent else Canvas)
-                        .border(1.dp, if (on) Accent else Mute.copy(alpha = 0.4f), RoundedCornerShape(50))
+                        .border(
+                            if (hinted) 2.dp else 1.dp,
+                            if (on || hinted) Accent else Mute.copy(alpha = 0.4f),
+                            RoundedCornerShape(50)
+                        )
                         .clickable { onChoose(option) }
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 )

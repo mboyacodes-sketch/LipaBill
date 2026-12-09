@@ -383,7 +383,18 @@ class MainActivity : AppCompatActivity(),
         return out
     }
 
+    /** A QR image shared to "Scan to Pay", copied to cache; read once Scan to Pay opens. */
+    private val _incomingScanImage = MutableStateFlow<Uri?>(null)
+    val incomingScanImage: StateFlow<Uri?> = _incomingScanImage.asStateFlow()
+
+    fun consumeIncomingScanImage(): Uri? = _incomingScanImage.value.also { _incomingScanImage.value = null }
+
     private fun captureIncomingDocument(intent: Intent?) {
+        // Shared to "Scan to Pay": a pay code, not a ticket.
+        if (com.lipabill.app.ui.scan.ScanPayShortcut.isScanShare(intent)) {
+            PkPassIntents.capture(this, intent)?.let { _incomingScanImage.value = it }
+            return
+        }
         val passes = PkPassIntents.preparePkPasses(this, intent)
         if (passes.isNotEmpty()) {
             _pendingPassImports.value = passes
@@ -971,6 +982,17 @@ private fun AuthenticatedApp(
         activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_SCAN_PAY)
         openScanPay = false
     }
+    // QR image shared to "Scan to Pay": open the scanner, which reads it.
+    val sharedScanImage by host.incomingScanImage.collectAsStateWithLifecycle()
+    var scanImageToRead by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(sharedScanImage) {
+        if (sharedScanImage == null || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+        val uri = host.consumeIncomingScanImage() ?: return@LaunchedEffect
+        if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
+            scanImageToRead = uri
+            navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
+        }
+    }
     LaunchedEffect(scanPayAvailable) {
         ScanPayShortcut.sync(context, scanPayAvailable)
     }
@@ -1502,7 +1524,9 @@ private fun AuthenticatedApp(
             ScanToPayScreen(
                 viewModel = scanVm,
                 onBack = { navigateHome() },
-                onPay = { runScanPay(scanVm) }
+                onPay = { runScanPay(scanVm) },
+                sharedImage = scanImageToRead,
+                onSharedImageRead = { scanImageToRead = null }
             )
         }
         composable(Route.Habits.path) {

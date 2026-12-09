@@ -1,6 +1,8 @@
 package com.lipabill.app.ui.scan
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -17,7 +19,11 @@ object ScanPayShortcut {
     private const val ID = "scan_to_pay"
     private const val TAG = "LipaBill.ScanShortcut"
 
+    /** The "Scan to Pay" entry in Android's share sheet, for QR images. */
+    const val SHARE_TARGET = "com.lipabill.app.ScanShareTarget"
+
     fun sync(context: Context, available: Boolean) {
+        syncShareTarget(context, available)
         runCatching {
             if (!available) {
                 ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(ID))
@@ -36,4 +42,23 @@ object ScanPayShortcut {
             ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
         }.onFailure { AppLog.w(TAG, "shortcut_sync_failed", it) }
     }
+
+    private fun syncShareTarget(context: Context, available: Boolean) {
+        runCatching {
+            val component = ComponentName(context.packageName, SHARE_TARGET)
+            val want = if (available) {
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            } else {
+                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+            val pm = context.packageManager
+            if (pm.getComponentEnabledSetting(component) != want) {
+                pm.setComponentEnabledSetting(component, want, PackageManager.DONT_KILL_APP)
+            }
+        }.onFailure { AppLog.w(TAG, "share_target_sync_failed", it) }
+    }
+
+    /** True when [intent] came through the "Scan to Pay" share entry. */
+    fun isScanShare(intent: Intent?): Boolean =
+        intent?.action == Intent.ACTION_SEND && intent.component?.className == SHARE_TARGET
 }

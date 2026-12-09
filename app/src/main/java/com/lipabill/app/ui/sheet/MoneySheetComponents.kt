@@ -688,18 +688,6 @@ private fun classicRows(actionLabel: String): List<List<KeypadCell>> = sharedUpp
     )
 )
 
-/** Phone dial pad: 1 2 3 / 4 5 6 / 7 8 9 / · 0 ⌫. */
-private val phoneRows: List<List<KeypadCell>> = listOf(
-    digits("1", "2", "3"),
-    digits("4", "5", "6"),
-    digits("7", "8", "9"),
-    listOf(
-        KeypadCell("", KeypadCellKind.EMPTY),
-        KeypadCell("0", KeypadCellKind.DIGIT),
-        KeypadCell("⌫", KeypadCellKind.BACKSPACE)
-    )
-)
-
 private fun operatorRows(): List<List<KeypadCell>> {
     fun op(value: AmountOp) = KeypadCell(value.symbol, KeypadCellKind.OPERATOR, op = value)
     return listOf(listOf(AmountOp.DIV, AmountOp.MUL, AmountOp.SUB, AmountOp.ADD).map { op(it) }) +
@@ -725,13 +713,10 @@ fun AmountKeypad(
     /** When set, a ÷ × − + row is shown and [onAction] is not used. */
     onOperator: ((AmountOp) -> Unit)? = null,
     activeOperator: AmountOp? = null,
-    /** Phone-style 1 2 3 on top, then 0 and ⌫ (Scan to Pay). Ignores operators and action. */
-    phoneLayout: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     SecureKeyboardWindow()
     val rows = when {
-        phoneLayout -> phoneRows
         onOperator != null -> operatorRows()
         else -> classicRows(actionLabel)
     }
