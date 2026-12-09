@@ -115,7 +115,8 @@ fun SendMoneySheetContent(
     var showConfirm by remember { mutableStateOf(false) }
     var queryFocused by remember { mutableStateOf(false) }
     var editingRecipient by remember {
-        mutableStateOf(sendVm.uiState.value.selected == null && !sendVm.uiState.value.detailsValid)
+        // Not uiState.value: it is still the empty default when Send opens cold (pay link, scan).
+        mutableStateOf(!sendVm.hasSelection() && !sendVm.uiState.value.detailsValid)
     }
     var amountFocused by remember {
         mutableStateOf(sendVm.consumeResumeOnAmountStep())

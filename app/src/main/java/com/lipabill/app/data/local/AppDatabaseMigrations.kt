@@ -299,6 +299,17 @@ object AppDatabaseMigrations {
         override fun migrate(db: SupportSQLiteDatabase) = Unit
     }
 
+    /**
+     * Scan to Pay: pending dials remember they came from a QR, and the matched
+     * ledger row is tagged. Both columns are nullable, so old rows are untouched.
+     */
+    val MIGRATION_19_20 = object : Migration(19, 20) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `pending_merchant_payments` ADD COLUMN `origin` TEXT")
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `paidVia` TEXT")
+        }
+    }
+
     /** Migrations that preserve data. Add new ones at the end of this list. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_8_9,
@@ -311,6 +322,7 @@ object AppDatabaseMigrations {
         MIGRATION_15_16,
         MIGRATION_16_17,
         MIGRATION_17_19,
-        MIGRATION_18_19
+        MIGRATION_18_19,
+        MIGRATION_19_20
     )
 }

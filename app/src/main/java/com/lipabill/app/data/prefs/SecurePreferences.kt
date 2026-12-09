@@ -108,6 +108,18 @@ class SecurePreferences(context: Context) {
         }
 
     /**
+     * Debug / internal builds only. Lets screenshots of the mock ledger show names and
+     * numbers unblurred. Only applies while the app has no SMS access (see
+     * recordingPrivacyCover), so a real ledger is never captured unblurred.
+     */
+    var sharpDemoDetails: Boolean
+        get() = RecordingCapture.available && prefs.getBoolean(KEY_SHARP_DEMO_DETAILS, false)
+        set(value) {
+            if (!RecordingCapture.available) return
+            prefs.edit().putBoolean(KEY_SHARP_DEMO_DETAILS, value).apply()
+        }
+
+    /**
      * True after unused-app restrictions are confirmed Disabled, or the user
      * was coached and we are inside the cooldown window (see hibernationLastPromptAt).
      */
@@ -684,6 +696,7 @@ class SecurePreferences(context: Context) {
         private const val KEY_PREFERRED_SIM_SUB_ID = "preferred_sim_subscription_id"
         private const val KEY_UI_FONT_SIZE_SP = "ui_font_size_sp_v2"
         private const val KEY_RECORDING_PRIVACY = "recording_privacy"
+        private const val KEY_SHARP_DEMO_DETAILS = "sharp_demo_details"
         private const val KEY_HIBERNATION_PROMPT_SHOWN = "hibernation_prompt_shown"
         private const val KEY_HIBERNATION_LAST_PROMPT_AT = "hibernation_last_prompt_at"
         private const val KEY_HIBERNATION_EXEMPTION_SATISFIED = "hibernation_exemption_satisfied"

@@ -122,6 +122,10 @@ import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.ui.device.UnsupportedDeviceScreen
 import com.lipabill.app.pay.PayLink
+import com.lipabill.app.ui.scan.ScanPayShortcut
+import com.lipabill.app.pay.ScanPayGate
+import com.lipabill.app.ui.scan.ScanToPayScreen
+import com.lipabill.app.viewmodel.ScanPayViewModel
 import com.lipabill.app.pay.PayLinkResolver
 import com.lipabill.app.ui.paylink.PayProfileScreen
 import com.lipabill.app.ussd.AccessibilityHelper
@@ -142,6 +146,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : AppCompatActivity(),
@@ -162,6 +169,12 @@ class MainActivity : AppCompatActivity(),
 
     override fun onPaySheetConfirm() {
         payConfirmHandler?.invoke()
+    }
+
+    var payScanHandler: (() -> Unit)? = null
+
+    override fun onPayScanRequested() {
+        payScanHandler?.invoke()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -370,7 +383,18 @@ class MainActivity : AppCompatActivity(),
         return out
     }
 
+    /** A QR image shared to "Scan to Pay", copied to cache; read once Scan to Pay opens. */
+    private val _incomingScanImage = MutableStateFlow<Uri?>(null)
+    val incomingScanImage: StateFlow<Uri?> = _incomingScanImage.asStateFlow()
+
+    fun consumeIncomingScanImage(): Uri? = _incomingScanImage.value.also { _incomingScanImage.value = null }
+
     private fun captureIncomingDocument(intent: Intent?) {
+        // Shared to "Scan to Pay": a pay code, not a ticket.
+        if (com.lipabill.app.ui.scan.ScanPayShortcut.isScanShare(intent)) {
+            PkPassIntents.capture(this, intent)?.let { _incomingScanImage.value = it }
+            return
+        }
         val passes = PkPassIntents.preparePkPasses(this, intent)
         if (passes.isNotEmpty()) {
             _pendingPassImports.value = passes
@@ -386,6 +410,8 @@ class MainActivity : AppCompatActivity(),
         const val EXTRA_OPEN_RECEIPT_ID = "com.lipabill.app.OPEN_RECEIPT_ID"
         const val EXTRA_OPEN_RECEIPT_CODE = "com.lipabill.app.OPEN_RECEIPT_CODE"
         const val EXTRA_OPEN_CHECK_IN = "com.lipabill.app.OPEN_CHECK_IN"
+        /** Launcher shortcut: open Scan to Pay. */
+        const val EXTRA_OPEN_SCAN_PAY = "com.lipabill.app.OPEN_SCAN_PAY"
         /** Money moments open Insights, where the plan and budgets live. */
         const val EXTRA_OPEN_INSIGHTS = "com.lipabill.app.OPEN_INSIGHTS"
         /** With [EXTRA_OPEN_INSIGHTS]: open last month's Wrapped story straight away. */
@@ -503,6 +529,9 @@ private fun AuthenticatedApp(
     var openInsights by remember {
         mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_INSIGHTS, false) == true)
     }
+    var openScanPay by remember {
+        mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, false) == true)
+    }
     var openWrapped by remember {
         mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_WRAPPED, false) == true)
     }
@@ -528,6 +557,9 @@ private fun AuthenticatedApp(
             }
             if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_INSIGHTS, false)) {
                 openInsights = true
+            }
+            if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, false)) {
+                openScanPay = true
             }
             if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_WRAPPED, false)) {
                 openWrapped = true
@@ -936,6 +968,35 @@ private fun AuthenticatedApp(
         navController.navigate(Route.Habits.path) { launchSingleTop = true }
     }
 
+    // Shortcut: only where Scan to Pay is offered; elsewhere Home opens as usual.
+    // Read the gate from settings, not Home state: Home's wallet details load a beat later.
+    val scanRegion by app.appRegion.collectAsStateWithLifecycle()
+    val scanSources by app.enabledSources.collectAsStateWithLifecycle()
+    val scanPayAvailable = ScanPayGate.isAvailable(scanRegion, scanSources)
+    LaunchedEffect(openScanPay) {
+        if (!openScanPay || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+        if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
+            navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
+        }
+        // Reset the key only after navigating: changing it cancels this effect.
+        activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_SCAN_PAY)
+        openScanPay = false
+    }
+    // QR image shared to "Scan to Pay": open the scanner, which reads it.
+    val sharedScanImage by host.incomingScanImage.collectAsStateWithLifecycle()
+    var scanImageToRead by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(sharedScanImage) {
+        if (sharedScanImage == null || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+        val uri = host.consumeIncomingScanImage() ?: return@LaunchedEffect
+        if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
+            scanImageToRead = uri
+            navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
+        }
+    }
+    LaunchedEffect(scanPayAvailable) {
+        ScanPayShortcut.sync(context, scanPayAvailable)
+    }
+
     LaunchedEffect(openInsights) {
         if (!openInsights || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
         navController.navigate(Route.Metrics.path) { launchSingleTop = true }
@@ -1097,82 +1158,106 @@ private fun AuthenticatedApp(
         }
     }
 
-    SideEffect {
-        fun gateConfirm(
-            refresh: () -> Unit,
-            readState: () -> Pair<Boolean, Boolean>,
-            needsSimSetup: () -> Boolean,
-            /** When set, toast this and stay on the sheet (same-MNO pick) instead of Settings. */
-            simSetupStayMessage: () -> String? = { null },
-            dial: () -> Unit
-        ) {
-            refresh()
-            if (UssdAccessibilityService.foreignServicesEnabled(context)) {
-                Toast.makeText(
-                    context,
-                    payBlockedOtherAccessibility,
-                    Toast.LENGTH_LONG
-                ).show()
-                return
-            }
-            // Live check — wait briefly for OEM rebind when Secure still lists us.
-            val needsPhoneState = readState().second
-            scope.launch {
-                val health = AccessibilityHealthProbe.checkAndLog(
-                    context,
-                    app.securePreferences,
-                    trigger = "payment",
-                    awaitBind = true
-                )
-                when {
-                    !health.bound && !AccessibilityHelper.isLipaBillServiceEnabled(context) -> {
-                        AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
-                        val kind = if (health.secureOn) A11yCoachKind.Unbound else A11yCoachKind.GrantCleared
-                        openConsent(
-                            AccessibilityHealthProbe.consentPageFor(kind),
-                            note = AccessibilityHealthProbe.resumeNoteFor(kind)
-                        )
-                    }
-                    !health.bound && health.secureOn -> {
-                        // Listed but still unbound after wait — survival coach.
-                        AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
-                        openConsent(
-                            FirstRunPage.OemSurvival,
-                            note = AccessibilityHealthProbe.resumeNoteFor(A11yCoachKind.Unbound)
-                        )
-                    }
-                    needsPhoneState -> {
-                        AppMetrics.setupBlocked(SetupBlocker.NoSim)
-                        requestPhoneStateWithGuide()
-                    }
-                    needsSimSetup() -> {
-                        AppMetrics.setupBlocked(SetupBlocker.NoSim)
-                        val stay = simSetupStayMessage()
-                        if (stay != null) {
-                            Toast.makeText(context, stay, Toast.LENGTH_LONG).show()
-                        } else {
-                            navController.navigate(Route.Settings.path)
-                        }
-                    }
-                    else -> dial()
+    fun gateConfirm(
+        refresh: () -> Unit,
+        readState: () -> Pair<Boolean, Boolean>,
+        needsSimSetup: () -> Boolean,
+        /** When set, toast this and stay on the sheet (same-MNO pick) instead of Settings. */
+        simSetupStayMessage: () -> String? = { null },
+        dial: () -> Unit
+    ) {
+        refresh()
+        if (UssdAccessibilityService.foreignServicesEnabled(context)) {
+            Toast.makeText(
+                context,
+                payBlockedOtherAccessibility,
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        // Live check — wait briefly for OEM rebind when Secure still lists us.
+        val needsPhoneState = readState().second
+        scope.launch {
+            val health = AccessibilityHealthProbe.checkAndLog(
+                context,
+                app.securePreferences,
+                trigger = "payment",
+                awaitBind = true
+            )
+            when {
+                !health.bound && !AccessibilityHelper.isLipaBillServiceEnabled(context) -> {
+                    AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
+                    val kind = if (health.secureOn) A11yCoachKind.Unbound else A11yCoachKind.GrantCleared
+                    openConsent(
+                        AccessibilityHealthProbe.consentPageFor(kind),
+                        note = AccessibilityHealthProbe.resumeNoteFor(kind)
+                    )
                 }
+                !health.bound && health.secureOn -> {
+                    // Listed but still unbound after wait — survival coach.
+                    AppMetrics.setupBlocked(SetupBlocker.NoAccessibility)
+                    openConsent(
+                        FirstRunPage.OemSurvival,
+                        note = AccessibilityHealthProbe.resumeNoteFor(A11yCoachKind.Unbound)
+                    )
+                }
+                needsPhoneState -> {
+                    AppMetrics.setupBlocked(SetupBlocker.NoSim)
+                    requestPhoneStateWithGuide()
+                }
+                needsSimSetup() -> {
+                    AppMetrics.setupBlocked(SetupBlocker.NoSim)
+                    val stay = simSetupStayMessage()
+                    if (stay != null) {
+                        Toast.makeText(context, stay, Toast.LENGTH_LONG).show()
+                    } else {
+                        navController.navigate(Route.Settings.path)
+                    }
+                }
+                else -> dial()
             }
         }
-        /** Send and Pay share one gate: access, phone state, then the SIM pick. */
-        fun gateSheetConfirm(refresh: () -> Unit, state: () -> PaymentLineState, dial: () -> Unit) =
-            gateConfirm(
-                refresh = refresh,
-                readState = { state().let { it.accessibilityEnabled to it.needsPhoneStatePermission } },
-                needsSimSetup = { state().needsSimSetup },
-                simSetupStayMessage = { state().linePickMessage },
-                dial = dial
-            )
+    }
+    /** Send and Pay share one gate: access, phone state, then the SIM pick. */
+    fun gateSheetConfirm(refresh: () -> Unit, state: () -> PaymentLineState, dial: () -> Unit) =
+        gateConfirm(
+            refresh = refresh,
+            readState = { state().let { it.accessibilityEnabled to it.needsPhoneStatePermission } },
+            needsSimSetup = { state().needsSimSetup },
+            simSetupStayMessage = { state().linePickMessage },
+            dial = dial
+        )
+
+    /**
+     * Scan to Pay: the scan sheet is the check, so Pay goes straight to the same access and
+     * SIM gate and dial coordinator as the Pay / Send sheets, skipping those sheets.
+     */
+    fun runScanPay(scanVm: ScanPayViewModel) {
+        attemptPayment {
+            if (BuildConfig.DEBUG) {
+                paymentDial.runScan(scanVm)
+            } else {
+                gateConfirm(
+                    refresh = scanVm::refreshGates,
+                    readState = { scanVm.lineState().let { it.accessibilityEnabled to it.needsPhoneStatePermission } },
+                    needsSimSetup = { scanVm.lineState().needsSimSetup },
+                    simSetupStayMessage = { scanVm.lineState().linePickMessage },
+                    dial = { paymentDial.runScan(scanVm) }
+                )
+            }
+        }
+    }
+
+    SideEffect {
         activity.sendConfirmHandler = {
             if (BuildConfig.DEBUG) {
                 runStepUpAndDial(sendVm)
             } else {
                 gateSheetConfirm(sendVm::refreshGates, { sendVm.uiState.value }) { runStepUpAndDial(sendVm) }
             }
+        }
+        activity.payScanHandler = {
+            navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
         }
         activity.payConfirmHandler = {
             if (BuildConfig.DEBUG) {
@@ -1399,6 +1484,9 @@ private fun AuthenticatedApp(
                 onRepeatTransaction = { id -> navigateRepeat(id) },
                 onOpenSend = { attemptPayment { showSendSheet() } },
                 onOpenPay = { attemptPayment { showPaySheet() } },
+                onOpenScanPay = {
+                    navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
+                },
                 onOpenMetrics = {
                     navController.navigate(Route.Metrics.path)
                 },
@@ -1428,6 +1516,18 @@ private fun AuthenticatedApp(
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
+        composable(Route.ScanPay.path) {
+            val scanVm: ScanPayViewModel = viewModel(
+                factory = viewModelFactory { ScanPayViewModel(app) }
+            )
+            ScanToPayScreen(
+                viewModel = scanVm,
+                onBack = { navigateHome() },
+                onPay = { runScanPay(scanVm) },
+                sharedImage = scanImageToRead,
+                onSharedImageRead = { scanImageToRead = null }
+            )
         }
         composable(Route.Habits.path) {
             BackHandler { navigateHome() }

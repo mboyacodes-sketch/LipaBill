@@ -1,6 +1,10 @@
 package com.lipabill.app.ui.privacy
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -39,6 +43,9 @@ object RecordingCapture {
 
 val LocalRecordingPrivacy = staticCompositionLocalOf { false }
 
+/** Settings → Developer → "Show mock details unblurred". */
+val LocalSharpDemoDetails = staticCompositionLocalOf { false }
+
 private val ExactSeat = Regex("""(?i)\b(row|seat)\b""")
 
 /** True when [seatLine] pins a person to one spot (row or seat), not just a gate or section. */
@@ -50,6 +57,13 @@ fun Modifier.recordingPrivacyCover(
     radius: Dp = 14.dp
 ): Modifier {
     if (!RecordingCapture.available || !active || !LocalRecordingPrivacy.current) return this
+    // Mock-ledger screenshots: unblurred only while SMS is off, so the ledger is the demo set.
+    if (LocalSharpDemoDetails.current) {
+        val context = LocalContext.current
+        val smsOff = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (smsOff) return this
+    }
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         this
             .clip(RoundedCornerShape(6.dp))

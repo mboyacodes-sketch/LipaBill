@@ -28,7 +28,9 @@ data class TransactionEntity(
     val balance: Double?,
     val cost: Double?,
     val rawBody: String,
-    val source: MoneySource = MoneySource.MPESA
+    val source: MoneySource = MoneySource.MPESA,
+    /** How LipaBill started this payment, e.g. [PaidVia.SCAN_TO_PAY]. Null for everything else. */
+    val paidVia: String? = null
 ) {
     fun toDomain(): MpesaTransaction = MpesaTransaction(
         id = id,
@@ -41,7 +43,8 @@ data class TransactionEntity(
         balance = balance,
         cost = cost,
         rawBody = rawBody,
-        source = source
+        source = source,
+        paidVia = paidVia
     )
 
     /** List/home rows — skip large SMS bodies to cut memory. */
@@ -56,7 +59,8 @@ data class TransactionEntity(
         balance = balance,
         cost = cost,
         rawBody = "",
-        source = source
+        source = source,
+        paidVia = paidVia
     )
 
     companion object {
@@ -71,7 +75,8 @@ data class TransactionEntity(
             balance = tx.balance,
             cost = tx.cost,
             rawBody = tx.rawBody,
-            source = tx.source
+            source = tx.source,
+            paidVia = tx.paidVia
         )
     }
 }

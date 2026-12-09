@@ -1,5 +1,8 @@
 package com.lipabill.app.data.repository
 
+import com.lipabill.app.data.parser.digitsOnly
+import com.lipabill.app.data.local.dao.PaidHistoryRow
+import com.lipabill.app.data.local.entity.PendingOrigin
 import com.lipabill.app.data.local.dao.ClassificationRepairRow
 import com.lipabill.app.BuildConfig
 import com.lipabill.app.data.DemoLedger
@@ -8,6 +11,7 @@ import com.lipabill.app.data.local.entity.TransactionEntity
 import com.lipabill.app.data.model.ActiveRegion
 import com.lipabill.app.data.model.AppRegion
 import com.lipabill.app.data.model.MpesaTransaction
+import com.lipabill.app.data.model.PaidVia
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.prefs.SecurePreferences
 import com.lipabill.app.data.parser.KenyanConfirmationParser
@@ -261,9 +265,53 @@ class TransactionRepository(
         false
     }
 
+    /**
+     * How often the user has paid this till / paybill / phone before, for the Scan to Pay sheet.
+     * By number first: rows where LipaBill stored the dialed number (phones match by tail).
+     * Only when that finds nothing, by business name: M-Pesa's till / paybill SMS don't say
+     * which number was paid, so a name match may be another branch. Kept apart so the sheet
+     * can say which one it is.
+     */
+    suspend fun scanHistory(type: TransactionType, identifier: String, codeName: String?): ScanHistory =
+        withContext(Dispatchers.IO) {
+            val none = PaidHistoryRow(0, null, null)
+            val digits = digitsOnly(identifier) ?: return@withContext ScanHistory(none, null, null)
+            val isPhone = type == TransactionType.SENT
+            val byNumber = dao.paidHistory(
+                type = type,
+                identifier = if (isPhone) null else digits,
+                phoneTail = if (isPhone) digits.takeLast(9).takeIf { it.length == 9 } else null,
+                upperNames = emptyList()
+            )
+            if (isPhone || byNumber.count > 0) return@withContext ScanHistory(byNumber, null, null)
+            val learned = merchantDirectory.learnedName(type, digits)
+            val names = listOfNotNull(learned, codeName)
+                .map { it.trim().uppercase(java.util.Locale.ROOT) }.filter { it.length >= 3 }.distinct()
+            if (names.isEmpty()) return@withContext ScanHistory(byNumber, null, null)
+            val byName = dao.paidHistory(type = type, identifier = null, phoneTail = null, upperNames = names)
+            ScanHistory(byNumber, byName.takeIf { it.count > 0 }, (codeName ?: learned)?.trim())
+        }
+
+    data class ScanHistory(val byNumber: PaidHistoryRow, val byName: PaidHistoryRow?, val name: String?)
+
     suspend fun rememberMerchantPayment(tx: MpesaTransaction, amount: Double) {
-        merchantDirectory.rememberOutgoing(tx, amount)
+        val origin = if (tx.paidVia == PaidVia.SCAN_TO_PAY) PendingOrigin.QR else null
+        merchantDirectory.rememberOutgoing(tx, amount, origin)
     }
+
+    /**
+     * What earlier payments say about a scanned till / paybill: the name M-Pesa gave this
+     * number, and another number you've paid under the code's business name.
+     */
+    suspend fun scanNameFacts(type: TransactionType, identifier: String, codeName: String?): ScanNameFacts {
+        val digits = digitsOnly(identifier) ?: return ScanNameFacts(null, null)
+        return ScanNameFacts(
+            learnedName = merchantDirectory.learnedName(type, digits),
+            numberForCodeName = codeName?.let { merchantDirectory.numberForNameElsewhere(type, it, digits) }
+        )
+    }
+
+    data class ScanNameFacts(val learnedName: String?, val numberForCodeName: String?)
 
     /**
      * Failure SMS for a payment that never settled: void a matching recent ledger row,

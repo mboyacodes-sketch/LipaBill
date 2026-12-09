@@ -43,7 +43,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE (
             (:fuliza = 1 AND type = 'FULIZA')
@@ -62,7 +62,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND source IN (:sources)
         ORDER BY timestampMillis DESC
@@ -78,7 +78,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND source IN (:sources)
           AND (counterpartyName LIKE '%' || :query || '%' COLLATE NOCASE
@@ -102,7 +102,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND source IN (:sources)
           AND (counterpartyPhone LIKE '%' || :query || '%'
@@ -123,7 +123,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type = 'FULIZA'
           AND (counterpartyName LIKE '%' || :query || '%' COLLATE NOCASE
@@ -139,7 +139,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type = 'FULIZA'
           AND (counterpartyPhone LIKE '%' || :query || '%'
@@ -158,7 +158,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type = 'SENT'
         ORDER BY timestampMillis DESC
@@ -351,7 +351,7 @@ interface TransactionDao {
     @Query(
         """
         SELECT id, code, type, amount, counterpartyName, counterpartyPhone,
-               timestampMillis, balance, cost, '' AS rawBody, source
+               timestampMillis, balance, cost, '' AS rawBody, source, paidVia
         FROM transactions
         WHERE type != 'FULIZA' AND timestampMillis >= :sinceMillis
         ORDER BY timestampMillis DESC
@@ -389,7 +389,38 @@ interface TransactionDao {
         """
     )
     suspend fun updateCounterpartyNameForIds(ids: List<Long>, name: String): Int
+
+    /**
+     * Scan to Pay history: past M-Pesa payments of [type] to this party, by dialed number
+     * (filled in when LipaBill dialed it) or by the business name the SMS used.
+     * `amount` is SQLite's bare column for the MAX row, i.e. the latest payment.
+     */
+    @Query(
+        """
+        SELECT COUNT(*) AS count, amount AS lastAmount, MAX(timestampMillis) AS lastAtMillis
+        FROM transactions
+        WHERE source = 'MPESA'
+          AND type = :type
+          AND (
+            (:identifier IS NOT NULL AND counterpartyPhone = :identifier)
+            OR (:phoneTail IS NOT NULL AND counterpartyPhone LIKE '%' || :phoneTail)
+            OR (counterpartyName IS NOT NULL AND UPPER(TRIM(counterpartyName)) IN (:upperNames))
+          )
+        """
+    )
+    suspend fun paidHistory(
+        type: TransactionType,
+        identifier: String?,
+        phoneTail: String?,
+        upperNames: List<String>
+    ): PaidHistoryRow
 }
+
+data class PaidHistoryRow(
+    val count: Int,
+    val lastAmount: Double?,
+    val lastAtMillis: Long?
+)
 
 /** Lightweight projection for confirmation-body purge. */
 data class TransactionPurgeRow(

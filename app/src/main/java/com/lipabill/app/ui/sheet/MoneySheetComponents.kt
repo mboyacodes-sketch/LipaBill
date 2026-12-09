@@ -716,7 +716,10 @@ fun AmountKeypad(
     modifier: Modifier = Modifier
 ) {
     SecureKeyboardWindow()
-    val rows = if (onOperator != null) operatorRows() else classicRows(actionLabel)
+    val rows = when {
+        onOperator != null -> operatorRows()
+        else -> classicRows(actionLabel)
+    }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val rowCount = rows.size
         val chrome = Space.block * 2 + Space.gap * (rowCount - 1).coerceAtLeast(0)

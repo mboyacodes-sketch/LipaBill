@@ -250,6 +250,22 @@
             </intent-filter>
         </activity>
 
+        <!-- Share a QR image (e.g. from WhatsApp) → "Scan to Pay". Off by default; enabled only
+             where Scan to Pay is offered (Kenya with M-Pesa on), see ScanPayShortcut.sync. -->
+        <activity-alias
+            android:name=".ScanShareTarget"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:enabled="false"
+            android:label="@string/shortcut_scan_pay_short"
+            android:icon="@drawable/ic_shortcut_scan">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity-alias>
+
         <!-- Privacy Dashboard and the app's permission page open this to explain access. -->
         <activity
             android:name=".ui.permissions.DataAccessRationaleActivity"

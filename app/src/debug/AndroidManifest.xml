@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only. Lets the Scan to Pay saf.cx experiment see which apps can open the link. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <!-- M-Pesa app -->
+        <package android:name="com.safaricom.mpesa.lifestyle" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" android:host="saf.cx" />
+        </intent>
+    </queries>
+</manifest>

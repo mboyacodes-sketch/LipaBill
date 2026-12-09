@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lipabill.app.LipaBillApp
 import com.lipabill.app.R
 import com.lipabill.app.ui.privacy.LocalRecordingPrivacy
+import com.lipabill.app.ui.privacy.LocalSharpDemoDetails
 import com.lipabill.app.ui.privacy.RecordingCapture
 import com.lipabill.app.ui.util.findComponentActivity
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -362,6 +363,10 @@ fun LipaBillTheme(
         app?.recordingPrivacy ?: MutableStateFlow(false)
     }
     val recordingPrivacy by privacyFlow.collectAsStateWithLifecycle()
+    val sharpFlow = remember(app) {
+        app?.sharpDemoDetails ?: MutableStateFlow(false)
+    }
+    val sharpDemoDetails by sharpFlow.collectAsStateWithLifecycle()
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -374,7 +379,8 @@ fun LipaBillTheme(
         LocalAppType provides typeScale,
         LocalAppSpace provides space,
         LocalLipaColors provides colors,
-        LocalRecordingPrivacy provides (RecordingCapture.available && recordingPrivacy)
+        LocalRecordingPrivacy provides (RecordingCapture.available && recordingPrivacy),
+        LocalSharpDemoDetails provides (RecordingCapture.available && sharpDemoDetails)
     ) {
         MaterialTheme(
             colorScheme = colors.toScheme(darkTheme),

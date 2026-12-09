@@ -111,6 +111,8 @@ class LipaBillApp : Application() {
 
     private val _recordingPrivacy = MutableStateFlow(false)
     val recordingPrivacy: StateFlow<Boolean> = _recordingPrivacy.asStateFlow()
+    private val _sharpDemoDetails = MutableStateFlow(false)
+    val sharpDemoDetails: StateFlow<Boolean> = _sharpDemoDetails.asStateFlow()
 
     private val _darkMode = MutableStateFlow(false)
     val darkMode: StateFlow<Boolean> = _darkMode.asStateFlow()
@@ -335,6 +337,7 @@ class LipaBillApp : Application() {
         securePreferences.seedDemoSocialHandles()
         _fontSizeSp.value = securePreferences.uiFontSizeSp
         _recordingPrivacy.value = recordingCaptureEnabled()
+        _sharpDemoDetails.value = securePreferences.sharpDemoDetails
         _darkMode.value = securePreferences.darkMode
         _essentialPayees.value = securePreferences.essentialPayees
         _spendCategoryOverrides.value =
@@ -618,6 +621,12 @@ class LipaBillApp : Application() {
                 runCatching { ticketRepository.seedDemoPassIfEmpty() }
             }
         }
+    }
+
+    fun setSharpDemoDetails(enabled: Boolean) {
+        if (!RecordingCapture.available) return
+        securePreferences.sharpDemoDetails = enabled
+        _sharpDemoDetails.value = enabled
     }
 
     fun setRecordingPrivacy(enabled: Boolean) {
