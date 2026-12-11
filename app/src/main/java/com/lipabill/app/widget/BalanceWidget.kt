@@ -12,7 +12,8 @@ import android.widget.RemoteViews
 import com.lipabill.app.LipaBillApp
 import com.lipabill.app.R
 import com.lipabill.app.notify.mainActivityPendingIntent
-import com.lipabill.app.ui.util.formatKsh
+import com.lipabill.app.ui.util.formatWholeMoney
+import com.lipabill.app.ui.util.moneySymbol
 import com.lipabill.app.viewmodel.MoneyPlanUi
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -103,13 +104,14 @@ class BalanceWidget : AppWidgetProvider() {
             if (widgetIds.isEmpty()) return
             val revealed = SystemClock.elapsedRealtime() < revealUntil
             val safe = plan?.safe
+            val hidden = "${moneySymbol()} ••••"
             val views = RemoteViews(context.packageName, R.layout.widget_balance)
             views.setTextViewText(
                 R.id.widget_safe,
                 when {
                     safe == null -> "Waiting for a message with your balance"
-                    revealed -> "${formatKsh(safe.perDay)} a day"
-                    else -> "KSh •••• a day"
+                    revealed -> "${formatWholeMoney(safe.perDay)} a day"
+                    else -> "$hidden a day"
                 }
             )
             views.setTextViewText(
@@ -119,7 +121,7 @@ class BalanceWidget : AppWidgetProvider() {
                         append("until ")
                         append(it.until.format(Until))
                         if (it.paydayEstimated) append(" (payday)")
-                        if (revealed && it.billsDue > 0) append(" · ${formatKsh(it.reservedForBills)} held for bills")
+                        if (revealed && it.billsDue > 0) append(" · ${formatWholeMoney(it.reservedForBills)} held for bills")
                     }
                 } ?: ""
             )
@@ -127,8 +129,8 @@ class BalanceWidget : AppWidgetProvider() {
                 R.id.widget_balance,
                 when {
                     safe == null -> ""
-                    revealed -> "Balance ${formatKsh(safe.balance)}"
-                    else -> "Balance KSh ••••"
+                    revealed -> "Balance ${formatWholeMoney(safe.balance)}"
+                    else -> "Balance $hidden"
                 }
             )
             val open = context.mainActivityPendingIntent(7) {}

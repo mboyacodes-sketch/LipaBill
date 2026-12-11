@@ -1,5 +1,7 @@
 package com.lipabill.app.ui.util
 
+import com.lipabill.app.data.model.ActiveRegion
+import com.lipabill.app.data.model.AppRegion
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.model.notesValue
 import java.text.NumberFormat
@@ -25,13 +27,32 @@ private val centsAmountFormat = ThreadLocal.withInitial {
     }
 }
 
-/** Whole-shilling money for Insights copy: "KSh 6,450". */
-fun formatKsh(amount: Double): String =
-    "KSh " + wholeAmountFormat.get()!!.format(Math.round(amount))
+/**
+ * Symbol written in front of a whole-unit amount.
+ * Kenya stays "KSh". Every other region uses [AppRegion.currencySymbol].
+ */
+fun moneySymbol(region: AppRegion = ActiveRegion.current): String =
+    if (region == AppRegion.KENYA) "KSh" else region.currencySymbol
+
+/** Whole units the person reads: "KSh 6,450" in Kenya, "Br 6,450" in Ethiopia, and so on. */
+fun formatWholeMoney(amount: Double, region: AppRegion = ActiveRegion.current): String =
+    moneySymbol(region) + " " + wholeAmountFormat.get()!!.format(Math.round(amount))
+
+/** [formatWholeMoney] for the active region. The name stays so existing call sites share one rule. */
+fun formatKsh(amount: Double): String = formatWholeMoney(amount)
 
 fun formatKes(amount: Double?): String {
     if (amount == null) return "—"
     return centsAmountFormat.get()!!.format(amount)
+}
+
+/** Whole shillings and the ".cc" tail, so a hero amount can set them in two sizes. */
+fun splitKesCents(formatted: String): Pair<String, String?> {
+    val dot = formatted.lastIndexOf('.')
+    if (dot <= 0 || formatted.length - dot != 3) return formatted to null
+    val cents = formatted.substring(dot + 1)
+    if (!cents.all { it.isDigit() }) return formatted to null
+    return formatted.substring(0, dot) to formatted.substring(dot)
 }
 
 fun formatTimestamp(millis: Long): String {

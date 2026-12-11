@@ -57,7 +57,7 @@ data class LipaColors(
 
 object LipaPalette {
     val Light = LipaColors(
-        canvas = Color(0xFFF6F7F9),
+        canvas = Color(0xFFF3F1EC),
         softBlue = Color(0xFFE8EEF5),
         ink = Color(0xFF111827),
         mute = Color(0xFF6B7280),
@@ -121,10 +121,14 @@ val OnPastel = Color(0xFF111827)
 /** Icons on the light Pay / Metrics / Passes discs. Stays navy in both themes. */
 val BrandNavy = Color(0xFF2F4A6E)
 
-/** Pastel fills for Pay / Metrics / Passes action circles. Same in both themes. */
-val ActionPay = Color(0xFFD6E4F2)
-val ActionMetrics = Color(0xFFF3E9C8)
-val ActionTickets = Color(0xFFDCE8F5)
+/**
+ * Pastel discs for the home actions. Same lightness, different hue, so each one
+ * can be told apart while the label and icon still carry the meaning.
+ * Send stays the solid [Accent]. Navy on these fills stays above 4.5:1.
+ */
+val ActionPay = Color(0xFFD7EBE3)
+val ActionMetrics = Color(0xFFF6E3C4)
+val ActionTickets = Color(0xFFE7DDF6)
 /** Deterministic avatar backgrounds (home, sheets). */
 val AvatarPastels = listOf(
     Color(0xFFDCE8F5),

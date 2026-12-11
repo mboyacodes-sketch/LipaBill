@@ -1,5 +1,7 @@
 package com.lipabill.app.ui.util
 
+import com.lipabill.app.data.model.ActiveRegion
+import com.lipabill.app.data.model.AppRegion
 import com.lipabill.app.data.model.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -21,8 +23,20 @@ class FormattersMoneyTest {
     @Test
     fun format_ksh_and_kes() {
         assertEquals("KSh 1,500", formatKsh(1_500.4))
+        assertEquals("KSh 1,500", formatWholeMoney(1_500.4))
+        val previous = ActiveRegion.current
+        try {
+            ActiveRegion.current = AppRegion.ETHIOPIA
+            assertEquals("Br 1,500", formatWholeMoney(1_500.4))
+            assertEquals("Br", moneySymbol())
+        } finally {
+            ActiveRegion.current = previous
+        }
         assertEquals("1,500.40", formatKes(1_500.4))
-        assertEquals("—", formatKes(null))
+        assertEquals("—" to null, splitKesCents(formatKes(null)))
+        assertEquals("1,500" to ".40", splitKesCents(formatKes(1_500.4)))
+        assertEquals("-20" to ".00", splitKesCents(formatKes(-20.0)))
+        assertEquals("******" to null, splitKesCents("******"))
     }
 
     @Test
