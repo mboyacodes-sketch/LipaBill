@@ -405,6 +405,13 @@ fun SettingsScreen(
                     )
                     SettingsDivider()
                     SettingsSwitchRow(
+                        title = "Till code any app can scan",
+                        subtitle = "Testing only. Request shows your Till as a standard QR the M-Pesa app and banks can read, instead of a LipaBill link. Kenya only.",
+                        checked = state.interopTillQr,
+                        onCheckedChange = viewModel::setInteropTillQr
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
                         title = "Skip setup wizard",
                         subtitle = "Open Home without first-run. Permissions stay as they are. Turn off and use Replay to walk through setup again.",
                         checked = state.skipSetupWizard,

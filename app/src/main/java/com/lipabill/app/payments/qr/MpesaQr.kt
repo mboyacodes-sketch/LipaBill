@@ -38,8 +38,34 @@ data class MpesaQr(
     val createdAt: Instant?,
     /** Full tag tree: values are String or nested Map<String, Any>. Debug only — never log in release. */
     val rawTags: Map<String, Any>,
-    val typeConfidence: TypeConfidence = TypeConfidence.NONE
+    val typeConfidence: TypeConfidence = TypeConfidence.NONE,
+    /** Validity window, see [QrValidity]. Null ends are open. */
+    val validFrom: Instant? = null,
+    val validUntil: Instant? = null,
+    /**
+     * False when the code belongs to another bank or app (no Safaricom M-Pesa section):
+     * its number may be a bank account or a PesaLink route, so LipaBill only offers copy.
+     */
+    val mpesaRoutable: Boolean = true,
+    /** Who issued a non-M-Pesa code, from its account section's label (e.g. "ke.co.equity"). */
+    val issuer: String? = null
 )
+
+/**
+ * Optional validity window (NotBefore / NotAfter), so an invoice or promo code stops
+ * working after a date. Stored in an EMV "unreserved template" (tags 80–99), which
+ * other apps should skip.
+ *
+ * TODO(interop-qr): the KE-QR standard may already define fields for this. Until we have
+ *  that section, LipaBill uses its own template: tag [TAG], GUID [GUID], sub 01 = from,
+ *  sub 02 = until, both ISO-8601 UTC. Other apps won't enforce it; LipaBill's scanner does.
+ */
+object QrValidity {
+    const val TAG = "90"
+    const val GUID = "app.lipabill"
+    const val SUB_FROM = "01"
+    const val SUB_UNTIL = "02"
+}
 
 sealed interface QrError {
     /** Nothing to read. */
@@ -55,6 +81,10 @@ sealed interface QrError {
     data object SealedLipaBillLink : QrError
     /** Parsed fine but has no till, paybill, or phone to pay. */
     data object NoCreditParty : QrError
+    /** Past its [MpesaQr.validUntil]. */
+    data class Expired(val at: Instant) : QrError
+    /** Before its [MpesaQr.validFrom]. */
+    data class NotYetValid(val from: Instant) : QrError
 }
 
 sealed interface QrDecodeResult {

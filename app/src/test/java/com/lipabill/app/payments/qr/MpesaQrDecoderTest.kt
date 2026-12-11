@@ -168,10 +168,37 @@ class MpesaQrDecoderTest {
     fun phone_credit_party_is_inferred_send_money() {
         val body = "000201010211" +
             EmvTlv.field("28", EmvTlv.field("00", "ke.go.qr") + EmvTlv.field("01", "254712345678")) +
-            "5204000053034045802KE"
+            "5204000053034045802KE" +
+            EmvTlv.field("83", EmvTlv.field("00", "m-pesa.com"))
         val qr = ok(EmvTlv.withCrc(body))
         assertEquals(PayType.SEND_MONEY, qr.type)
         assertEquals(TypeConfidence.INFERRED, qr.typeConfidence)
+        assertTrue(qr.mpesaRoutable)
+    }
+
+    @Test
+    fun another_institutions_code_is_not_payable_through_mpesa() {
+        // A bank's KE-QR code: its own account section, no Safaricom M-Pesa section.
+        val bank = "000201010211" +
+            EmvTlv.field("29", EmvTlv.field("00", "ke.co.equity") + EmvTlv.field("01", "0123456789012")) +
+            "5204000053034045802KE5912SAMPLE STORE"
+        val qr = ok(EmvTlv.withCrc(bank))
+        assertEquals(false, qr.mpesaRoutable)
+        assertEquals(PayType.UNKNOWN, qr.type)
+        assertEquals("ke.co.equity", qr.issuer)
+        assertEquals("0123456789012", qr.creditParty)
+
+        // Shared KE-QR label and a phone number, but no M-Pesa section: still not ours to pay.
+        val shared = "000201010211" +
+            EmvTlv.field("28", EmvTlv.field("00", "ke.go.qr") + EmvTlv.field("01", "254712345678")) +
+            "5204000053034045802KE"
+        val phoneOnly = ok(EmvTlv.withCrc(shared))
+        assertEquals(false, phoneOnly.mpesaRoutable)
+        assertEquals(PayType.UNKNOWN, phoneOnly.type)
+        assertEquals(null, phoneOnly.issuer)
+
+        // The real Safaricom till code stays payable.
+        assertTrue(ok(premierCafe).mpesaRoutable)
     }
 
     @Test

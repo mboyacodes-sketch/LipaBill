@@ -1,5 +1,17 @@
 package com.lipabill.app.ui.paylink
 
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import java.util.Locale
+import java.time.temporal.ChronoUnit
+import java.time.ZoneId
+import java.time.LocalDate
+import java.math.BigDecimal
+import com.lipabill.app.data.model.AppRegion
+import com.lipabill.app.payments.qr.PayType
+import com.lipabill.app.payments.qr.MpesaQrEncoder
+import com.lipabill.app.payments.qr.MpesaQr
 import com.lipabill.app.ui.AccentWideButton
 import android.content.Context
 import androidx.activity.compose.BackHandler
@@ -254,6 +266,9 @@ fun PayProfileScreen(
     }
 
     var payQrFixed by remember { mutableStateOf(prefs.payQrFixed) }
+    // Testing only (Developer switch): the Till as a standard QR other apps can scan.
+    val anyAppTill = remember { prefs.interopTillQr && prefs.appRegion == AppRegion.KENYA }
+    var anyAppDays by remember { mutableIntStateOf(prefs.interopQrValidDays) }
     var dayTick by remember { mutableIntStateOf(PayLink.dayIndex()) }
     LaunchedEffect(payQrFixed) {
         if (payQrFixed) return@LaunchedEffect
@@ -281,6 +296,30 @@ fun PayProfileScreen(
         amountShillings = amount,
         rotateDaily = !payQrFixed
     )
+    /** Any-app Till payload, or null when the testing switch is off or this isn't the Till. */
+    fun anyAppPayload(kind: PayLink.Kind): String? {
+        if (!anyAppTill || kind != PayLink.Kind.TILL) return null
+        val till = PayLink.canonicalMerchantId(viewTill) ?: return null
+        val name = (
+            if (recordingPrivacy) DemoLedger.requestContactCard.name
+            else prefs.socialContactCard()?.name
+            )?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: "TILL $till"
+        val from = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant()
+        val qr = MpesaQr(
+            type = PayType.TILL,
+            creditParty = till,
+            accountRef = null,
+            merchantName = name.take(25),
+            amount = amount?.let { BigDecimal.valueOf(it) },
+            currency = "KES",
+            isDynamic = amount != null,
+            createdAt = null,
+            rawTags = emptyMap(),
+            validFrom = from.takeIf { anyAppDays > 0 },
+            validUntil = from.plus(anyAppDays.toLong(), ChronoUnit.DAYS).takeIf { anyAppDays > 0 }
+        )
+        return (MpesaQrEncoder.encode(qr) as? MpesaQrEncoder.Result.Ok)?.payload
+    }
     val link = remember(
         collectKind, viewPhone, viewTill, viewBill, viewAccount, amount, payQrFixed, dayTick, ready
     ) {
@@ -317,7 +356,7 @@ fun PayProfileScreen(
     val paymentSlides = remember(
         viewPhone, viewTill, viewBill, viewAccount,
         simPhone, savedPhone, payPhoneHidden, savedTill, savedBill, savedAccount,
-        amount, payQrFixed, dayTick
+        amount, payQrFixed, dayTick, anyAppDays
     ) {
         PayLink.Kind.entries.mapNotNull { kind ->
             if (!hasDestination(
@@ -327,7 +366,7 @@ fun PayProfileScreen(
                 return@mapNotNull null
             }
             val encoded = encodePayLink(kind) ?: return@mapNotNull null
-            RequestQrSlide.Payment(kind, encoded)
+            RequestQrSlide.Payment(kind, encoded, anyAppPayload(kind))
         }
     }
 
@@ -718,7 +757,7 @@ fun PayProfileScreen(
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        text = destinationCaption(collectKind, payQrFixed, payLink),
+                                        text = destinationCaption(collectKind, payQrFixed || anyAppPayload(collectKind) != null, payLink),
                                         style = HomeType.body,
                                         color = Mute,
                                         textAlign = TextAlign.Center,
@@ -757,7 +796,7 @@ fun PayProfileScreen(
                                         )
                                     } else {
                                         RequestQrSlideCard(
-                                            slide = RequestQrSlide.Payment(collectKind, payLink),
+                                            slide = RequestQrSlide.Payment(collectKind, payLink, anyAppPayload(collectKind)),
                                             mark = mark,
                                             onCopy = {
                                                 notice = if (context.copyPlainText(
@@ -821,48 +860,60 @@ fun PayProfileScreen(
                                     }
                                 }
                             }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(CardWhite)
-                                    .clickable {
-                                        val next = !payQrFixed
-                                        payQrFixed = next
-                                        prefs.payQrFixed = next
+                            // An any-app Till code never changes daily, so the daily switch doesn't apply.
+                            if (!(anyAppTill && collectKind == PayLink.Kind.TILL)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(CardWhite)
+                                        .clickable {
+                                            val next = !payQrFixed
+                                            payQrFixed = next
+                                            prefs.payQrFixed = next
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Keep the same code",
+                                            style = HomeType.caption.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = Ink
+                                        )
+                                        Text(
+                                            text = if (payQrFixed) {
+                                                "Stays the same every day."
+                                            } else {
+                                                "Refreshes each day."
+                                            },
+                                            style = HomeType.caption,
+                                            color = Mute
+                                        )
                                     }
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Keep the same code",
-                                        style = HomeType.caption.copy(
-                                            fontWeight = FontWeight.SemiBold
-                                        ),
-                                        color = Ink
-                                    )
-                                    Text(
-                                        text = if (payQrFixed) {
-                                            "Stays the same every day."
-                                        } else {
-                                            "Refreshes each day."
+                                    Switch(
+                                        checked = payQrFixed,
+                                        onCheckedChange = { next ->
+                                            payQrFixed = next
+                                            prefs.payQrFixed = next
                                         },
-                                        style = HomeType.caption,
-                                        color = Mute
+                                        colors = SwitchDefaults.colors(
+                                            checkedTrackColor = Accent,
+                                            checkedThumbColor = OnAccent
+                                        )
                                     )
                                 }
-                                Switch(
-                                    checked = payQrFixed,
-                                    onCheckedChange = { next ->
-                                        payQrFixed = next
-                                        prefs.payQrFixed = next
-                                    },
-                                    colors = SwitchDefaults.colors(
-                                        checkedTrackColor = Accent,
-                                        checkedThumbColor = OnAccent
-                                    )
+                            }
+                            if (anyAppTill && collectKind == PayLink.Kind.TILL) {
+                                AnyAppTillRow(
+                                    days = anyAppDays,
+                                    onDays = { next ->
+                                        anyAppDays = next
+                                        prefs.interopQrValidDays = next
+                                    }
                                 )
                             }
                             Spacer(modifier = Modifier.height(20.dp))
@@ -1222,3 +1273,46 @@ private fun Context.walletSimPhone(
     return PayLink.canonicalPhone(line.numberHint)
 }
 
+/** Testing only: says the Till QR is the any-app kind, and sets how long it stays valid. */
+@Composable
+private fun AnyAppTillRow(days: Int, onDays: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = { d: Int -> if (d == 0) "No end date" else if (d == 1) "Valid today only" else "Valid for $d days" }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardWhite)
+            .clickable(onClickLabel = "Change how long the code works") { open = true }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Any app can scan this code (testing)",
+                style = HomeType.caption.copy(fontWeight = FontWeight.SemiBold),
+                color = Ink
+            )
+            Text(
+                text = label(days) + ". Only LipaBill checks the end date.",
+                style = HomeType.caption,
+                color = Mute
+            )
+        }
+        Box {
+            Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, tint = Ink)
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for (option in listOf(0, 1, 7, 30)) {
+                    DropdownMenuItem(
+                        text = { Text(label(option), style = HomeType.body) },
+                        onClick = {
+                            open = false
+                            onDays(option)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}

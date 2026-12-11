@@ -382,7 +382,7 @@ private fun ScanPaySheet(
         if (copyOnly) {
             Spacer(Modifier.height(Space.section))
             Text(
-                "LipaBill can’t pay this kind of code yet. Copy the number into M-Pesa instead.",
+                ScanPayViewModel.copyOnlyMessage(qr),
                 style = HomeType.caption,
                 color = Mute,
                 textAlign = TextAlign.Center,
@@ -548,7 +548,7 @@ private fun TypePicker(selected: PayType?, guessed: Boolean, needsConfirm: Boole
         Text(
             when {
                 guessed && needsConfirm ->
-                    "This looks like a ${ScanPayViewModel.label(selected!!).lowercase()} payment. Check the sign, then tap the right one."
+                    "This looks like a ${ScanPayViewModel.label(selected!!).lowercase()} payment. Tap it to confirm, or pick another."
                 guessed -> "This looks like a ${ScanPayViewModel.label(selected!!).lowercase()} payment. Change it if that’s wrong."
                 else -> "What kind of payment is this?"
             },

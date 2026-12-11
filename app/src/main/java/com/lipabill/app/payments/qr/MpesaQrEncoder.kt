@@ -43,6 +43,12 @@ object MpesaQrEncoder {
             "03" to "00000",
             "04" to "00000"
         )
+        if (qr.validFrom != null || qr.validUntil != null) {
+            val window = linkedMapOf<String, Any>("00" to QrValidity.GUID)
+            qr.validFrom?.let { window[QrValidity.SUB_FROM] = it.toString() }
+            qr.validUntil?.let { window[QrValidity.SUB_UNTIL] = it.toString() }
+            tags[QrValidity.TAG] = window
+        }
 
         return try {
             Result.Ok(EmvTlv.withCrc(EmvTlv.serialize(tags)))

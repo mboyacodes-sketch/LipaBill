@@ -9,10 +9,14 @@ object MpesaQrDecoder {
     private val CURRENCY_LETTERS = mapOf("404" to "KES")
 
     /** Scanner text → model. Never throws. */
-    fun decode(input: String?, extras: List<QrInputUnwrapper.ExtraFormat> = emptyList()): QrDecodeResult =
+    fun decode(
+        input: String?,
+        extras: List<QrInputUnwrapper.ExtraFormat> = emptyList(),
+        now: Instant = Instant.now()
+    ): QrDecodeResult =
         try {
             when (val u = QrInputUnwrapper.unwrap(input, extras)) {
-                is QrInputUnwrapper.Unwrapped.Emv -> decodeEmv(u.payload)
+                is QrInputUnwrapper.Unwrapped.Emv -> decodeEmv(u.payload, now)
                 is QrInputUnwrapper.Unwrapped.Decoded -> u.result
                 is QrInputUnwrapper.Unwrapped.Err -> QrDecodeResult.Err(u.error)
             }
@@ -20,7 +24,7 @@ object MpesaQrDecoder {
             QrDecodeResult.Err(QrError.Malformed("unexpected: ${e::class.simpleName}"))
         }
 
-    fun decodeEmv(payload: String): QrDecodeResult {
+    fun decodeEmv(payload: String, now: Instant = Instant.now()): QrDecodeResult {
         crcError(payload)?.let { return QrDecodeResult.Err(it) }
 
         val tags = when (val parsed = EmvTlv.parse(payload)) {
@@ -39,6 +43,13 @@ object MpesaQrDecoder {
             else -> parseAmount(text) ?: return QrDecodeResult.Err(QrError.Malformed("bad amount"))
         }
 
+        val validity = EmvTlv.sub(tags, QrValidity.TAG)
+            .takeIf { EmvTlv.text(it, "00") == QrValidity.GUID }
+        val validFrom = EmvTlv.text(validity, QrValidity.SUB_FROM)?.let(::parseInstant)
+        val validUntil = EmvTlv.text(validity, QrValidity.SUB_UNTIL)?.let(::parseInstant)
+        if (validUntil != null && now.isAfter(validUntil)) return QrDecodeResult.Err(QrError.Expired(validUntil))
+        if (validFrom != null && now.isBefore(validFrom)) return QrDecodeResult.Err(QrError.NotYetValid(validFrom))
+
         return QrDecodeResult.Ok(
             MpesaQr(
                 type = resolved.type,
@@ -50,7 +61,11 @@ object MpesaQrDecoder {
                 isDynamic = EmvTlv.text(tags, "01") == "12",
                 createdAt = EmvTlv.text(EmvTlv.sub(tags, "82"), "01")?.let(::parseInstant),
                 rawTags = tags,
-                typeConfidence = resolved.confidence
+                typeConfidence = resolved.confidence,
+                validFrom = validFrom,
+                validUntil = validUntil,
+                mpesaRoutable = resolved.mpesaRoutable,
+                issuer = resolved.issuer
             )
         )
     }

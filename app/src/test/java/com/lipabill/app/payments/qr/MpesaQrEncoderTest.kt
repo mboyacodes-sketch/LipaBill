@@ -94,6 +94,42 @@ class MpesaQrEncoderTest {
     }
 
     @Test
+    fun validity_window_round_trips_and_is_enforced() {
+        val from = Instant.parse("2026-12-09T00:00:00Z")
+        val until = Instant.parse("2026-12-16T00:00:00Z")
+        val payload = encode(till(amount = BigDecimal("500")).copy(validFrom = from, validUntil = until))
+        assertTrue(payload.contains("90"))
+
+        val inside = MpesaQrDecoder.decode(payload, now = Instant.parse("2026-12-10T12:00:00Z"))
+        check(inside is QrDecodeResult.Ok) { "expected Ok, got $inside" }
+        assertEquals(from, inside.qr.validFrom)
+        assertEquals(until, inside.qr.validUntil)
+        assertEquals("4992342", inside.qr.creditParty)
+
+        val late = MpesaQrDecoder.decode(payload, now = Instant.parse("2026-12-16T00:00:01Z"))
+        assertEquals(QrDecodeResult.Err(QrError.Expired(until)), late)
+        val early = MpesaQrDecoder.decode(payload, now = Instant.parse("2026-12-08T23:59:59Z"))
+        assertEquals(QrDecodeResult.Err(QrError.NotYetValid(from)), early)
+    }
+
+    @Test
+    fun no_window_adds_nothing_and_old_codes_never_expire() {
+        assertFalse(EmvTlv.parse(encode(till())).let { (it as EmvTlv.Parsed.Ok).tags.containsKey(QrValidity.TAG) })
+        val farFuture = MpesaQrDecoder.decode(premierCafe, now = Instant.parse("2099-01-01T00:00:00Z"))
+        assertTrue(farFuture is QrDecodeResult.Ok)
+    }
+
+    @Test
+    fun another_apps_template_90_is_not_read_as_a_window() {
+        val foreign = EmvTlv.withCrc(
+            premierCafe.dropLast(8) + "9036" + "0008other.qr" + "0120" + "2000-01-01T00:00:00Z"
+        )
+        val result = MpesaQrDecoder.decode(foreign, now = Instant.parse("2026-12-10T00:00:00Z"))
+        check(result is QrDecodeResult.Ok) { "expected Ok, got $result" }
+        assertEquals(null, result.qr.validUntil)
+    }
+
+    @Test
     fun payments_qr_package_has_no_android_or_app_imports() {
         val dir = resolveRepoFile("app/src/main/java/com/lipabill/app/payments/qr")
             ?: error("payments/qr source folder not found")
