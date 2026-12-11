@@ -371,7 +371,7 @@ ksp {
 }
 
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2026.11.01")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.19.1")
@@ -390,7 +390,7 @@ dependencies {
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.fragment:fragment-ktx:1.9.1")
 
-    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.biometric:biometric:1.4.0")
     implementation("androidx.security:security-crypto:1.1.0")
 
     val room = "2.8.5"
