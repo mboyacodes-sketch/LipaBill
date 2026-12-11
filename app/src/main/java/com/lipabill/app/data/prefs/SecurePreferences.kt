@@ -547,6 +547,23 @@ class SecurePreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_PAY_QR_FIXED, value).apply()
 
     /**
+     * Debug / internal builds only, off by default. Request shows the Till as a standard
+     * KE-QR code other apps (e.g. the M-Pesa app) can scan, instead of a LipaBill link.
+     * For testing until Safaricom / the Central Bank OK third-party codes.
+     */
+    var interopTillQr: Boolean
+        get() = RecordingCapture.available && prefs.getBoolean(KEY_INTEROP_TILL_QR, false)
+        set(value) {
+            if (!RecordingCapture.available) return
+            prefs.edit().putBoolean(KEY_INTEROP_TILL_QR, value).apply()
+        }
+
+    /** Days an any-app Till code stays valid from today; 0 = no end date. */
+    var interopQrValidDays: Int
+        get() = prefs.getInt(KEY_INTEROP_QR_VALID_DAYS, 0)
+        set(value) = prefs.edit().putInt(KEY_INTEROP_QR_VALID_DAYS, value.coerceAtLeast(0)).apply()
+
+    /**
      * Request screen top mode: `payments` (pay QR) or `socials` (profile QR).
      */
     var requestQrMode: String
@@ -697,6 +714,8 @@ class SecurePreferences(context: Context) {
         private const val KEY_UI_FONT_SIZE_SP = "ui_font_size_sp_v2"
         private const val KEY_RECORDING_PRIVACY = "recording_privacy"
         private const val KEY_SHARP_DEMO_DETAILS = "sharp_demo_details"
+        private const val KEY_INTEROP_TILL_QR = "interop_till_qr"
+        private const val KEY_INTEROP_QR_VALID_DAYS = "interop_qr_valid_days"
         private const val KEY_HIBERNATION_PROMPT_SHOWN = "hibernation_prompt_shown"
         private const val KEY_HIBERNATION_LAST_PROMPT_AT = "hibernation_last_prompt_at"
         private const val KEY_HIBERNATION_EXEMPTION_SATISFIED = "hibernation_exemption_satisfied"

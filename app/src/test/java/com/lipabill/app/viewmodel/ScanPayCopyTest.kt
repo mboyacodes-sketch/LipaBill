@@ -38,7 +38,8 @@ class ScanPayCopyTest {
     fun error_copy_is_plain_and_never_blank() {
         val errors = listOf(
             QrError.Empty, QrError.Unsupported, QrError.MissingCrc, QrError.SealedLipaBillLink,
-            QrError.NoCreditParty, QrError.BadCrc("AAAA", "BBBB"), QrError.Malformed("x")
+            QrError.NoCreditParty, QrError.BadCrc("AAAA", "BBBB"), QrError.Malformed("x"),
+            QrError.Expired(java.time.Instant.EPOCH), QrError.NotYetValid(java.time.Instant.EPOCH)
         )
         for (e in errors) {
             val text = ScanPayViewModel.messageFor(e)
@@ -116,5 +117,21 @@ class ScanPayCopyTest {
         assertTrue(text.startsWith("raw=000201XYZ\n"))
         assertTrue(text.contains("type=SEND_MONEY confidence=INFERRED userPick=PAYBILL"))
         assertTrue(text.contains("creditParty=4992342"))
+    }
+
+    @Test
+    fun other_institutions_codes_are_copy_only_and_say_whose_they_are() {
+        val bank = code(PayType.UNKNOWN, TypeConfidence.NONE).copy(mpesaRoutable = false, issuer = "ke.co.equity")
+        val state = ScanPayViewModel.UiState(qr = bank)
+        assertFalse(state.payable)
+        assertFalse(state.typeEditable)
+        assertEquals(
+            "This code is from Equity, not M-Pesa. Pay it in the Equity app, or copy the number.",
+            ScanPayViewModel.copyOnlyMessage(bank)
+        )
+        val unknown = bank.copy(issuer = "org.example")
+        assertTrue(ScanPayViewModel.copyOnlyMessage(unknown).startsWith("This code is from another bank or app"))
+        // An M-Pesa code of an unknown type still lets the user pick.
+        assertTrue(ScanPayViewModel.UiState(qr = code(PayType.UNKNOWN, TypeConfidence.NONE)).typeEditable)
     }
 }

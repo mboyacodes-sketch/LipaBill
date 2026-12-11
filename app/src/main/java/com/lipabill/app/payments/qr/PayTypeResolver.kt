@@ -19,7 +19,10 @@ object PayTypeResolver {
         val type: PayType,
         val confidence: TypeConfidence,
         val creditParty: String?,
-        val accountRef: String?
+        val accountRef: String?,
+        /** The code has Safaricom's M-Pesa section; anything else is another institution's. */
+        val mpesaRoutable: Boolean = true,
+        val issuer: String? = null
     )
 
     const val KE_QR_GUID = "ke.go.qr"
@@ -44,7 +47,20 @@ object PayTypeResolver {
 
     fun resolve(tags: Map<String, Any>): Resolution {
         val creditParty = merchantAccount(tags)
-        val code = EmvTlv.text(mpesaTemplate(tags), MPESA_TYPE_SUBTAG)
+        // Only Safaricom's own section makes it an M-Pesa code. `ke.go.qr` alone is shared by
+        // every KE-QR institution, so a bank's code would otherwise be read as a till or phone.
+        val mpesa = mpesaTemplate(tags)
+        if (mpesa == null) {
+            return Resolution(
+                type = PayType.UNKNOWN,
+                confidence = TypeConfidence.NONE,
+                creditParty = creditParty,
+                accountRef = null,
+                mpesaRoutable = false,
+                issuer = issuerLabel(tags)
+            )
+        }
+        val code = EmvTlv.text(mpesa, MPESA_TYPE_SUBTAG)
         val mapped = code?.let { MPESA_TYPE_CODES[it] }
 
         val (type, confidence) = when {
@@ -76,8 +92,15 @@ object PayTypeResolver {
         }
     }
 
+    /** Tag 83 labelled `m-pesa.com`. An unlabelled tag 83 doesn't count. */
     private fun mpesaTemplate(tags: Map<String, Any>): Map<String, Any>? {
         val t = EmvTlv.sub(tags, MPESA_TEMPLATE_TAG) ?: return null
-        return t.takeIf { EmvTlv.text(it, "00")?.equals(MPESA_GUID, ignoreCase = true) != false }
+        return t.takeIf { EmvTlv.text(it, "00").equals(MPESA_GUID, ignoreCase = true) }
     }
+
+    /** The label of the first account section that isn't the shared KE-QR one, if any. */
+    private fun issuerLabel(tags: Map<String, Any>): String? =
+        (26..51).asSequence()
+            .mapNotNull { n -> EmvTlv.text(EmvTlv.sub(tags, n.toString()), "00") }
+            .firstOrNull { !it.equals(KE_QR_GUID, ignoreCase = true) }
 }

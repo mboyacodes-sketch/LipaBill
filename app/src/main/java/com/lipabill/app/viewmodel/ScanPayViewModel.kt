@@ -13,6 +13,7 @@ import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.parser.sanitizeAccountNumber
 import com.lipabill.app.metrics.AppLog
 import com.lipabill.app.pay.PayLinkQrFormat
+import com.lipabill.app.payments.qr.KcbPayCode
 import com.lipabill.app.payments.qr.MpesaLimits
 import com.lipabill.app.payments.qr.MpesaQr
 import com.lipabill.app.payments.qr.MpesaQrDecoder
@@ -66,7 +67,7 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
 
         /** The type badge is a picker whenever we aren't certain. */
         val typeEditable: Boolean
-            get() = qr != null && qr.typeConfidence != TypeConfidence.CONFIRMED &&
+            get() = qr != null && qr.mpesaRoutable && qr.typeConfidence != TypeConfidence.CONFIRMED &&
                 qr.type != PayType.AGENT_WITHDRAW
 
         /**
@@ -92,7 +93,7 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
 
     /** Scanner calls this per value. True locks the scanner onto it. */
     fun offer(raw: String): Boolean {
-        val result = MpesaQrDecoder.decode(raw, listOf(PayLinkQrFormat))
+        val result = MpesaQrDecoder.decode(raw, listOf(PayLinkQrFormat, KcbPayCode))
         if (BuildConfig.DEBUG) AppLog.d(TAG, "scan_result ${result::class.simpleName}")
         val qr = when (result) {
             is QrDecodeResult.Err -> {
@@ -322,6 +323,31 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
             return "You’ve $verb $what $times$last"
         }
 
+        /** Bank / app names we can spot in a code's account label, e.g. "ke.co.equity". */
+        private val ISSUER_NAMES = listOf(
+            "equity" to "Equity", "kcb" to "KCB", "coop" to "Co-op Bank", "co-op" to "Co-op Bank",
+            "ncba" to "NCBA", "absa" to "Absa", "stanbic" to "Stanbic", "family" to "Family Bank",
+            "dtb" to "DTB", "imbank" to "I&M", "pesalink" to "PesaLink", "airtel" to "Airtel Money"
+        )
+
+        internal fun issuerName(issuer: String?): String? {
+            val label = issuer?.lowercase(Locale.ROOT) ?: return null
+            return ISSUER_NAMES.firstOrNull { (key, _) -> label.contains(key) }?.second
+        }
+
+        /** Why a code can't be paid here and what to do instead. */
+        internal fun copyOnlyMessage(qr: MpesaQr): String {
+            if (!qr.mpesaRoutable) {
+                val who = issuerName(qr.issuer)
+                return if (who != null) {
+                    "This code is from $who, not M-Pesa. Pay it in the $who app, or copy the number."
+                } else {
+                    "This code is from another bank or app, not M-Pesa. Pay it in that app, or copy the number."
+                }
+            }
+            return "LipaBill can’t pay this kind of code yet. Copy the number into M-Pesa instead."
+        }
+
         /** Debug sample file: the raw code first, then what we decoded, then the user's pick. */
         internal fun sampleText(raw: String, qr: MpesaQr, userPick: PayType?): String = buildString {
             appendLine("raw=$raw")
@@ -385,6 +411,8 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
             QrError.MissingCrc, is QrError.Malformed -> "This code couldn’t be read. Try again, or ask for a fresh one."
             QrError.SealedLipaBillLink -> "This LipaBill link needs the internet. Open it from the chat instead."
             QrError.NoCreditParty -> "This code has no till, paybill or phone number in it."
+            is QrError.Expired -> "This code has expired. Ask for a new one."
+            is QrError.NotYetValid -> "This code can’t be used yet. Try again later."
         }
     }
 }

@@ -39,6 +39,7 @@ data class SettingsUiState(
     val fontSizeSp: Int = 12,
     val recordingPrivacy: Boolean = false,
     val sharpDemoDetails: Boolean = false,
+    val interopTillQr: Boolean = false,
     /** Debug / sideload: bypass first-run and open Home. */
     val skipSetupWizard: Boolean = false,
     val darkMode: Boolean = false,
@@ -118,6 +119,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
 
+
+    fun setInteropTillQr(enabled: Boolean) {
+        app.securePreferences.interopTillQr = enabled
+        refresh()
+    }
 
     fun setSharpDemoDetails(enabled: Boolean) {
         app.setSharpDemoDetails(enabled)
@@ -232,6 +238,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             fontSizeSp = app.securePreferences.uiFontSizeSp,
             recordingPrivacy = app.securePreferences.recordingPrivacy,
             sharpDemoDetails = app.securePreferences.sharpDemoDetails,
+            interopTillQr = app.securePreferences.interopTillQr,
             skipSetupWizard = app.securePreferences.debugSkipSetupWizard,
             darkMode = app.securePreferences.darkMode,
             repeatEnabled = app.securePreferences.repeatFeatureEnabled,

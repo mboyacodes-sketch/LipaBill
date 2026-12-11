@@ -49,12 +49,18 @@ sealed class RequestQrSlide {
     /** Value encoded into the QR (HTTPS link or vCard text). */
     abstract val shareUrl: String
 
+    /** What the QR image holds; usually [shareUrl]. */
+    open val qrPayload: String get() = shareUrl
+
     data class Payment(
         val kind: PayLink.Kind,
-        val link: PayLink.Target
+        val link: PayLink.Target,
+        /** A standard any-app QR payload (Till testing); sharing still sends the LipaBill link. */
+        val anyAppPayload: String? = null
     ) : RequestQrSlide() {
         override val id: String = "pay_${kind.name}"
         override val shareUrl: String get() = link.shareUrl
+        override val qrPayload: String get() = anyAppPayload ?: link.shareUrl
     }
 
     data class Social(
@@ -194,13 +200,13 @@ fun RequestQrSlideCard(
     onCopy: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var bitmap by remember(slide.shareUrl) {
-        mutableStateOf(RequestQrBitmapCache.getOrNull(slide.shareUrl))
+    var bitmap by remember(slide.qrPayload) {
+        mutableStateOf(RequestQrBitmapCache.getOrNull(slide.qrPayload))
     }
-    LaunchedEffect(slide.shareUrl) {
+    LaunchedEffect(slide.qrPayload) {
         if (bitmap != null) return@LaunchedEffect
         bitmap = withContext(Dispatchers.Default) {
-            RequestQrBitmapCache.get(slide.shareUrl)
+            RequestQrBitmapCache.get(slide.qrPayload)
         }
     }
 
