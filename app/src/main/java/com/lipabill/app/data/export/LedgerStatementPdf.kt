@@ -11,6 +11,7 @@ import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.ui.util.displayLabel
+import com.lipabill.app.ui.util.moneySymbol
 import com.lipabill.app.viewmodel.formatPeriodSpan
 import com.lipabill.app.viewmodel.reversedCodes
 import java.io.OutputStream
@@ -221,12 +222,13 @@ private fun drawPage(
         canvas.drawText("NET", COL_RIGHT.toFloat(), y, label)
         y += 14f
         val net = totals.income - totals.expense
-        canvas.drawText("KSh ${money(totals.income)}", MARGIN_LEFT.toFloat(), y, bodyBold)
-        canvas.drawText("KSh ${money(totals.expense)}", COL_MID.toFloat(), y, bodyBold)
-        canvas.drawText("KSh ${money(net)}", COL_RIGHT.toFloat(), y, bodyBold)
+        val symbol = moneySymbol()
+        canvas.drawText("$symbol ${money(totals.income)}", MARGIN_LEFT.toFloat(), y, bodyBold)
+        canvas.drawText("$symbol ${money(totals.expense)}", COL_MID.toFloat(), y, bodyBold)
+        canvas.drawText("$symbol ${money(net)}", COL_RIGHT.toFloat(), y, bodyBold)
         y += 16f
         canvas.drawText(
-            "Fees KSh ${money(totals.fees)} · $txnCount payment${if (txnCount == 1) "" else "s"}",
+            "Fees $symbol ${money(totals.fees)} · $txnCount payment${if (txnCount == 1) "" else "s"}",
             MARGIN_LEFT.toFloat(),
             y,
             small

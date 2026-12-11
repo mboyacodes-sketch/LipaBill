@@ -5,10 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -32,15 +34,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Expense
+import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.util.formatKes
+import com.lipabill.app.ui.util.splitKesCents
 import kotlinx.coroutines.delay
 
 private const val AUTO_HIDE_MS = 3_000L
@@ -52,7 +57,7 @@ private val EyeChipFill: Color
     @Composable
     @ReadOnlyComposable
     get() = SoftBlue
-private val AmountRowHeight = 48.dp
+private val AmountRowHeight = 64.dp
 private val EyeChipSize = 36.dp
 
 /**
@@ -71,6 +76,9 @@ fun BalanceAmountRow(
     horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
     showEyeToggle: Boolean = false,
     eyeInCircle: Boolean = false,
+    /** Centres a large amount, with [caption] and the eye on the line above it. */
+    centerHero: Boolean = false,
+    caption: String? = null,
     /** Text colour on a coloured surface (wallet card); null keeps Ink / Expense. */
     contentColor: Color? = null
 ) {
@@ -96,9 +104,10 @@ fun BalanceAmountRow(
         else -> Ink
     }
     val label = if (revealed) formatKes(displayAmount) else MASKED_BALANCE
-    val fittedStyle = remember(amountStyle, label, revealed) {
+    val (major, cents) = splitKesCents(label)
+    val fittedStyle = remember(amountStyle, major, revealed) {
         if (!revealed) amountStyle
-        else fitBalanceStyle(amountStyle, label)
+        else fitBalanceStyle(amountStyle, major)
     }
     val interaction = remember { MutableInteractionSource() }
     val toggle: () -> Unit = { revealed = !revealed }
@@ -112,6 +121,41 @@ fun BalanceAmountRow(
             onClickLabel = if (revealed) "Hide balance" else "Show balance",
             onClick = toggle
         )
+
+    if (centerHero) {
+        val noData = balance == null
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (caption != null) {
+                    Text(caption, style = HomeType.caption, color = Mute)
+                }
+                if (!noData) EyeToggle(revealed = revealed, onClick = toggle)
+            }
+            if (noData) {
+                HeroAmount(
+                    major = "--",
+                    cents = ".--",
+                    style = fittedStyle,
+                    color = Mute
+                )
+            } else {
+                HeroAmount(
+                    major = major,
+                    cents = cents,
+                    style = fittedStyle,
+                    color = amountColor,
+                    modifier = tapToToggle
+                )
+            }
+        }
+        return
+    }
 
     // Sheets / metrics: tap amount to reveal, no eye — original wrap-content row.
     if (!showEyeToggle) {
@@ -161,25 +205,83 @@ fun BalanceAmountRow(
                 .then(tapToToggle)
         )
         Spacer(modifier = Modifier.width(12.dp))
-        Box(
-            modifier = Modifier
-                .size(EyeChipSize)
-                .then(if (eyeInCircle) Modifier.clip(CircleShape).background(EyeChipFill) else Modifier)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClick = toggle
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = if (revealed) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                contentDescription = if (revealed) "Hide balance" else "Show balance",
-                tint = Mute,
-                modifier = Modifier.size(18.dp)
-            )
-        }
+        EyeToggle(revealed = revealed, onClick = toggle, inCircle = eyeInCircle)
+    }
+}
+
+@Composable
+private fun HeroAmount(
+    major: String,
+    cents: String?,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val tight = style.copy(
+        lineHeight = style.fontSize,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.Both
+        )
+    )
+    if (cents == null) {
+        Text(
+            text = major,
+            style = tight.copy(textAlign = TextAlign.Center),
+            color = color,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier.fillMaxWidth()
+        )
+        return
+    }
+    val centsSize = style.fontSize * 0.42f
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = major,
+            style = tight,
+            color = color,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = cents,
+            style = tight.copy(fontSize = centsSize, lineHeight = centsSize),
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(start = 1.dp, top = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun EyeToggle(revealed: Boolean, onClick: () -> Unit, inCircle: Boolean = false) {
+    Box(
+        modifier = Modifier
+            .size(if (inCircle) EyeChipSize else 28.dp)
+            .then(if (inCircle) Modifier.clip(CircleShape).background(EyeChipFill) else Modifier)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = if (revealed) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+            contentDescription = if (revealed) "Hide balance" else "Show balance",
+            tint = Mute,
+            modifier = Modifier.size(if (inCircle) 18.dp else 16.dp)
+        )
     }
 }
 

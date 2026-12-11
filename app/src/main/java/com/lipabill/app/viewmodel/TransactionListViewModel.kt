@@ -181,7 +181,19 @@ data class AnalyticsSummary(
     /** Average visit at usual merchants, now against before. */
     val priceTrends: List<PriceTrend> = emptyList(),
     /** Pending “Potential recurring payment” rows (confirm / dismiss). */
-    val potentialRecurring: List<com.lipabill.app.engage.RecurringPattern> = emptyList()
+    val potentialRecurring: List<com.lipabill.app.engage.RecurringPattern> = emptyList(),
+    /**
+     * On-device readings the messages can support and Insights does not already show:
+     * a missing payment, a bill due before the balance covers it, how long the balance
+     * lasts, the 72 hours after a large inflow, and small spends over a year.
+     */
+    val signals: List<LedgerSignal> = emptyList(),
+    /**
+     * Readings that need a bank message and a wallet message together: the fee for
+     * moving cash before a bill, payday leaving the bank, cash-out fees, which rail
+     * receives and which spends, and airtime's share of money in.
+     */
+    val railSignals: List<LedgerSignal> = emptyList()
 )
 
 /** Choices the user made about payees and badges, kept in secure prefs. */
@@ -223,9 +235,9 @@ data class TransactionListUiState(
     /** Due date from the latest Fuliza draw text. */
     val fulizaDue: LocalDate? = null,
     val account: WalletAccount = WalletAccount.MPESA,
-    /** Wallets the balance pill can switch between (one per network with a SIM line). */
+    /** Enabled mobile-money wallets the balance pill can switch between. */
     val balanceWallets: List<MoneySource> = emptyList(),
-    /** Cards on the home balance stack, front card = [balanceWallet]. */
+    /** Wallets the home tray can switch between. The selected one is [balanceWallet]. */
     val walletCards: List<WalletCardUi> = emptyList(),
     /** Source whose balance the pill shows. */
     val balanceWallet: MoneySource? = null,

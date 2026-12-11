@@ -291,7 +291,8 @@ internal fun LazyListScope.transactionFeed(
     onOpenFilter: () -> Unit = {},
     isScanning: Boolean = false,
     onRescan: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    sectionTitle: String = account.ledgerTitle
 ) {
     fun Modifier.sheet(shape: Shape? = null): Modifier {
         val painted = when {
@@ -312,7 +313,7 @@ internal fun LazyListScope.transactionFeed(
             val activeCount = listOfNotNull(sourceFilter, typeFilter).size
             val canFilter = availableTypes.size > 1 || availableSources.size > 1 || activeCount > 0
             SectionHeader(
-                title = account.ledgerTitle,
+                title = sectionTitle,
                 filterLabel = when {
                     !canFilter -> null
                     activeCount > 0 -> "Filter $activeCount"

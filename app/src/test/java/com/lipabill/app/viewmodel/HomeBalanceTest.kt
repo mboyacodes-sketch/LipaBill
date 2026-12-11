@@ -5,6 +5,7 @@ import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.ussd.SimLine
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 
 class HomeBalanceTest {
 
@@ -33,11 +34,24 @@ class HomeBalanceTest {
     }
 
     @Test
-    fun walletWithoutItsSimGetsNoCard() {
-        // Airtel on in Settings, only Safaricom SIM in the phone: only SIM-linked wallets are active.
+    fun walletWithoutItsSimStillShowsItsBalance() {
+        // Airtel is on in Settings but only the Safaricom SIM is in the phone.
+        // The balance still comes from SMS. Send and Pay stay on the line that can dial.
         assertEquals(
-            listOf(MoneySource.MPESA),
+            listOf(MoneySource.MPESA, MoneySource.AIRTEL_MONEY),
             balanceWalletChoices(AppRegion.KENYA, enabled, listOf(safaricom))
+        )
+    }
+
+    @Test
+    fun ethiopiaListsItsWalletsAndNotItsBanks() {
+        assertEquals(
+            listOf(MoneySource.TELEBIRR, MoneySource.MPESA),
+            balanceWalletChoices(
+                AppRegion.ETHIOPIA,
+                setOf(MoneySource.TELEBIRR, MoneySource.MPESA, MoneySource.ZEMEN),
+                emptyList()
+            )
         )
     }
 
@@ -168,5 +182,71 @@ class HomeBalanceTest {
             mapOf(MoneySource.KCB to 5.0)
         )
         assertEquals(listOf(MoneySource.KCB), cards.map { it.source })
+    }
+
+    @Test
+    fun boardStatusNamesTheLineAndWhoSendPayDial() {
+        val card = WalletCardUi(
+            source = MoneySource.MPESA,
+            lineLabel = "Safaricom · SIM 1",
+            lastDigits = "5678",
+            balance = 100.0
+        )
+        assertEquals(
+            "Safaricom · SIM 1 · number ending 5678 · Send and Pay use this wallet",
+            walletBoardStatus(
+                account = WalletAccount.MPESA,
+                card = card,
+                selected = MoneySource.MPESA,
+                dialWallet = MoneySource.MPESA,
+                fulizaDue = null
+            )
+        )
+        assertEquals(
+            "Safaricom · SIM 1 · number ending 5678 · Send and Pay still use Airtel Money",
+            walletBoardStatus(
+                account = WalletAccount.MPESA,
+                card = card,
+                selected = MoneySource.MPESA,
+                dialWallet = MoneySource.AIRTEL_MONEY,
+                fulizaDue = null
+            )
+        )
+    }
+
+    @Test
+    fun boardStatusOnFulizaSaysWhenItIsDue() {
+        val today = LocalDate.of(2026, 12, 11)
+        assertEquals(
+            "Nothing owed on Fuliza",
+            walletBoardStatus(WalletAccount.FULIZA, null, MoneySource.MPESA, MoneySource.MPESA, null, today)
+        )
+        assertEquals(
+            "Due today · daily charges since then aren't included",
+            walletBoardStatus(
+                WalletAccount.FULIZA, null, MoneySource.MPESA, MoneySource.MPESA, today, today
+            )
+        )
+    }
+
+    @Test
+    fun boardStatusOmitsSendPayWhereDialingIsOff() {
+        val card = WalletCardUi(
+            source = MoneySource.TELEBIRR,
+            lineLabel = "Ethio telecom · SIM 1",
+            lastDigits = "1234",
+            balance = 500.0
+        )
+        assertEquals(
+            "Ethio telecom · SIM 1 · number ending 1234",
+            walletBoardStatus(
+                account = WalletAccount.MPESA,
+                card = card,
+                selected = MoneySource.TELEBIRR,
+                dialWallet = null,
+                fulizaDue = null,
+                offersSendPay = false
+            )
+        )
     }
 }

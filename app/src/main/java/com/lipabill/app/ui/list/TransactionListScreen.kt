@@ -4,11 +4,7 @@ import com.lipabill.app.viewmodel.homeFocus
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import com.lipabill.app.viewmodel.WalletCardUi
-import com.lipabill.app.ui.components.CardLabel
-import com.lipabill.app.ui.components.WalletCardStack
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,9 +32,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +80,6 @@ import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.sms.ReceiptOpenRequest
 import com.lipabill.app.ui.adapt.LocalWindowForm
 import com.lipabill.app.ui.adapt.WindowWidth
-import com.lipabill.app.ui.components.BalanceAmountRow
 import com.lipabill.app.ui.components.HomeSkeleton
 import com.lipabill.app.ui.components.ConsumeSnackbarMessage
 import com.lipabill.app.ui.detail.TransactionReceiptPopup
@@ -91,6 +90,7 @@ import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Canvas as CreamCanvas
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
+import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.util.hideKeyboardOnOutsideTap
 import com.lipabill.app.ui.util.opensOnDigitKeys
@@ -102,8 +102,6 @@ import com.lipabill.app.viewmodel.DayGroup
 import com.lipabill.app.viewmodel.activityEngagementViewModel
 import com.lipabill.app.viewmodel.TransactionListViewModel
 import com.lipabill.app.viewmodel.WalletAccount
-import com.lipabill.app.viewmodel.fulizaDueCopy
-import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -114,7 +112,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
- * Off-white + route-blue home: balance pill, actions, transactions.
+ * Off-white home: welcome line, balance card, actions, recent activity.
  * Layout tokens measured from the home mock (≈390dp frame).
  */
 internal object HomeMock {
@@ -136,7 +134,7 @@ internal object HomeMock {
 }
 
 /**
- * Off-white + route-blue home: balance pill, actions, transactions.
+ * Off-white home: welcome line, balance card, actions, recent activity.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCoroutinesApi::class)
 @Composable
@@ -207,7 +205,6 @@ fun TransactionListScreen(
     }
     val plan by viewModel.moneyPlan.collectAsStateWithLifecycle()
     val walletPick = BalanceWalletPick(
-        wallets = state.balanceWallets,
         cards = state.walletCards,
         selected = state.balanceWallet,
         dialWallet = state.dialWallet,
@@ -467,12 +464,9 @@ fun TransactionListScreen(
                 onRescan = onRescan,
                 showingReceipt = showingReceipt,
                 listState = listState,
-                balance = shownBalance,
-                fulizaDue = state.fulizaDue,
                 account = state.account,
-                showFuliza = state.showFuliza,
-                showSendPay = state.showSendPay,
                 onScanPay = onScanPay.takeIf { state.showScanPay },
+                onRequest = if (state.showSendPay) onOpenProfile else null,
                 grouped = state.grouped,
                 hasSmsPermission = state.hasSmsPermission,
                 searchQuery = typedQuery,
@@ -483,8 +477,6 @@ fun TransactionListScreen(
                 availableSources = filterSources,
                 onSourceFilter = viewModel::setSourceFilter,
                 onOpenFilter = ::openFilter,
-                onAccountSelected = viewModel::setWalletAccount,
-                walletPick = walletPick,
                 searchEditor = searchEditor,
                 onQueryChange = viewModel::setSearchQuery,
                 searchOpen = searchOpen || typedQuery.isNotBlank(),
@@ -493,7 +485,6 @@ fun TransactionListScreen(
                 onClearSearch = ::closeSearch,
                 onSearch = { openSearch(0) },
                 onOpenSettings = onOpenSettings,
-                onOpenProfile = onOpenProfile,
                 onRequestSms = onRequestSms,
                 onOpenTransaction = { id ->
                     hideKeyboard()
@@ -503,7 +494,19 @@ fun TransactionListScreen(
                 onKey = { ch -> viewModel.setSearchQuery(searchEditor.insert(ch)) },
                 onBackspace = { viewModel.setSearchQuery(searchEditor.backspace()) },
                 onKeyboardDone = { closeSearch() },
-                middle = { HomeMiddle(middle, middleActions, Modifier.padding(horizontal = pageMargin)) }
+                middle = {
+                    HomeBoard(
+                        state = middle,
+                        actions = middleActions,
+                        balance = shownBalance,
+                        account = state.account,
+                        showFuliza = state.showFuliza,
+                        fulizaDue = state.fulizaDue,
+                        walletPick = walletPick,
+                        onAccountSelected = viewModel::setWalletAccount,
+                        modifier = Modifier.padding(horizontal = pageMargin)
+                    )
+                }
             )
         } else Column(modifier = Modifier.fillMaxSize()) {
             PullToRefreshBox(
@@ -531,55 +534,28 @@ fun TransactionListScreen(
                         horizontalPadding = pageMargin,
                         onSearch = { openSearch(txHeaderIndex) },
                         onOpenSettings = onOpenSettings,
-                        onScanPay = onScanPay.takeIf { state.showScanPay }
+                        onScanPay = onScanPay.takeIf { state.showScanPay },
+                        onRequest = if (state.showSendPay) onOpenProfile else null
                     )
                 }
                 item(key = "balance-actions") {
-                    if (window == WindowWidth.Medium) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = pageMargin),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(20.dp)
-                        ) {
-                            if (state.showSendPay) {
-                                WalletDeck(
-                                    balance = shownBalance,
-                                    account = state.account,
-                                    onAccountSelected = viewModel::setWalletAccount,
-                                    onOpenProfile = onOpenProfile,
-                                    modifier = Modifier.weight(1f),
-                                    showFuliza = state.showFuliza,
-                                    fulizaDue = state.fulizaDue,
-                                    walletPick = walletPick
-                                )
-                            }
-                            HomeMiddle(middle, middleActions, Modifier.weight(1f))
-                        }
-                    } else {
-                        if (state.showSendPay) {
-                            WalletDeck(
-                                balance = shownBalance,
-                                account = state.account,
-                                onAccountSelected = viewModel::setWalletAccount,
-                                onOpenProfile = onOpenProfile,
-                                modifier = Modifier.padding(horizontal = pageMargin),
-                                showFuliza = state.showFuliza,
-                                fulizaDue = state.fulizaDue,
-                                walletPick = walletPick
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                        }
-                        HomeMiddle(
-                            middle,
-                            middleActions,
-                            Modifier.padding(horizontal = pageMargin)
-                        )
-                    }
+                    HomeBoard(
+                        state = middle,
+                        actions = middleActions,
+                        balance = shownBalance,
+                        account = state.account,
+                        showFuliza = state.showFuliza,
+                        fulizaDue = state.fulizaDue,
+                        walletPick = walletPick,
+                        onAccountSelected = viewModel::setWalletAccount,
+                        modifier = Modifier.padding(horizontal = pageMargin)
+                    )
                     Spacer(modifier = Modifier.height(Space.gap))
                 }
 
                 transactionFeed(
                     account = state.account,
+                    sectionTitle = if (state.account == WalletAccount.FULIZA) "Fuliza" else "Recent Activity",
                     grouped = state.grouped,
                     hasSmsPermission = state.hasSmsPermission,
                     searchQuery = typedQuery,
@@ -681,12 +657,9 @@ private fun HomeExpandedPane(
     onRescan: () -> Unit,
     showingReceipt: Boolean,
     listState: LazyListState,
-    balance: Double?,
-    fulizaDue: LocalDate?,
     account: WalletAccount,
-    showFuliza: Boolean,
-    showSendPay: Boolean,
     onScanPay: (() -> Unit)?,
+    onRequest: (() -> Unit)?,
     grouped: List<DayGroup>,
     hasSmsPermission: Boolean,
     searchQuery: String,
@@ -697,8 +670,6 @@ private fun HomeExpandedPane(
     availableSources: List<MoneySource>,
     onSourceFilter: (MoneySource?) -> Unit,
     onOpenFilter: () -> Unit,
-    onAccountSelected: (WalletAccount) -> Unit,
-    walletPick: BalanceWalletPick,
     searchEditor: SheetTextEditor,
     onQueryChange: (String) -> Unit,
     searchOpen: Boolean,
@@ -707,7 +678,6 @@ private fun HomeExpandedPane(
     onClearSearch: () -> Unit,
     onSearch: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenProfile: () -> Unit,
     onRequestSms: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
     onKey: (String) -> Unit,
@@ -729,22 +699,10 @@ private fun HomeExpandedPane(
                 onSearch = onSearch,
                 onOpenSettings = onOpenSettings,
                 onScanPay = onScanPay,
+                onRequest = onRequest,
                 horizontalPadding = pageMargin,
                 bottomPadding = 16.dp
             )
-            if (showSendPay) {
-                WalletDeck(
-                    balance = balance,
-                    account = account,
-                    onAccountSelected = onAccountSelected,
-                    onOpenProfile = onOpenProfile,
-                    modifier = Modifier.padding(horizontal = pageMargin),
-                    showFuliza = showFuliza,
-                    fulizaDue = fulizaDue,
-                    walletPick = walletPick
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
             middle()
         }
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -768,6 +726,7 @@ private fun HomeExpandedPane(
                 ) {
                     transactionFeed(
                         account = account,
+                        sectionTitle = if (account == WalletAccount.FULIZA) "Fuliza" else "Recent Activity",
                         grouped = grouped,
                         hasSmsPermission = hasSmsPermission,
                         searchQuery = searchQuery,
@@ -819,6 +778,8 @@ private fun HomeBrandHeader(
     onOpenSettings: () -> Unit,
     /** Null hides Scan (outside Kenya M-Pesa). */
     onScanPay: (() -> Unit)? = null,
+    /** Your code: payments and socials someone can scan. Null hides it. */
+    onRequest: (() -> Unit)? = null,
     horizontalPadding: Dp = HomeMock.Margin,
     bottomPadding: Dp = HomeMock.HeaderBottom
 ) {
@@ -831,9 +792,34 @@ private fun HomeBrandHeader(
                 top = HomeMock.HeaderTop,
                 bottom = bottomPadding
             ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.End
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        if (onRequest != null) {
+            Row(
+                modifier = Modifier
+                    .height(HomeMock.HeaderIcon)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(SoftBlue)
+                    .clickable(role = Role.Button, onClickLabel = "Me", onClick = onRequest)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    Icons.Outlined.Person,
+                    contentDescription = null,
+                    tint = Ink,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    "Me",
+                    style = HomeType.rowTitle,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Ink
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
         if (onScanPay != null) {
             HeaderIconButton(
                 icon = Icons.Outlined.QrCodeScanner,
@@ -878,128 +864,11 @@ private fun HeaderIconButton(
     }
 }
 
-/** Wallet chips on the balance pill when more than one Settings MNO rail is active. */
-private data class BalanceWalletPick(
-    val wallets: List<MoneySource> = emptyList(),
+/** Wallet the balance card is showing, and the one Send and Pay will dial. */
+internal data class BalanceWalletPick(
     val cards: List<WalletCardUi> = emptyList(),
     val selected: MoneySource? = null,
     /** Source Send & Pay dial when a SIM is linked. */
     val dialWallet: MoneySource? = null,
     val onSelect: (MoneySource) -> Unit = {}
 )
-
-@Composable
-private fun WalletDeck(
-    balance: Double?,
-    account: WalletAccount,
-    onAccountSelected: (WalletAccount) -> Unit,
-    onOpenProfile: () -> Unit,
-    modifier: Modifier = Modifier,
-    showFuliza: Boolean = true,
-    fulizaDue: LocalDate? = null,
-    walletPick: BalanceWalletPick = BalanceWalletPick()
-) {
-    val front = walletPick.cards.firstOrNull { it.source == walletPick.selected }
-        ?: walletPick.cards.firstOrNull()
-    // M-Pesa's back is Fuliza (flipping switches the ledger); other wallets flip to line details.
-    val fulizaBack = showFuliza && front?.source == MoneySource.MPESA
-    var detailsFlipped by remember(front?.source) { mutableStateOf(false) }
-    val flipped = if (fulizaBack) account == WalletAccount.FULIZA else detailsFlipped
-    val prefs = (LocalContext.current.applicationContext as LipaBillApp).securePreferences
-    var showDeckHint by remember { mutableStateOf(!prefs.walletDeckHintSeen) }
-    DisposableEffect(Unit) {
-        onDispose {
-            if (showDeckHint) prefs.walletDeckHintSeen = true
-        }
-    }
-    WalletCardStack(
-        cards = walletPick.cards,
-        selected = walletPick.selected,
-        flipped = flipped,
-        onSelect = walletPick.onSelect,
-        onFlip = {
-            if (fulizaBack) {
-                onAccountSelected(if (account == WalletAccount.FULIZA) WalletAccount.MPESA else WalletAccount.FULIZA)
-            } else {
-                detailsFlipped = !detailsFlipped
-            }
-            if (showDeckHint) {
-                prefs.walletDeckHintSeen = true
-                showDeckHint = false
-            }
-        },
-        onOpenRequest = onOpenProfile,
-        flipHint = when {
-            !showDeckHint -> ""
-            !fulizaBack -> "Tilt, tap to flip"
-            flipped -> "Tilt, tap for M-PESA"
-            else -> "Tilt, tap for Fuliza"
-        },
-        modifier = modifier
-    ) { card, ink ->
-        if (fulizaBack) {
-            Text(
-                text = "FULIZA",
-                color = ink.highlight,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
-            )
-            Text(text = "Overdraft on M-PESA", color = ink.secondary, fontSize = 12.sp)
-            Spacer(modifier = Modifier.weight(1f))
-            CardLabel("OUTSTANDING", ink)
-            BalanceAmountRow(
-                balance = balance,
-                amountStyle = HomeType.cardBalance,
-                contentColor = ink.primary,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = if (fulizaDue != null && (balance ?: 0.0) > 0.0) {
-                    fulizaDueCopy(fulizaDue, LocalDate.now()).replaceFirstChar { it.uppercase() } +
-                        " · daily charges since then aren't included"
-                } else {
-                    "Nothing owed on Fuliza"
-                },
-                color = ink.muted,
-                fontSize = 11.sp,
-                maxLines = 2
-            )
-        } else {
-            Text(
-                text = card.source.label.uppercase(),
-                color = ink.highlight,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 2.sp
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            CardLabel("LINE", ink)
-            Text(
-                text = card.lineLabel ?: "Allow phone access to see this line",
-                color = ink.primary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            card.lastDigits?.let {
-                Text(text = "Number ending $it", color = ink.secondary, fontSize = 12.sp)
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = when {
-                    card.source != walletPick.selected ->
-                        "Swipe to make this your Send & Pay wallet"
-                    card.source == walletPick.dialWallet ->
-                        "Send & Pay use this wallet"
-                    card.lineLabel == null ->
-                        "Balance only. Allow phone access to pay from this line"
-                    else ->
-                        "Balance only — Send & Pay still on ${walletPick.dialWallet?.label ?: "another line"}"
-                },
-                color = ink.muted,
-                fontSize = 11.sp
-            )
-        }
-    }
-}
