@@ -3,6 +3,7 @@ package com.lipabill.app.ui.analytics
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,6 +54,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +75,9 @@ import com.lipabill.app.ui.components.txAmountColor
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.ActionMetrics
+import com.lipabill.app.ui.theme.ActionPay
+import com.lipabill.app.ui.theme.ActionTickets
+import com.lipabill.app.ui.theme.BrandNavy
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Expense
@@ -98,6 +105,7 @@ import com.lipabill.app.viewmodel.DayFlow
 import com.lipabill.app.viewmodel.FeeSummary
 import com.lipabill.app.viewmodel.InsightBadge
 import com.lipabill.app.viewmodel.InsightChallenge
+import com.lipabill.app.viewmodel.LedgerSignal
 import com.lipabill.app.viewmodel.PeriodBar
 import com.lipabill.app.viewmodel.PulseCell
 import com.lipabill.app.viewmodel.RegularPayee
@@ -562,6 +570,77 @@ internal fun Pill(text: String) {
 // endregion
 
 // region Tip and challenge
+
+private val ReadingFills = listOf(ActionPay, ActionMetrics, ActionTickets, Color(0xFFF6F0E6))
+
+/**
+ * Readings sit on the canvas as separate notes, not as another white card.
+ * An empty note stays up so the section is there even when no rule matched.
+ */
+@Composable
+internal fun ReadingsStrip(signals: List<LedgerSignal>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "READINGS",
+            style = HomeType.caption,
+            color = Mute,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+            modifier = Modifier.padding(start = 16.dp)
+        )
+        if (signals.isEmpty()) {
+            ReadingNote(
+                title = "Nothing to flag",
+                detail = "Nothing in the messages needs a note.",
+                fill = SoftBlue,
+                onFill = Ink,
+                detailColor = Mute
+            )
+        } else {
+            signals.forEachIndexed { index, signal ->
+                ReadingNote(
+                    title = signal.title,
+                    detail = signal.detail,
+                    fill = ReadingFills[index % ReadingFills.size],
+                    onFill = BrandNavy,
+                    detailColor = BrandNavy.copy(alpha = 0.72f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReadingNote(
+    title: String,
+    detail: String,
+    fill: Color,
+    onFill: Color,
+    detailColor: Color
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(fill)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            title,
+            style = HomeType.body,
+            color = onFill,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.recordingPrivacyCover()
+        )
+        Text(
+            detail,
+            style = HomeType.caption,
+            color = detailColor,
+            modifier = Modifier.recordingPrivacyCover()
+        )
+    }
+}
 
 @Composable
 internal fun FeeTipCard(withdrawCount: Int, withdrawFees: Double, onSee: () -> Unit) {
@@ -1401,11 +1480,12 @@ internal fun WhereItWentCard(
     onOpenTransactions: () -> Unit
 ) {
     if (rows.isEmpty()) return
-    val max = rows.maxOf { it.total }.takeIf { it > 0.0 } ?: 1.0
-    InsightCard(title = "Where it went", caption = "Tap a row to see those transactions") {
+    val total = rows.sumOf { it.total }.takeIf { it > 0.0 } ?: 1.0
+    InsightCard(title = "Where it went", caption = "Share of what went out. Tap a row to see those transactions") {
         rows.forEach { row ->
             val on = row.type == selected
             val dimmed = selected != null && !on
+            val share = (row.total / total).coerceIn(0.0, 1.0)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1414,18 +1494,31 @@ internal fun WhereItWentCard(
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         plainTypeLabel(row.type, row.label),
                         style = HomeType.label,
                         color = if (dimmed) Mute else Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "${(share * 100).roundToInt()}%",
+                        style = HomeType.label,
+                        color = Mute,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier.width(40.dp)
                     )
                     Text(
                         formatKsh(row.total),
                         style = HomeType.label,
                         fontWeight = FontWeight.Bold,
-                        color = if (dimmed) Mute else Ink
+                        color = if (dimmed) Mute else Ink,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.width(108.dp)
                     )
                 }
                 Box(
@@ -1437,7 +1530,7 @@ internal fun WhereItWentCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth((row.total / max).toFloat().coerceIn(0f, 1f))
+                            .fillMaxWidth(share.toFloat())
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(5.dp))
                             .background(if (dimmed) LabelBlue else Accent)
@@ -1462,6 +1555,105 @@ internal fun plainTypeLabel(type: TransactionType, fallback: String): String = w
     TransactionType.AIRTIME -> "Airtime and bundles"
     TransactionType.SAVINGS -> "Savings"
     else -> fallback
+}
+
+@Composable
+internal fun SpendSplitCard(people: Double, businesses: Double) {
+    val total = people + businesses
+    if (total <= 0.0 || people <= 0.0 || businesses <= 0.0) return
+    val peopleShare = people / total
+    val biggerPeople = people >= businesses
+    val biggerPct = ((if (biggerPeople) peopleShare else 1.0 - peopleShare) * 100).roundToInt()
+    InsightCard(title = "People and shops", caption = "Share of what went out") {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .recordingPrivacyCover(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            val shopColor = Income
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(96.dp)) {
+                ComposeCanvas(Modifier.fillMaxSize().padding(4.dp)) {
+                    val stroke = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Butt)
+                    val peopleSweep = (peopleShare * 360.0).toFloat()
+                    val gap = if (peopleSweep in 28f..332f) 4f else 0f
+                    drawArc(
+                        color = BrandNavy,
+                        startAngle = -90f,
+                        sweepAngle = (peopleSweep - gap).coerceAtLeast(1f),
+                        useCenter = false,
+                        style = stroke
+                    )
+                    drawArc(
+                        color = shopColor,
+                        startAngle = -90f + peopleSweep,
+                        sweepAngle = (360f - peopleSweep - gap).coerceAtLeast(1f),
+                        useCenter = false,
+                        style = stroke
+                    )
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "$biggerPct%",
+                        style = HomeType.rowTitle,
+                        color = Ink,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (biggerPeople) "people" else "shops",
+                        style = HomeType.caption,
+                        color = Mute
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SplitLine("People", people, peopleShare, BrandNavy)
+                SplitLine("Shops", businesses, 1.0 - peopleShare, Income)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitLine(label: String, amount: Double, share: Double, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+        Text(
+            label,
+            style = HomeType.label,
+            color = Ink,
+            maxLines = 1,
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .weight(1f)
+        )
+        Text(
+            "${(share * 100).roundToInt()}%",
+            style = HomeType.caption,
+            color = Mute,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(40.dp)
+        )
+        Text(
+            formatKsh(amount),
+            style = HomeType.label,
+            fontWeight = FontWeight.Bold,
+            color = Ink,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.width(108.dp)
+        )
+    }
 }
 
 @Composable

@@ -685,7 +685,7 @@ fun PayProfileScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                text = "Request",
+                                text = "Me",
                                 style = HomeType.greeting,
                                 color = Ink,
                                 textAlign = TextAlign.Center

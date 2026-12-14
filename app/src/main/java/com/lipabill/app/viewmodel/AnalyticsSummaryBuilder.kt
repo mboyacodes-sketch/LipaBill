@@ -1,5 +1,6 @@
 package com.lipabill.app.viewmodel
 
+import com.lipabill.app.data.model.ActiveRegion
 import com.lipabill.app.data.model.MpesaTransaction
 import com.lipabill.app.data.model.localDate
 import com.lipabill.app.engage.RecurringChoice
@@ -280,7 +281,9 @@ internal fun buildAnalyticsSummary(
         } else {
             emptyList()
         },
-        potentialRecurring = potentialRecurring
+        potentialRecurring = potentialRecurring,
+        signals = if (mpesa) ledgerSignals(txs, ActiveRegion.current, today, zone, regulars) else emptyList(),
+        railSignals = if (mpesa) railSignals(txs, ActiveRegion.current, today, zone) else emptyList()
     )
 }
 

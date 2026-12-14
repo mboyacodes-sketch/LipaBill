@@ -25,6 +25,9 @@ fun wrapShareText(
         if (cards.fees > 0.0) append(" · Fees ${formatKsh(cards.fees)}")
         append(".")
     }
+    cards.halfLife?.let {
+        append("\nHalf of the largest inflow was spent in ${formatWrapDays(it.halfDays)} days.")
+    }
     if (!hideNames) {
         cards.topSpots.firstOrNull()?.let { append("\nTop spot: ${it.name}.") }
         cards.topPeople.firstOrNull()?.let { append("\nSent most to: ${it.name}.") }

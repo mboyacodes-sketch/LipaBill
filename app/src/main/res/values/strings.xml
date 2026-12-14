@@ -87,7 +87,7 @@
     <string name="habits_next_level">Next: %1$s</string>
     <string name="habits_stat_streak">week streak</string>
     <string name="habits_stat_quiet">quiet days</string>
-    <string name="habits_stat_fees">KSh fees dodged</string>
+    <string name="habits_stat_fees">Fees dodged</string>
     <string name="habits_now_playing">Now playing</string>
     <string name="habits_all_challenges">All challenges</string>
     <string name="habits_noticed">LipaBill noticed</string>
@@ -172,7 +172,6 @@
     <string name="diy_days">%1$d days</string>
     <string name="diy_under">under</string>
     <string name="diy_for">for</string>
-    <string name="diy_cap">KSh %1$s</string>
     <string name="teach_title">Teach LipaBill</string>
     <string name="teach_body">What is %1$s for you? +%2$d points</string>
     <string name="teach_groceries">Groceries</string>

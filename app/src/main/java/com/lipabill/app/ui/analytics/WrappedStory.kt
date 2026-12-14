@@ -68,7 +68,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.lipabill.app.ui.LipaPillButton
 import com.lipabill.app.ui.theme.HomeType
-import com.lipabill.app.ui.util.formatKsh
+import com.lipabill.app.ui.util.formatWholeMoney
+import com.lipabill.app.ui.util.moneySymbol
 import com.lipabill.app.viewmodel.WrapCards
 import com.lipabill.app.viewmodel.wrapShareText
 import java.io.File
@@ -112,17 +113,18 @@ internal fun WrapCards.periodName(): String = when {
 internal fun WrapCards.periodLong(): String =
     if (isWholeMonth()) "${periodName()} ${from.year}" else periodName()
 
-private const val MASK = "KSh ••••"
-
-/** KSh figures, or the mask when amounts are hidden. */
+/** Whole-unit figures in the active region's symbol, or a mask when amounts are hidden. */
 internal class WrapMoney(private val show: Boolean) {
-    fun full(v: Double) = if (show) formatKsh(v) else MASK
+    private val symbol = moneySymbol()
+    private val mask = "$symbol ••••"
 
-    /** KSh 950, KSh 17,610, KSh 176K, KSh 1.7M — as the reference writes them. */
-    fun short(v: Double): String = if (!show) MASK else when {
-        abs(v) >= 1_000_000 -> "KSh " + String.format(Locale.US, "%.1fM", v / 1_000_000).replace(".0M", "M")
-        abs(v) >= 100_000 -> "KSh ${(v / 1000).roundToInt()}K"
-        else -> formatKsh(v)
+    fun full(v: Double) = if (show) formatWholeMoney(v) else mask
+
+    /** 950, 17,610, 176K, 1.7M, with the region symbol in front. */
+    fun short(v: Double): String = if (!show) mask else when {
+        abs(v) >= 1_000_000 -> "$symbol " + String.format(Locale.US, "%.1fM", v / 1_000_000).replace(".0M", "M")
+        abs(v) >= 100_000 -> "$symbol ${(v / 1000).roundToInt()}K"
+        else -> formatWholeMoney(v)
     }
 }
 

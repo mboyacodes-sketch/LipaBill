@@ -294,6 +294,27 @@ fun MetricsScreen(
                 fulizaDue = state.fulizaDue
             )
 
+            if (shown >= 1 && stats.hasLedger && mpesa &&
+                stats.peopleSpendTotal > 0.0 && stats.businessSpendTotal > 0.0
+            ) {
+                SpendSplitCard(
+                    people = stats.peopleSpendTotal,
+                    businesses = stats.businessSpendTotal
+                )
+            }
+
+            if (shown >= 1 && stats.hasLedger) {
+                RhythmCard(
+                    stats = stats,
+                    fuliza = !mpesa,
+                    onMonthChange = viewModel::setAnalyticsMonth
+                )
+            }
+
+            if (shown >= 1 && stats.hasLedger && mpesa) {
+                ReadingsStrip(signals = (stats.railSignals + stats.signals).take(4))
+            }
+
             if (shown >= 1 && stats.hasLedger && mpesa) {
                 PlanCard(
                     plan = plan,
@@ -346,14 +367,6 @@ fun MetricsScreen(
                     checkInDone = engage.checkInDone,
                     onOpenBreakPayment = onOpenBreakPayment,
                     onDismissCompleted = viewModel::acknowledgeCompletedChallenge
-                )
-            }
-
-            if (shown >= 6 && stats.hasLedger) {
-                RhythmCard(
-                    stats = stats,
-                    fuliza = !mpesa,
-                    onMonthChange = viewModel::setAnalyticsMonth
                 )
             }
 

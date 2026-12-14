@@ -3,10 +3,12 @@ package com.lipabill.app.viewmodel
 import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.model.TransactionType.BUY_GOODS
+import com.lipabill.app.data.model.TransactionType.DEPOSIT
 import com.lipabill.app.data.model.TransactionType.FULIZA
 import com.lipabill.app.data.model.TransactionType.PAYBILL
 import com.lipabill.app.data.model.TransactionType.RECEIVED
 import com.lipabill.app.data.model.TransactionType.REVERSED
+import com.lipabill.app.data.model.TransactionType.SAVINGS
 import com.lipabill.app.data.model.TransactionType.SENT
 import com.lipabill.app.testTransaction
 import java.time.DayOfWeek
@@ -31,10 +33,11 @@ class WrapCardsTest {
         hour: Int = 12,
         phone: String? = null,
         source: MoneySource = MoneySource.MPESA,
+        balance: Double? = null,
         code: String = "W${n++}"
     ) = testTransaction(
         code = code, type = type, amount = amount, counterpartyName = name, counterpartyPhone = phone,
-        cost = cost, source = source,
+        cost = cost, source = source, balance = balance,
         timestampMillis = LocalDate.parse(date).atTime(hour, 0).toInstant(zone).toEpochMilli()
     )
 
@@ -254,5 +257,159 @@ class WrapCardsTest {
         assertEquals(184, c.coveredDays) // 1 May .. 31 Oct
         assertEquals(12, c.bars.size)
         assertEquals(3, c.txnCount)
+    }
+
+    @Test
+    fun octoberDoesNotInventPaydayFacts() {
+        val c = buildWrapCards(oct1, oct31, october(), emptyMap(), zone)!!
+        assertNull(c.halfLife)
+        assertNull(c.monthShape)
+        assertNull(c.clock)
+        assertNull(c.monthsOutAhead)
+        assertEquals(33, c.peopleShare)
+        assertEquals(1, c.inflowRails)
+        assertFalse(c.savedAndBorrowed)
+        assertEquals(
+            listOf("33% of what went out went to people.", "27 days nothing went out."),
+            wrapPatternLines(c)
+        )
+    }
+
+    @Test
+    fun halfOfALargeInflow() {
+        val spends = (2..17).map { day ->
+            tx("2026-10-%02d".format(day), 5_000.0, "NAIVAS", hour = 8, cost = 0.0)
+        }
+        val ledger = listOf(tx("2026-10-01", 80_000.0, "ACME LTD", type = RECEIVED, hour = 8)) + spends
+        val half = buildWrapCards(oct1, oct31, ledger, emptyMap(), zone)!!.halfLife!!
+        assertEquals(80_000.0, half.inflow, 0.01)
+        assertEquals(LocalDate.parse("2026-10-01"), half.inflowDay)
+        assertEquals(8.0, half.halfDays, 0.01)
+        assertEquals(12.0, half.threeQuarterDays!!, 0.01)
+        val text = wrapShareText(
+            buildWrapCards(oct1, oct31, ledger, emptyMap(), zone)!!,
+            "October 2026", "Everyday", showAmounts = false, hideNames = true
+        )
+        assertTrue(text.contains("Half of the largest inflow was spent in 8 days."))
+        assertFalse(text.contains("KSh"))
+        assertFalse(text.contains("ACME"))
+    }
+
+    @Test
+    fun halfLifeStaysHiddenWhenTheSignalIsWeak() {
+        val sameDay = listOf(
+            tx("2026-10-01", 80_000.0, "ACME LTD", type = RECEIVED, hour = 8),
+            tx("2026-10-01", 50_000.0, "NAIVAS", hour = 18, cost = 0.0)
+        )
+        assertNull(buildWrapCards(oct1, oct31, sameDay, emptyMap(), zone)!!.halfLife)
+
+        val similar = listOf(
+            tx("2026-10-01", 10_000.0, "ACME", type = RECEIVED, hour = 8),
+            tx("2026-10-02", 9_000.0, "OTHER", type = RECEIVED, hour = 8),
+            tx("2026-10-03", 8_000.0, "THIRD", type = RECEIVED, hour = 8),
+            tx("2026-10-10", 6_000.0, "NAIVAS", cost = 0.0)
+        )
+        assertNull(buildWrapCards(oct1, oct31, similar, emptyMap(), zone)!!.halfLife)
+
+        val savings = listOf(
+            tx("2026-10-01", 50_000.0, "M-Shwari Deposit", type = DEPOSIT, hour = 8),
+            tx("2026-10-10", 30_000.0, "NAIVAS", cost = 0.0)
+        )
+        assertNull(buildWrapCards(oct1, oct31, savings, emptyMap(), zone)!!.halfLife)
+    }
+
+    @Test
+    fun lowestBalanceDayAgainstPayday() {
+        val ledger = listOf(
+            tx("2026-10-01", 50_000.0, "ACME LTD", type = RECEIVED, hour = 8, balance = 50_000.0),
+            tx("2026-10-13", 2_000.0, "NAIVAS", balance = 800.0, cost = 0.0),
+            tx("2026-10-15", 500.0, "Fuliza", type = FULIZA, balance = 10.0),
+            tx("2026-10-20", 500.0, "JAVA HOUSE", balance = 4_000.0, cost = 0.0)
+        )
+        val shape = buildWrapCards(oct1, oct31, ledger, emptyMap(), zone)!!.monthShape!!
+        assertEquals(1, shape.payday)
+        assertEquals(13, shape.lowestDay)
+        assertEquals(800.0, shape.lowestBalance, 0.01)
+        assertFalse(shape.usual)
+
+        val sameDay = listOf(
+            tx("2026-10-05", 10_000.0, "ACME LTD", type = RECEIVED, balance = 100.0),
+            tx("2026-10-08", 100.0, "NAIVAS", balance = 500.0, cost = 0.0)
+        )
+        assertNull(buildWrapCards(oct1, oct31, sameDay, emptyMap(), zone)!!.monthShape)
+    }
+
+    @Test
+    fun usualPaydayAcrossMonths() {
+        fun month(month: String) = listOf(
+            tx("$month-25", 500.0, "NAIVAS", balance = 400.0, cost = 0.0),
+            tx("$month-26", 80_000.0, "ACME LTD", type = RECEIVED, balance = 80_000.0),
+            tx("$month-28", 1_000.0, "JAVA HOUSE", balance = 5_000.0, cost = 0.0)
+        )
+        val ledger = month("2026-03") + month("2026-04")
+        val shape = buildWrapCards(
+            LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), ledger, emptyMap(), zone
+        )!!.monthShape!!
+        assertEquals(26, shape.payday)
+        assertEquals(25, shape.lowestDay)
+        assertEquals(400.0, shape.lowestBalance, 0.01)
+        assertTrue(shape.usual)
+    }
+
+    @Test
+    fun saturdayMorningStandsOut() {
+        val saturdays = listOf(3, 10, 17, 24, 31).flatMap { day ->
+            listOf(
+                tx("2026-10-%02d".format(day), 2_000.0, "NAIVAS", hour = 9, cost = 0.0),
+                tx("2026-10-%02d".format(day), 2_000.0, "JAVA HOUSE", hour = 9, cost = 0.0)
+            )
+        }
+        val other = listOf(
+            tx("2026-10-01", 100.0, "SHELL", hour = 14, cost = 0.0),
+            tx("2026-10-08", 100.0, "SHELL", hour = 14, cost = 0.0)
+        )
+        val clock = buildWrapCards(oct1, oct31, saturdays + other, emptyMap(), zone)!!.clock!!
+        assertEquals(DayOfWeek.SATURDAY, clock.weekday)
+        assertEquals(DayPart.MORNING, clock.part)
+        assertEquals(10, clock.counts[clockIndex(DayOfWeek.SATURDAY, DayPart.MORNING)])
+        assertTrue(clock.weekendShare!! > 0.9)
+
+        val spread = (1..8).map { day ->
+            tx("2026-10-%02d".format(day), 100.0, "SHOP $day", hour = 9 + day, cost = 0.0)
+        }
+        assertNull(buildWrapCards(oct1, oct31, spread, emptyMap(), zone)!!.clock)
+    }
+
+    @Test
+    fun monthsWhereOutBeatIn() {
+        val ledger = listOf(
+            tx("2026-03-10", 5_000.0, "ACME LTD", type = RECEIVED),
+            tx("2026-03-11", 1_000.0, "NAIVAS", cost = 0.0),
+            tx("2026-05-10", 100.0, "ACME LTD", type = RECEIVED),
+            tx("2026-05-11", 4_000.0, "NAIVAS", cost = 0.0),
+            tx("2026-11-10", 700.0, "NAIVAS", cost = 0.0)
+        )
+        val c = buildWrapCards(LocalDate.parse("2026-01-01"), LocalDate.parse("2026-12-31"), ledger, emptyMap(), zone)!!
+        assertEquals(2 to 3, c.monthsOutAhead)
+    }
+
+    @Test
+    fun patternsFromRailsAndSavings() {
+        val rails = listOf(
+            tx("2026-10-01", 10_000.0, "ACME LTD", type = RECEIVED),
+            tx("2026-10-02", 20_000.0, "SALARY", type = RECEIVED, source = MoneySource.KCB),
+            tx("2026-10-03", 500.0, "NAIVAS", cost = 0.0)
+        )
+        val railsCards = buildWrapCards(oct1, oct31, rails, emptyMap(), zone)!!
+        assertEquals(2, railsCards.inflowRails)
+        assertNull(railsCards.halfLife)
+
+        val both = listOf(
+            tx("2026-10-01", 10_000.0, "ACME LTD", type = RECEIVED),
+            tx("2026-10-05", 1_000.0, "M-Shwari", type = SAVINGS),
+            tx("2026-10-06", 500.0, "Fuliza", type = FULIZA),
+            tx("2026-10-08", 200.0, "NAIVAS", cost = 0.0)
+        )
+        assertTrue(buildWrapCards(oct1, oct31, both, emptyMap(), zone)!!.savedAndBorrowed)
     }
 }

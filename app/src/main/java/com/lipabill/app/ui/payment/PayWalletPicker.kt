@@ -50,21 +50,14 @@ import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.SoftBlue
-import com.lipabill.app.ui.util.formatKsh
+import com.lipabill.app.ui.util.formatWholeMoney
 import com.lipabill.app.ussd.PaymentWallet
 import com.lipabill.app.ussd.SimLine
-import java.text.NumberFormat
-import java.util.Locale
 
 private val FromCardShape = RoundedCornerShape(18.dp)
 
-/** Whole-unit money in the sheet header's style: "KSh 12,340" in Kenya, else the region symbol. */
-private fun walletMoney(region: AppRegion, amount: Double): String =
-    if (region == AppRegion.KENYA) {
-        formatKsh(amount)
-    } else {
-        "${region.currencySymbol} " + NumberFormat.getIntegerInstance(Locale.US).format(Math.round(amount))
-    }
+/** Whole-unit money in the sheet header: "KSh 12,340" in Kenya, else the region symbol. */
+private fun walletMoney(region: AppRegion, amount: Double): String = formatWholeMoney(amount, region)
 
 /** "KSh 12,340 available" for [source], or null before that wallet has sent a balance SMS. */
 private fun availableLine(region: AppRegion, source: MoneySource?, balances: Map<MoneySource, Double>): String? {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,8 +34,12 @@ import com.lipabill.app.R
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.viewmodel.CounterpartySpend
+import com.lipabill.app.viewmodel.DayPart
 import com.lipabill.app.viewmodel.WrapCards
 import com.lipabill.app.viewmodel.WrapPersonality
+import com.lipabill.app.viewmodel.clockIndex
+import com.lipabill.app.viewmodel.formatWrapDays
+import com.lipabill.app.viewmodel.wrapPatternLines
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
@@ -56,6 +61,7 @@ internal object WrapPalette {
     val Lavender = Color(0xFFE8DCF5)
     val Rose = Color(0xFFF5DCDC)
     val Cream = Color(0xFFF3E9C8)
+    val Paper = Color(0xFFF6F0E6)
     val LabelBlue = Color(0xFF9BB0C9)
     /** Text on pastel cards (the app's ink). */
     val Ink = Color(0xFF111827)
@@ -69,8 +75,12 @@ internal enum class WrapCardKind(val title: String) {
     INTRO("Intro"),
     NUMBERS("By the numbers"),
     FLOW("The flow"),
+    HALFLIFE("How long it lasted"),
+    SHAPE("The shape of the month"),
     FEES("The quiet cost"),
     FULIZA("Fuliza"),
+    CLOCK("The money clock"),
+    PATTERNS("Patterns"),
     PEOPLE("Your people"),
     SPOTS("Your top spots"),
     RHYTHM("Your rhythm"),
@@ -82,8 +92,12 @@ internal fun wrapKinds(c: WrapCards): List<WrapCardKind> = buildList {
     add(WrapCardKind.INTRO)
     add(WrapCardKind.NUMBERS)
     if (c.broughtForward > 0.0 || c.moneyIn > 0.0 || c.moneyOut > 0.0) add(WrapCardKind.FLOW)
+    if (c.halfLife != null) add(WrapCardKind.HALFLIFE)
+    if (c.monthShape != null) add(WrapCardKind.SHAPE)
     if (c.fees > 0.0) add(WrapCardKind.FEES)
     if (c.fuliza != null) add(WrapCardKind.FULIZA)
+    if (c.clock != null) add(WrapCardKind.CLOCK)
+    if (wrapPatternLines(c).isNotEmpty()) add(WrapCardKind.PATTERNS)
     if (c.topPeople.isNotEmpty()) add(WrapCardKind.PEOPLE)
     if (c.topSpots.isNotEmpty()) add(WrapCardKind.SPOTS)
     if (c.bars.isNotEmpty()) add(WrapCardKind.RHYTHM)
@@ -103,11 +117,12 @@ internal fun shareKinds(c: WrapCards): List<WrapCardKind> = buildList {
 internal fun backgroundOf(kind: WrapCardKind): Color = when (kind) {
     WrapCardKind.SUMMARY, WrapCardKind.INTRO, WrapCardKind.SPOTS -> WrapPalette.Navy
     WrapCardKind.FLOW, WrapCardKind.PERSONALITY -> WrapPalette.NavyDeep
-    WrapCardKind.NUMBERS -> WrapPalette.Blue
+    WrapCardKind.NUMBERS, WrapCardKind.CLOCK -> WrapPalette.Blue
+    WrapCardKind.HALFLIFE, WrapCardKind.PEOPLE -> WrapPalette.Mint
+    WrapCardKind.SHAPE -> WrapPalette.Paper
     WrapCardKind.FEES -> WrapPalette.Rose
     WrapCardKind.FULIZA -> WrapPalette.Cream
-    WrapCardKind.PEOPLE -> WrapPalette.Mint
-    WrapCardKind.RHYTHM -> WrapPalette.Lavender
+    WrapCardKind.PATTERNS, WrapCardKind.RHYTHM -> WrapPalette.Lavender
 }
 
 /** True for the navy cards (white text); pastel cards use ink. */
@@ -190,6 +205,8 @@ internal fun WrapCardContent(
             }
             WrapCardKind.NUMBERS -> NumbersBody(cards, ink, muted)
             WrapCardKind.FLOW -> FlowBody(cards, money, muted)
+            WrapCardKind.HALFLIFE -> cards.halfLife?.let { HalfLifeBody(it, money, ink) }
+            WrapCardKind.SHAPE -> cards.monthShape?.let { ShapeBody(it, money, ink) }
             WrapCardKind.FEES -> {
                 Spacer(Modifier.weight(1f))
                 WrapBig("Transaction charges took", ink, 30.sp)
@@ -209,6 +226,8 @@ internal fun WrapCardContent(
                 WrapBig("${f?.count ?: 0}×", ink, 56.sp)
                 if (f != null) Body("borrowing ${money.full(f.total)} in total. Average top-up: ${money.full(f.average)}.", ink)
             }
+            WrapCardKind.CLOCK -> cards.clock?.let { ClockBody(it, ink) }
+            WrapCardKind.PATTERNS -> PatternsBody(cards, ink)
             WrapCardKind.PEOPLE -> RankedBody("Most of your send money went to", cards.topPeople, "transfer", ink, ink, money, if (hideNames) "Person" else null)
             WrapCardKind.SPOTS -> RankedBody("Where you paid most", cards.topSpots, "payment", ink, WrapPalette.Accent, money, if (hideNames) "Shop" else null)
             WrapCardKind.RHYTHM -> RhythmBody(cards, money, hideNames)
@@ -248,6 +267,7 @@ private fun ColumnScope.SummaryBody(c: WrapCards, money: WrapMoney, hideNames: B
     }
     Line("Transactions", "%,d".format(c.txnCount))
     Line("Charges paid", money.full(c.fees))
+    c.halfLife?.let { Line("Half spent in", "${formatWrapDays(it.halfDays)} days") }
     c.fuliza?.let { Line("Fuliza", "${it.count}×") }
     c.topSpots.firstOrNull()?.let { Line("Top spot", if (hideNames) "Shop 1" else it.name, !hideNames) }
     c.topPeople.firstOrNull()?.let { Line("Top person", if (hideNames) "Person 1" else it.name, !hideNames) }
@@ -333,9 +353,121 @@ private fun ColumnScope.FlowBody(c: WrapCards, money: WrapMoney, muted: Color) {
                     }
                 }
             )
+            c.monthsOutAhead?.let { (ahead, total) ->
+                append(" ")
+                append(
+                    if (ahead == total) "In all $total months with activity, more went out than came in."
+                    else "In $ahead of $total months, more went out than came in."
+                )
+            }
         },
         muted
     )
+}
+
+private fun ordinal(day: Int): String {
+    val suffix = if (day % 100 in 11..13) "th" else when (day % 10) {
+        1 -> "st"
+        2 -> "nd"
+        3 -> "rd"
+        else -> "th"
+    }
+    return "$day$suffix"
+}
+
+@Composable
+private fun ColumnScope.HalfLifeBody(h: WrapCards.HalfLife, money: WrapMoney, ink: Color) {
+    Spacer(Modifier.weight(1f))
+    WrapBig("Half gone in ${formatWrapDays(h.halfDays)} days.", ink, 34.sp)
+    Body("The largest inflow was ${money.full(h.inflow)} on ${h.inflowDay.format(WrapDayMonth)}.", ink)
+    h.threeQuarterDays?.let {
+        Body("Three quarters of it was gone in ${formatWrapDays(it)} days.", ink)
+    }
+    Body("Counted from the payments after that inflow.", ink.copy(alpha = 0.75f), 13.sp)
+    Spacer(Modifier.height(16.dp))
+    val scale = maxOf(h.halfDays, h.threeQuarterDays ?: h.halfDays) * 1.25
+    Box(Modifier.fillMaxWidth().height(36.dp)) {
+        Box(
+            Modifier.align(Alignment.CenterStart).fillMaxWidth().height(6.dp)
+                .clip(CircleShape).background(ink.copy(alpha = 0.18f))
+        )
+        HalfMark(h.halfDays / scale, "half", ink)
+        h.threeQuarterDays?.let { HalfMark(it / scale, "3/4", ink) }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.HalfMark(fraction: Double, label: String, ink: Color) {
+    Column(
+        Modifier.fillMaxHeight().fillMaxWidth(fraction.toFloat().coerceIn(0.12f, 0.92f)),
+        horizontalAlignment = Alignment.End
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(ink))
+        Text(label, color = ink, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ColumnScope.ShapeBody(s: WrapCards.MonthShape, money: WrapMoney, ink: Color) {
+    val paid = ordinal(s.payday)
+    val low = ordinal(s.lowestDay)
+    Spacer(Modifier.weight(1f))
+    if (s.usual) {
+        WrapBig("Payday is usually the $paid.", ink, 32.sp)
+        WrapBig("The low is usually the $low.", ink, 28.sp)
+    } else {
+        WrapBig("Paid on the $paid.", ink, 36.sp)
+        WrapBig("Lowest on the $low.", ink, 32.sp)
+    }
+    Body("The lowest balance the messages reported was ${money.full(s.lowestBalance)}.", ink)
+}
+
+@Composable
+private fun ColumnScope.ClockBody(clock: WrapCards.MoneyClock, ink: Color) {
+    val day = clock.weekday.getDisplayName(TextStyle.FULL, Locale.UK)
+    WrapBig("$day ${clock.part.label}.", ink, 34.sp)
+    Body("More money went out then than at any other time of day.", ink)
+    clock.weekendShare?.let {
+        Body("${(it * 100).toInt()}% of what went out landed on Saturday or Sunday.", ink)
+    }
+    Spacer(Modifier.weight(1f))
+    val maxCount = clock.counts.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val letters = listOf("M", "T", "W", "T", "F", "S", "S")
+    Row(Modifier.fillMaxWidth().padding(start = 72.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        letters.forEach { Text(it, color = ink.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+    }
+    DayPart.entries.forEach { part ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 3.dp)) {
+            Text(part.label, color = ink.copy(alpha = 0.75f), fontSize = 11.sp, modifier = Modifier.width(72.dp))
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween) {
+                DayOfWeek.values().forEach { weekday ->
+                    val count = clock.counts.getOrElse(clockIndex(weekday, part)) { 0 }
+                    val peak = weekday == clock.weekday && part == clock.part
+                    val alpha = if (count == 0) 0.08f else 0.28f + 0.72f * (count.toFloat() / maxCount)
+                    Box(
+                        Modifier.size(16.dp).clip(RoundedCornerShape(3.dp))
+                            .background(if (peak) WrapPalette.Navy else ink.copy(alpha = alpha))
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.PatternsBody(c: WrapCards, ink: Color) {
+    WrapBig("What the messages show.", ink, 30.sp)
+    Spacer(Modifier.height(8.dp))
+    wrapPatternLines(c).forEach { line ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 6.dp)
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(ink))
+            Spacer(Modifier.width(10.dp))
+            Body(line, ink, 16.sp, FontWeight.SemiBold, Modifier.weight(1f))
+        }
+    }
 }
 
 @Composable

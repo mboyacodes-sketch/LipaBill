@@ -84,6 +84,7 @@ import com.lipabill.app.ui.theme.OnPastel
 import com.lipabill.app.ui.theme.asPillLabel
 import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.util.formatKsh
+import com.lipabill.app.ui.util.formatWholeMoney
 import com.lipabill.app.ui.util.sharePlainText
 import com.lipabill.app.viewmodel.ChallengeOption
 import com.lipabill.app.viewmodel.ChallengeSubject
@@ -210,7 +211,7 @@ internal fun LevelCard(
             LevelStat(streak.toString(), stringResource(R.string.habits_stat_streak), Modifier.weight(1f))
             LevelStat(quietDays.toString(), stringResource(R.string.habits_stat_quiet), Modifier.weight(1f))
             val feesLabel = if (feesDodgedCents > 0L) {
-                formatKsh(centsToKes(feesDodgedCents)).removePrefix("KSh ").trim()
+                formatWholeMoney(centsToKes(feesDodgedCents)).substringAfter(' ')
             } else {
                 "0"
             }
@@ -1008,7 +1009,7 @@ private fun DiyCard(
             Text(stringResource(R.string.diy_under), style = HomeType.body, color = Mute)
             listOf(1000, 2500, 5000).forEach { amount ->
                 ChoiceChip(
-                    label = stringResource(R.string.diy_cap, "%,d".format(Locale.US, amount)),
+                    label = formatWholeMoney(amount.toDouble()),
                     selected = cap == amount,
                     onClick = { cap = amount }
                 )
