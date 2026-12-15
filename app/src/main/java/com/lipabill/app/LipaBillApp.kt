@@ -116,8 +116,11 @@ class LipaBillApp : Application() {
     private val _sharpDemoDetails = MutableStateFlow(false)
     val sharpDemoDetails: StateFlow<Boolean> = _sharpDemoDetails.asStateFlow()
 
+    /** Resolved from [themeMode]: true when screens should be dark right now. */
     private val _darkMode = MutableStateFlow(false)
     val darkMode: StateFlow<Boolean> = _darkMode.asStateFlow()
+    private val _themeMode = MutableStateFlow(SecurePreferences.THEME_SYSTEM)
+    val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
     private val _essentialPayees = MutableStateFlow<Set<String>>(emptySet())
     val essentialPayees: StateFlow<Set<String>> = _essentialPayees.asStateFlow()
@@ -379,7 +382,8 @@ class LipaBillApp : Application() {
         _fontSizeSp.value = securePreferences.uiFontSizeSp
         _recordingPrivacy.value = recordingCaptureEnabled()
         _sharpDemoDetails.value = securePreferences.sharpDemoDetails
-        _darkMode.value = securePreferences.darkMode
+        _themeMode.value = securePreferences.themeMode
+        _darkMode.value = resolveDark(_themeMode.value)
         _essentialPayees.value = securePreferences.essentialPayees
         _spendCategoryOverrides.value =
             parseSpendCategoryOverrides(securePreferences.spendCategoryOverrides)
@@ -541,9 +545,24 @@ class LipaBillApp : Application() {
         _fontSizeSp.value = securePreferences.uiFontSizeSp
     }
 
-    fun setDarkMode(enabled: Boolean) {
-        securePreferences.darkMode = enabled
-        _darkMode.value = enabled
+    fun setThemeMode(mode: String) {
+        securePreferences.themeMode = mode
+        _themeMode.value = mode
+        _darkMode.value = resolveDark(mode)
+    }
+
+    private fun resolveDark(mode: String): Boolean = when (mode) {
+        SecurePreferences.THEME_DARK -> true
+        SecurePreferences.THEME_LIGHT -> false
+        else -> (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+
+    /** "System" follows the phone when it switches between light and dark. */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        _darkMode.value = resolveDark(_themeMode.value)
     }
 
     fun setPayeeEssential(key: String, essential: Boolean) {
