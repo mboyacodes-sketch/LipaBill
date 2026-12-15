@@ -59,7 +59,7 @@ import com.lipabill.app.ui.theme.ActionTickets
 import com.lipabill.app.ui.theme.BrandNavy
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.GeometricSansFamily
+import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.OnAccent
@@ -155,13 +155,7 @@ private fun LockedContent(
             }
             Text(
                 text = "“Your money.\nOne clear story.”",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = GeometricSansFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 28.sp,
-                    lineHeight = 34.sp,
-                    letterSpacing = (-0.5).sp
-                ),
+                style = HomeType.cardBalance,
                 color = Ink,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -172,12 +166,7 @@ private fun LockedContent(
             Text(
                 text = "Unlock to see your money, send or pay, and show your passes. " +
                     "Everything is encrypted and stays on this phone.",
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = GeometricSansFamily,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Normal
-                ),
+                style = HomeType.rowTitle.copy(fontWeight = FontWeight.Normal),
                 color = Mute,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
@@ -189,7 +178,7 @@ private fun LockedContent(
                 Text(
                     text = errorMessage,
                     color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = HomeType.body,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 24.dp)
                 )
@@ -215,12 +204,7 @@ private fun BrandHeader(modifier: Modifier = Modifier) {
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = "LipaBill",
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontFamily = GeometricSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                letterSpacing = (-0.2).sp
-            ),
+            style = HomeType.greeting.copy(fontWeight = FontWeight.Bold),
             color = Ink
         )
     }
@@ -398,22 +382,16 @@ private fun SoftActionCard(
                 if (showDetails) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = GeometricSansFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp
-                        ),
+                        style = HomeType.section,
                         color = ink
                     )
                 }
             }
             Text(
                 text = label.uppercase(),
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = GeometricSansFamily,
+                style = HomeType.label.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.0.sp
+                    letterSpacing = 1.sp
                 ),
                 color = ink.copy(alpha = 0.40f)
             )
@@ -422,21 +400,13 @@ private fun SoftActionCard(
             Column {
                 Text(
                     text = caption,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = GeometricSansFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp,
-                        letterSpacing = (-0.4).sp
-                    ),
+                    style = HomeType.greeting.copy(fontWeight = FontWeight.Bold),
                     color = ink
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = detail,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontFamily = GeometricSansFamily,
-                        fontSize = 13.sp
-                    ),
+                    style = HomeType.body,
                     color = ink.copy(alpha = 0.50f)
                 )
             }
@@ -474,11 +444,7 @@ private fun UnlockCta(
     ) {
         Text(
             text = "Open LipaBill",
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontFamily = GeometricSansFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp
-            ),
+            style = HomeType.greeting,
             color = OnAccent
         )
     }
@@ -508,10 +474,7 @@ private fun NoLockScreenContent(onOpenSettings: () -> Unit) {
             Spacer(modifier = Modifier.height(Space.section))
             Text(
                 text = "No screen lock found",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFamily = GeometricSansFamily,
-                    fontWeight = FontWeight.Bold
-                ),
+                style = HomeType.greeting.copy(fontWeight = FontWeight.Bold),
                 color = Ink,
                 textAlign = TextAlign.Center
             )
@@ -519,7 +482,7 @@ private fun NoLockScreenContent(onOpenSettings: () -> Unit) {
             Text(
                 text = "Set up a screen lock, fingerprint, or face unlock first. " +
                     "LipaBill uses it to keep your money private.",
-                style = MaterialTheme.typography.bodyLarge,
+                style = HomeType.body,
                 color = Mute,
                 textAlign = TextAlign.Center
             )
