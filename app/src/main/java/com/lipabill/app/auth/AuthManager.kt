@@ -238,9 +238,17 @@ class AuthManager(
     }
 
     fun setTimeoutMinutes(minutes: Int) {
-        securePreferences.authTimeoutMillis = minutes.coerceIn(1, 60) * 60_000L
+        securePreferences.authTimeoutMillis = minutes.coerceIn(0, 60) * 60_000L
     }
 
     fun timeoutMinutes(): Int =
-        (securePreferences.authTimeoutMillis / 60_000L).toInt().coerceAtLeast(1)
+        (securePreferences.authTimeoutMillis / 60_000L).toInt().coerceAtLeast(0)
+
+    fun isLockOn(): Boolean = securePreferences.authRequired
+
+    /** Turning the lock off unlocks now; turning it on keeps this session until the next timeout. */
+    fun setLockOn(on: Boolean) {
+        securePreferences.authRequired = on
+        if (!on) _state.value = AuthUiState.Unlocked
+    }
 }
