@@ -400,7 +400,7 @@ dependencies {
     ksp("androidx.room:room-compiler:$room")
 
     // SQLCipher for Room encryption at rest
-    implementation("net.zetetic:sqlcipher-android:4.20.0")
+    implementation("net.zetetic:sqlcipher-android:4.21.0")
 
     // Offline QR encode (display) + CameraX/ML Kit scan + e-ticket OCR.
     // Unbundled ML Kit: Play Services delivers barcode + Latin OCR models after install
@@ -419,7 +419,7 @@ dependencies {
 
     // Firebase Analytics + Crashlytics (no Messaging / Remote Config).
     // Active only when app/google-services.json is present.
-    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-crashlytics")
     // Play → Play in-app updates. Internal → self-hosted OTA (HttpURLConnection + FileProvider).
