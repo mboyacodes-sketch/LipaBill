@@ -169,8 +169,11 @@ fun reconcileCrossRail(txs: List<MpesaTransaction>): List<MpesaTransaction> {
  * Ledger ready for money-in / money-out pictures: reversals netted, cross-rail twins dropped,
  * own-account transfers marked. Safe to call on an already-reconciled list.
  */
-fun moneyPictureLedger(txs: List<MpesaTransaction>): List<MpesaTransaction> =
-    reconcileCrossRail(withoutReversals(txs))
+fun moneyPictureLedger(
+    txs: List<MpesaTransaction>,
+    ownNumbers: Set<String> = emptySet()
+): List<MpesaTransaction> =
+    markOwnNumbers(reconcileCrossRail(withoutReversals(txs)), ownNumbers)
 
 /**
  * Home history rows: drop reversed originals always. Drop bank/wallet twins only when the
