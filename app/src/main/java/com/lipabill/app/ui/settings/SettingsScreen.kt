@@ -25,7 +25,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ConfirmationNumber
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Payments
@@ -52,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,6 +118,7 @@ fun SettingsScreen(
     onRequestOemSurvival: () -> Unit = {},
     onOptInFuliza: () -> Unit = {},
     onCheckForUpdate: () -> Unit = {},
+    onRequestSms: () -> Unit = {},
     onReplayFirstRun: () -> Unit = {},
     onSkipSetupWizard: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -190,7 +195,7 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Space.page, vertical = Space.pageV)
         ) {
-            SettingsSection("Country and wallets", Icons.Outlined.AccountBalanceWallet) {
+            SettingsSection("Wallets & banks", Icons.Outlined.AccountBalanceWallet) {
                 SettingsChoiceBlock(
                     title = "Country",
                     hint = when {
@@ -247,6 +252,22 @@ fun SettingsScreen(
                 }
             }
 
+            SettingsSection("Bring in transactions", Icons.Outlined.Sms) {
+                SettingsNavRow(
+                    title = "Payment texts",
+                    subtitle = if (state.smsGranted) {
+                        "On. Confirmations from the wallets and banks you picked come in on their own."
+                    } else {
+                        "Off. Turn on so payments come in on their own. Only money texts are read."
+                    },
+                    action = if (state.smsGranted) "Manage" else "Turn on",
+                    actionEmphasis = !state.smsGranted,
+                    onClick = {
+                        if (state.smsGranted) openAppDetails(context) else onRequestSms()
+                    }
+                )
+            }
+
             if (state.region.canSendPay) {
                 SettingsSection("Payments", Icons.Outlined.Payments) {
                     SimChoices(
@@ -299,26 +320,30 @@ fun SettingsScreen(
                     )
                     if (attempts.isNotEmpty()) {
                         SettingsDivider()
-                        Text(
-                            text = "Last payments",
-                            style = HomeType.label,
-                            color = Mute,
-                            modifier = Modifier.padding(top = Space.card, bottom = Space.gap)
+                        var showAttempts by rememberSaveable { mutableStateOf(false) }
+                        SettingsNavRow(
+                            title = "Last payments",
+                            subtitle = "How your recent Send, Pay and Repeat went.",
+                            action = if (showAttempts) "Hide" else "Show",
+                            onClick = { showAttempts = !showAttempts }
                         )
-                        attempts.take(3).forEach { attempt ->
-                            RecentAttemptRow(attempt)
+                        if (showAttempts) {
+                            attempts.take(3).forEach { attempt ->
+                                RecentAttemptRow(attempt)
+                            }
+                            Spacer(modifier = Modifier.height(Space.card))
                         }
-                        Spacer(modifier = Modifier.height(Space.card))
                     }
                 }
             }
 
-            SettingsSection("Home", Icons.Outlined.Home) {
-                SettingsSwitchRow(
-                    title = "Dark mode",
-                    subtitle = "Dark screens for night use. Passes stay white so they scan.",
-                    checked = state.darkMode,
-                    onCheckedChange = viewModel::setDarkMode
+            SettingsSection("Appearance", Icons.Outlined.Palette) {
+                SettingsChoiceBlock(
+                    title = "Theme",
+                    hint = "System follows your phone. Passes stay white so they scan.",
+                    options = listOf("system" to "System", "light" to "Light", "dark" to "Dark"),
+                    selected = state.themeMode,
+                    onSelect = viewModel::setThemeMode
                 )
                 SettingsDivider()
                 SettingsChoiceBlock(title = "Text size") {
@@ -341,7 +366,7 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsSection("Passes", Icons.Outlined.ConfirmationNumber) {
+            SettingsSection("Pass reminders", Icons.Outlined.ConfirmationNumber) {
                 val leads = state.passReminderLeadTimes
                 SettingsChoiceBlock(
                     title = "Evening before",
@@ -369,30 +394,36 @@ fun SettingsScreen(
             }
 
             SettingsSection("Security", Icons.Outlined.Shield) {
-                SettingsChoiceBlock(
-                    title = "Lock after",
-                    hint = "Ask to unlock again after you've been away this long.",
-                    options = lockMinuteChoices(state.timeoutMinutes).map { it to minutesLabel(it) },
-                    selected = state.timeoutMinutes,
-                    onSelect = { viewModel.setTimeoutMinutes(it) }
+                SettingsSwitchRow(
+                    title = "App lock",
+                    subtitle = "Ask for your fingerprint, face or screen lock to open LipaBill.",
+                    checked = state.lockOn,
+                    onCheckedChange = viewModel::setLockOn
                 )
-                SettingsDivider()
-                SettingsNavRow(
-                    title = "Lock now",
-                    onClick = { viewModel.lockNow() }
-                )
+                if (state.lockOn) {
+                    SettingsDivider()
+                    SettingsChoiceBlock(
+                        title = "Lock after",
+                        hint = "Ask to unlock again after you've been away this long.",
+                        options = lockMinuteChoices(state.timeoutMinutes).map { it to minutesLabel(it) },
+                        selected = state.timeoutMinutes,
+                        onSelect = { viewModel.setTimeoutMinutes(it) }
+                    )
+                    SettingsDivider()
+                    SettingsNavRow(
+                        title = "Lock now",
+                        onClick = { viewModel.lockNow() }
+                    )
+                }
             }
 
-            SettingsSection("About", Icons.Outlined.Info) {
-                SettingsNavRow(
-                    title = stringResource(R.string.settings_check_update),
-                    subtitle = "LipaBill ${BuildConfig.VERSION_NAME}",
-                    showChevron = true,
-                    onClick = onCheckForUpdate
-                )
+            SettingsSection("Privacy & help", Icons.Outlined.Lock) {
+                PrivacyPromise("Encrypted on this phone")
+                PrivacyPromise("No account or PIN needed")
+                PrivacyPromise("Only money texts are read, and nothing is uploaded")
                 SettingsDivider()
                 SettingsNavRow(
-                    title = "Privacy",
+                    title = "Privacy policy",
                     subtitle = "SMS, Accessibility, and what’s on this phone.",
                     showChevron = true,
                     onClick = { openHttps(context, MarketingLinks.PRIVACY) }
@@ -410,6 +441,14 @@ fun SettingsScreen(
                     subtitle = MarketingLinks.SUPPORT_EMAIL,
                     showChevron = true,
                     onClick = { openSupportEmail(context, MarketingLinks.SUPPORT_EMAIL) }
+                )
+            }
+            SettingsSection("About", Icons.Outlined.Info) {
+                SettingsNavRow(
+                    title = stringResource(R.string.settings_check_update),
+                    subtitle = "LipaBill ${BuildConfig.VERSION_NAME}",
+                    showChevron = true,
+                    onClick = onCheckForUpdate
                 )
             }
 
@@ -840,13 +879,13 @@ internal data class TextSizeChoice(val sp: Int, val label: String)
 
 internal val TEXT_SIZE_CHOICES = listOf(
     TextSizeChoice(10, "Small"),
-    TextSizeChoice(12, "Default"),
+    TextSizeChoice(12, "Medium"),
     TextSizeChoice(14, "Large"),
-    TextSizeChoice(18, "XL")
+    TextSizeChoice(18, "Extra large")
 )
 
 internal fun lockMinuteChoices(current: Int): List<Int> {
-    val preset = listOf(1, 2, 5, 10, 15, 30)
+    val preset = listOf(0, 1, 2, 5, 10, 15, 30)
     return if (current in preset) preset else (preset + current).sorted().distinct()
 }
 
@@ -854,7 +893,11 @@ internal fun nearestTextSizeChoice(sp: Int): TextSizeChoice =
     TEXT_SIZE_CHOICES.minBy { abs(it.sp - sp) }
 
 internal fun minutesLabel(minutes: Int): String =
-    if (minutes == 1) "1 min" else "$minutes min"
+    when (minutes) {
+        0 -> "Immediately"
+        1 -> "1 min"
+        else -> "$minutes min"
+    }
 
 private fun outcomeLabel(outcome: RepeatOutcome): String = when (outcome) {
     RepeatOutcome.COMPLETED_TO_PIN -> "Reached the PIN screen"
@@ -871,4 +914,26 @@ private fun openHttps(context: android.content.Context, url: String) {
 
 private fun openSupportEmail(context: android.content.Context, email: String) {
     context.openMailto(email, subject = "LipaBill support")
+}
+
+/** One plain line of what LipaBill promises about your data. */
+@Composable
+private fun PrivacyPromise(text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(vertical = Space.tight + 4.dp)
+    ) {
+        Icon(Icons.Outlined.Check, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(10.dp))
+        val shown = AppCopy.phrase(text)
+        Text(shown, style = HomeType.body.script(shown), color = Ink)
+    }
+}
+
+private fun openAppDetails(context: android.content.Context) {
+    val intent = android.content.Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.fromParts("package", context.packageName, null)
+    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    context.startActivity(intent)
 }
