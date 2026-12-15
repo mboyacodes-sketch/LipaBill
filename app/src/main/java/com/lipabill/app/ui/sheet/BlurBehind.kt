@@ -1,70 +1,127 @@
 package com.lipabill.app.ui.sheet
 
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.os.Build
 import android.view.View
-import android.view.Window
 import android.view.WindowManager
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
-import kotlin.math.roundToInt
-
-/** How strongly the app behind a sheet is blurred. */
-private const val BlurBehindDp = 24f
-internal const val BlurFadeMillis = 280
-/** Window updates per fade (about 6 instead of one per frame). */
-private const val BlurSteps = 6
 
 /**
- * Blurs whatever sits behind [window] (the app under a sheet or popup).
- * Needs Android 12+. When the phone has blur turned off (battery saver, or
- * "reduce transparency"), nothing changes and the usual dimming still shows.
+ * How many sheets are asking for the home to blur. The blur is the platform
+ * [RenderEffect] on this window — the same idea as the iPhone material.
+ * Cross-window blur cannot run here: the activity is capture-protected, so a
+ * dialog is not allowed to blur the window behind it.
  */
-internal class BlurBehind(private val window: Window) {
-    private val maxPx = (BlurBehindDp * window.context.resources.displayMetrics.density).roundToInt()
-    private var currentPx = -1
+@Stable
+class BackdropBlurController {
+    var requests by mutableIntStateOf(0)
+        private set
 
-    /**
-     * 0 = sharp, 1 = fully blurred. Moves in [BlurSteps] steps: each change re-lays out the
-     * window, so updating every frame would compete with the sheet's own slide.
-     */
-    fun set(fraction: Float) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val step = (fraction.coerceIn(0f, 1f) * BlurSteps).roundToInt()
-        val px = maxPx * step / BlurSteps
-        if (px == currentPx) return
-        currentPx = px
-        if (px > 0) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        }
-        window.attributes = window.attributes.also { it.blurBehindRadius = px }
+    fun acquire() {
+        requests++
+    }
+
+    fun release() {
+        if (requests > 0) requests--
     }
 }
 
+private val LocalBackdropBlur = staticCompositionLocalOf<BackdropBlurController?> { null }
+
+private val BlurRadius = 16.dp
+/** Light wash over the blur, the way a system material tints the glass. */
+private val WashLight = Color(0x33F4F1EA)
+private val WashDark = Color(0x331C1B19)
+
 /**
- * Call inside a dialog or sheet's content. Fades the blur in when [visible]
- * and out as the sheet slides away.
+ * Blurs [content] while a sheet holds [controller]. The effect is created once
+ * and left alone — the radius is not animated.
  */
 @Composable
-internal fun BlurAppBehind(visible: Boolean = true) {
-    val view = LocalView.current
-    val window = remember(view) { view.dialogWindow() } ?: return
-    val blur = remember(window) { BlurBehind(window) }
-    val fraction = remember(window) { Animatable(0f) }
-    LaunchedEffect(window, visible) {
-        fraction.animateTo(if (visible) 1f else 0f, tween(BlurFadeMillis)) {
-            blur.set(value)
+fun ProvideSystemBackdrop(
+    controller: BackdropBlurController,
+    dark: Boolean,
+    content: @Composable () -> Unit
+) {
+    val blurring = controller.requests > 0
+    CompositionLocalProvider(LocalBackdropBlur provides controller) {
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().systemContentBlur(blurring)) {
+                content()
+            }
+            if (blurring && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
+            } else if (blurring) {
+                Box(Modifier.fillMaxSize().background(if (dark) WashDark else WashLight))
+            }
         }
     }
 }
 
-private fun View.dialogWindow(): Window? {
+@Composable
+private fun Modifier.systemContentBlur(enabled: Boolean): Modifier {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
+    val radius = with(LocalDensity.current) { BlurRadius.toPx() }
+    val effect = remember(radius) { platformBlur(radius) }
+    if (!enabled) return this
+    return this.graphicsLayer { renderEffect = effect }
+}
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun platformBlur(radiusPx: Float) =
+    RenderEffect.createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+        .asComposeRenderEffect()
+
+/**
+ * Call inside a dialog or sheet. Asks the activity to blur, and drops the
+ * dialog dim so that blur is what you see.
+ */
+@Composable
+internal fun BlurAppBehind() {
+    val controller = LocalBackdropBlur.current
+    DisposableEffect(controller) {
+        controller?.acquire()
+        onDispose { controller?.release() }
+    }
+    val view = LocalView.current
+    DisposableEffect(view) {
+        fun clearDim() {
+            val window = view.dialogWindow() ?: return
+            window.setDimAmount(0f)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        }
+        clearDim()
+        val listener = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = clearDim()
+            override fun onViewDetachedFromWindow(v: View) = Unit
+        }
+        view.addOnAttachStateChangeListener(listener)
+        onDispose { view.removeOnAttachStateChangeListener(listener) }
+    }
+}
+
+private fun View.dialogWindow(): android.view.Window? {
     var node: Any? = this
     while (node is View) {
         if (node is DialogWindowProvider) return node.window
