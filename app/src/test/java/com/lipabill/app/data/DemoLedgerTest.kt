@@ -6,6 +6,10 @@ import org.junit.Test
 
 class DemoLedgerTest {
 
+    private companion object {
+        val SAMPLE_SERVICES = setOf("Fuliza", "Airtime", "Glovo", "Netflix", "M-Shwari", "Kenya Power")
+    }
+
     @Test
     fun request_phone_matches_ada_demo() {
         assertEquals("0700000001", DemoLedger.REQUEST_PHONE)
@@ -17,8 +21,13 @@ class DemoLedgerTest {
         assertTrue(rows.size >= 4)
         rows.forEach { row ->
             assertTrue(row.code.startsWith("DEMO"))
-            assertTrue(row.counterpartyName.orEmpty().contains("Demo") ||
-                row.counterpartyName.orEmpty().contains("Sample"))
+            // Real service names let the sample show categories, bills and Fuliza. Every
+            // row is still marked by its DEMO code and "Not a real message" body.
+            val name = row.counterpartyName.orEmpty()
+            assertTrue(
+                "unmarked sample name: $name",
+                name.contains("Demo") || name.contains("Sample") || name in SAMPLE_SERVICES
+            )
             assertTrue(row.rawBody.contains("Not a PIN"))
             assertTrue(row.rawBody.contains("Not a real message"))
         }
