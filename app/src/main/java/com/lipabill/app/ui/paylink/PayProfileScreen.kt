@@ -66,6 +66,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -123,9 +130,7 @@ import com.lipabill.app.ui.privacy.LocalRecordingPrivacy
 import com.lipabill.app.ui.components.ConsumeSnackbarMessage
 import com.lipabill.app.ui.components.SpeedDialColumn
 import com.lipabill.app.ui.components.SpeedDialItem
-import com.lipabill.app.ui.sheet.AmountKeypad
 import com.lipabill.app.ui.sheet.EditableSheetField
-import com.lipabill.app.ui.sheet.InAppKeyboard
 import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.AccentText
@@ -140,7 +145,6 @@ import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.OnAccent
 import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
-import com.lipabill.app.ui.util.InterceptSystemIme
 import com.lipabill.app.ui.util.copyPlainText
 import com.lipabill.app.ui.util.hideKeyboardOnOutsideTap
 import com.lipabill.app.ui.util.sanitizeDigits
@@ -617,7 +621,10 @@ fun PayProfileScreen(
                 .background(Canvas)
         ) {
         Column(
-            modifier = Modifier.fillMaxSize()
+            // The phone's keyboard pushes the form up instead of covering it.
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
         ) {
             Box(
                 modifier = Modifier
@@ -908,8 +915,7 @@ fun PayProfileScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text("KES", style = HomeType.label, color = Mute, fontWeight = FontWeight.SemiBold)
-                                            InterceptSystemIme {
-                                                BasicTextField(
+                                            BasicTextField(
                                                     value = amountText,
                                                     onValueChange = { next -> amountText = sanitizeWholeShillings(next) },
                                                     modifier = Modifier
@@ -918,6 +924,12 @@ fun PayProfileScreen(
                                                         .onFocusChanged { amountFocused = it.isFocused },
                                                     textStyle = HomeType.sheetInput.copy(color = Ink),
                                                     singleLine = true,
+                                                    // The phone's own number pad (My codes doesn't use the in-app one).
+                                                    keyboardOptions = KeyboardOptions(
+                                                        keyboardType = KeyboardType.Number,
+                                                        imeAction = ImeAction.Done
+                                                    ),
+                                                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                                                     cursorBrush = SolidColor(Accent),
                                                     decorationBox = { inner ->
                                                         Box(contentAlignment = Alignment.CenterStart) {
@@ -928,7 +940,6 @@ fun PayProfileScreen(
                                                         }
                                                     }
                                                 )
-                                            }
                                             Box(
                                                 modifier = Modifier
                                                     .size(48.dp)
@@ -1085,8 +1096,7 @@ fun PayProfileScreen(
                                     modifier = Modifier.padding(top = 8.dp)
                                 )
                                 Spacer(modifier = Modifier.height(Space.block))
-                                InterceptSystemIme {
-                                    EditableSheetField(
+                                EditableSheetField(
                                         editor = primaryEditor,
                                         onText = { next ->
                                             draftPrimary = next
@@ -1102,13 +1112,21 @@ fun PayProfileScreen(
                                             else -> ::sanitizeDigits
                                         },
                                         onFocused = { primaryFocused = it },
+                                        // The phone's own keyboard: dial pad for a number, digits for a till or paybill.
+                                        keyboardOptions = KeyboardOptions(
+                                            keyboardType = if (collectKind == PayLink.Kind.PHONE) KeyboardType.Phone else KeyboardType.Number,
+                                            imeAction = if (collectKind == PayLink.Kind.PAYBILL) ImeAction.Next else ImeAction.Done,
+                                            autoCorrectEnabled = false
+                                        ),
+                                        keyboardActions = KeyboardActions(
+                                            onNext = { focusManager.moveFocus(FocusDirection.Down) },
+                                            onDone = { focusManager.clearFocus() }
+                                        ),
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                }
                                 if (collectKind == PayLink.Kind.PAYBILL) {
                                     Spacer(modifier = Modifier.height(Space.gap))
-                                    InterceptSystemIme {
-                                        EditableSheetField(
+                                    EditableSheetField(
                                             editor = accountEditor,
                                             onText = { next ->
                                                 draftAccount = next
@@ -1117,9 +1135,16 @@ fun PayProfileScreen(
                                             placeholder = "Account number",
                                             sanitize = ::sanitizePayAccount,
                                             onFocused = { accountFocused = it },
+                                            // Account codes are often letters and digits.
+                                            keyboardOptions = KeyboardOptions(
+                                                keyboardType = KeyboardType.Ascii,
+                                                capitalization = KeyboardCapitalization.Characters,
+                                                imeAction = ImeAction.Done,
+                                                autoCorrectEnabled = false
+                                            ),
+                                            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
                                             modifier = Modifier.fillMaxWidth()
                                         )
-                                    }
                                 }
                                 Text(
                                     text = fieldError ?: when (collectKind) {
@@ -1182,52 +1207,7 @@ fun PayProfileScreen(
                     }
                 }
             }
-            if (requestMode == RequestQrMode.Payments && (primaryFocused || accountFocused)) {
-                InAppKeyboard(
-                    // Account codes are often alphanumeric; business/till/phone stay on digits.
-                    startOnDigits = !accountFocused,
-                    onChar = { ch ->
-                        if (accountFocused) {
-                            draftAccount = accountEditor.insert(ch, ::sanitizePayAccount)
-                        } else {
-                            val sanitize = when (collectKind) {
-                                PayLink.Kind.PHONE -> ::sanitizePayPhone
-                                else -> ::sanitizeDigits
-                            }
-                            draftPrimary = primaryEditor.insert(ch, sanitize)
-                        }
-                        fieldError = null
-                    },
-                    onBackspace = {
-                        if (accountFocused) {
-                            draftAccount = accountEditor.backspace(::sanitizePayAccount)
-                        } else {
-                            val sanitize = when (collectKind) {
-                                PayLink.Kind.PHONE -> ::sanitizePayPhone
-                                else -> ::sanitizeDigits
-                            }
-                            draftPrimary = primaryEditor.backspace(sanitize)
-                        }
-                    },
-                    onDone = {
-                        primaryFocused = false
-                        accountFocused = false
-                        focusManager.clearFocus(force = true)
-                    },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            } else if (requestMode == RequestQrMode.Payments && amountFocused) {
-                AmountKeypad(
-                    onKey = { key ->
-                        if (key.length == 1 && key[0].isDigit()) {
-                            amountText = sanitizeWholeShillings(amountText + key)
-                        }
-                    },
-                    onBackspace = { amountText = amountText.dropLast(1) },
-                    onClear = { amountText = "" },
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
-            }
+            // My codes uses the phone's own keyboard; the screen lifts above it (imePadding).
         }
         if (addDialExpanded) {
             Box(

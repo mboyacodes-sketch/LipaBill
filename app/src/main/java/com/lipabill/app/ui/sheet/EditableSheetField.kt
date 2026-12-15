@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -139,6 +140,7 @@ fun EditableSheetField(
     onBulkText: ((String) -> Boolean)? = null,
     onFocused: (Boolean) -> Unit = {},
     keyboardOptions: KeyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
     shape: Shape = RoundedCornerShape(14.dp),
     colors: TextFieldColors = OutlinedTextFieldDefaults.colors(),
     contentPadding: PaddingValues = OutlinedTextFieldDefaults.contentPaddingWithoutLabel(),
@@ -189,6 +191,7 @@ fun EditableSheetField(
         maxLines = 1,
         textStyle = textStyle,
         keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         cursorBrush = SolidColor(if (enabled) Ink else Mute),
         interactionSource = interaction,
         onTextLayout = { result ->
