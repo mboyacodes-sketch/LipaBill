@@ -42,6 +42,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,7 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -104,14 +104,17 @@ fun TransactionReceiptPopup(
     onRepeat: ((Long) -> Unit)? = null,
     spendCategory: SpendCategory = SpendCategory.OTHER,
     onCountLinked: (suspend (MpesaTransaction) -> Int)? = null,
-    onSavePayee: (suspend (String?, SpendCategory) -> PayeeEditResult)? = null
+    onSavePayee: (suspend (String?, SpendCategory) -> PayeeEditResult)? = null,
+    categoryConfirmed: Boolean = false,
+    goalImpact: String? = null,
+    onMarkOwnNumber: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val fuliza = tx.type == TransactionType.FULIZA
     val canPay = UssdMenuBuilder.canRepeat(tx) && onRepeat != null
     val canReverse = canRequestMpesaReverse(tx)
-    val needsReview = needsCategoryReview(tx.type, tx.counterpartyName)
+    val needsReview = !categoryConfirmed && needsCategoryReview(tx.type, tx.counterpartyName)
     val symbol = ActiveRegion.current.currencySymbol
     val hasCode = tx.code.isNotBlank()
     var editing by remember(tx.id) { mutableStateOf(false) }
@@ -153,12 +156,7 @@ fun TransactionReceiptPopup(
                 ) {
                     Text(
                         text = tx.code,
-                        style = HomeType.greeting.copy(
-                            fontSize = 26.sp,
-                            lineHeight = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp
-                        ),
+                        style = HomeType.cardBalance.copy(letterSpacing = 1.4.sp),
                         color = Ink,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
@@ -185,7 +183,7 @@ fun TransactionReceiptPopup(
             // No code yet — amount remains the glance anchor.
             Text(
                 text = "$symbol ${formatKes(tx.amount)}",
-                style = SheetHeroAmountStyle.copy(fontSize = 34.sp, lineHeight = 40.sp),
+                style = SheetHeroAmountStyle,
                 fontWeight = FontWeight.Bold,
                 color = txAmountColor(tx),
                 maxLines = 1,
@@ -298,7 +296,7 @@ fun TransactionReceiptPopup(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = if (needsReview) "Set category" else spendCategory.label,
+                    text = if (needsReview) "What was this?" else spendCategory.label,
                     style = HomeType.label,
                     color = if (needsReview) Accent else Ink,
                     maxLines = 1
@@ -309,6 +307,23 @@ fun TransactionReceiptPopup(
                     tint = Accent,
                     modifier = Modifier.size(14.dp)
                 )
+            }
+        }
+        if (!goalImpact.isNullOrBlank() && tx.type != TransactionType.REVERSED) {
+            Text(
+                text = goalImpact,
+                style = HomeType.caption,
+                color = Mute,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        val ownPhone = tx.counterpartyPhone?.takeIf { it.isNotBlank() }
+        if (onMarkOwnNumber != null && ownPhone != null &&
+            (tx.type == TransactionType.SENT || tx.type == TransactionType.RECEIVED || tx.type == TransactionType.POCHI)
+        ) {
+            TextButton(onClick = { onMarkOwnNumber(ownPhone) }) {
+                Text("This number is me", style = HomeType.label, color = Accent)
             }
         }
 
@@ -412,8 +427,9 @@ private fun ReceiptActionRow(
     }
 }
 
+/** Square 48dp tool button from the receipt action row; also used by My codes. */
 @Composable
-private fun ReceiptIconButton(
+internal fun ReceiptIconButton(
     label: String,
     icon: ImageVector,
     onClick: () -> Unit
@@ -492,11 +508,7 @@ private fun PayeeEditPanel(
         BasicTextField(
             state = draftName,
             lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = TextStyle(
-                color = Ink,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium
-            ),
+            textStyle = HomeType.rowTitle.copy(color = Ink),
             cursorBrush = SolidColor(Accent),
             modifier = Modifier
                 .fillMaxWidth()
