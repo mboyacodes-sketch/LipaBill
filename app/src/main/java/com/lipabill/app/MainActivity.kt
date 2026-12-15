@@ -261,6 +261,8 @@ class MainActivity : AppCompatActivity(),
 
     override fun onResume() {
         super.onResume()
+        // A blur whose sheet is no longer on screen must not survive coming back to the app.
+        backdropBlur.prune()
         // The task can come forward with the notification intent already on the activity.
         acceptReceiptIntent(intent)
         acceptPayIntent(intent)
