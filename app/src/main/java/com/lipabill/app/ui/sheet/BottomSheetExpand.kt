@@ -83,13 +83,13 @@ fun newExpandedBottomSheetDialog(context: Context, themeResId: Int): BottomSheet
         }
 
         private fun holdSystemBlur() {
-            (context.findActivity() as? MainActivity)?.backdropBlur?.acquire()
+            (context.findActivity() as? MainActivity)?.backdropBlur?.acquire(this) { isShowing }
         }
 
         private fun dropSystemBlur() {
             if (!blurAdded) return
             blurAdded = false
-            (context.findActivity() as? MainActivity)?.backdropBlur?.release()
+            (context.findActivity() as? MainActivity)?.backdropBlur?.release(this)
         }
     }
 }
