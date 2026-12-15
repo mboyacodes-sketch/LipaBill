@@ -73,6 +73,7 @@ import com.lipabill.app.ui.components.InsightsSkeleton
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Space
@@ -88,6 +89,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.Locale
@@ -237,7 +239,10 @@ fun MetricsScreen(
         topBar = {
             if (onBack != null) {
                 TopAppBar(
-                    title = { Text(account.metricsTitle, style = HomeType.greeting) },
+                    title = {
+                        val shown = com.lipabill.app.ui.locale.AppCopy.phrase(account.metricsTitle)
+                        Text(shown, style = HomeType.greeting.script(shown))
+                    },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -267,9 +272,10 @@ fun MetricsScreen(
                         .padding(top = Space.block),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val shownTitle = com.lipabill.app.ui.locale.AppCopy.phrase(account.metricsTitle)
                     Text(
-                        account.metricsTitle,
-                        style = HomeType.greeting,
+                        shownTitle,
+                        style = HomeType.greeting.script(shownTitle),
                         modifier = Modifier.weight(1f)
                     )
                     periodPill()
@@ -294,12 +300,14 @@ fun MetricsScreen(
                 fulizaDue = state.fulizaDue
             )
 
-            if (shown >= 1 && stats.hasLedger && mpesa &&
-                stats.peopleSpendTotal > 0.0 && stats.businessSpendTotal > 0.0
-            ) {
-                SpendSplitCard(
-                    people = stats.peopleSpendTotal,
-                    businesses = stats.businessSpendTotal
+            if (shown >= 1 && stats.hasLedger && mpesa && stats.expenseTotal > 0.0) {
+                SpendingPictureCard(
+                    expense = stats.expenseTotal,
+                    slices = stats.spendSlices,
+                    outflowByDate = stats.outflowByDate,
+                    periodEnd = stats.periodTo ?: java.time.LocalDate.now(),
+                    periodTitle = spendingPeriodTitle(stats.periodFrom, stats.periodTo, stats.rangeLabel),
+                    budgets = if (viewingThisMonth(stats)) plan.budgets else emptyList()
                 )
             }
 
@@ -320,7 +328,8 @@ fun MetricsScreen(
                     plan = plan,
                     onSetBudget = viewModel::setBudget,
                     onSaveGoal = viewModel::saveGoal,
-                    onDeleteGoal = viewModel::deleteGoal
+                    onDeleteGoal = viewModel::deleteGoal,
+                    onIncomeDay = viewModel::setIncomeDay
                 )
             }
 
@@ -351,7 +360,7 @@ fun MetricsScreen(
                     withdrawCount = stats.fees.withdrawCount,
                     withdrawFees = stats.fees.withdrawFees,
                     onSee = {
-                        viewModel.setTypeFilter(TransactionType.WITHDRAW)
+                        viewModel.handOffTypeToHome(TransactionType.WITHDRAW)
                         onOpenTransactions()
                     }
                 )
@@ -377,9 +386,10 @@ fun MetricsScreen(
             if (shown >= 8 && stats.hasLedger && !emptyPeriod) {
                 WhereItWentCard(
                     rows = stats.byType.filter { !mpesa || it.type.isOutgoing() },
-                    selected = state.typeFilter,
-                    onSelect = viewModel::setTypeFilter,
-                    onOpenTransactions = onOpenTransactions
+                    onOpenType = { type ->
+                        viewModel.handOffTypeToHome(type)
+                        onOpenTransactions()
+                    }
                 )
                 if (stats.topPeople.isNotEmpty() || stats.topBusinesses.isNotEmpty()) {
                     WhoGotTheMostCard(
@@ -527,6 +537,14 @@ private fun PeriodPill(
     }
 }
 
+/** Budgets are always this calendar month, so the banner only matches a current-month donut. */
+private fun viewingThisMonth(stats: AnalyticsSummary): Boolean {
+    val from = stats.periodFrom ?: return false
+    val to = stats.periodTo ?: return false
+    val now = YearMonth.now()
+    return from.dayOfMonth == 1 && YearMonth.from(from) == now && YearMonth.from(to) == now
+}
+
 private fun shortRangeLabel(stats: AnalyticsSummary): String {
     val from = stats.periodFrom
     val to = stats.periodTo
@@ -582,11 +600,11 @@ private fun MetricsDateRangePicker(
                     onConfirm(start, end)
                 }
             ) {
-                Text("Apply")
+                Text(com.lipabill.app.ui.locale.AppCopy.phrase("Apply"))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(com.lipabill.app.ui.locale.AppCopy.phrase("Cancel")) }
         }
     ) {
         DateRangePicker(
