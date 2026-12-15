@@ -2,6 +2,7 @@ package com.lipabill.app.viewmodel
 
 import com.lipabill.app.testTransaction
 import com.lipabill.app.data.model.MoneySource
+import com.lipabill.app.engage.SpendCategory
 import com.lipabill.app.data.model.TransactionType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,6 +98,8 @@ class AnalyticsSummaryBuilderTest {
         assertTrue(summary.topBusinesses.any { it.name == "DSTV Kenya" })
         assertTrue(summary.peopleSpendTotal > summary.businessSpendTotal || summary.businessSpendTotal > 0.0)
         assertTrue(summary.byType.isNotEmpty())
+        assertTrue(summary.spendSlices.any { it.category == SpendCategory.FOOD })
+        assertTrue(summary.spendSlices.any { it.category == SpendCategory.BILLS })
         assertTrue(summary.fees.withdrawCount >= 1)
         val habit = summary.habit
         assertTrue(habit == null || habit.name.contains("Java", ignoreCase = true))
@@ -117,6 +120,41 @@ class AnalyticsSummaryBuilderTest {
         assertEquals(100.0, summary.expenseTotal, 0.0)
         assertTrue(summary.topBusinesses.none { it.name == "Old Shop" })
         assertTrue(summary.topBusinesses.any { it.name == "New Shop" })
+    }
+
+    @Test
+    fun spending_ring_names_the_largest_and_keeps_percents_at_100() {
+        val ring = spendingRing(
+            listOf(
+                SpendSlice(SpendCategory.FOOD, 320.0),
+                SpendSlice(SpendCategory.SHOPPING, 180.0),
+                SpendSlice(SpendCategory.TRANSPORT, 140.0),
+                SpendSlice(SpendCategory.BILLS, 100.0),
+                SpendSlice(SpendCategory.PEOPLE, 80.0),
+                SpendSlice(SpendCategory.AIRTIME, 40.0)
+            ),
+            expense = 1_000.0
+        )
+        assertEquals(listOf("Food", "Shopping", "Transport", "Bills", "People", "Others"), ring.map { it.label })
+        assertEquals(null, ring.last().category)
+        assertEquals(100, ring.sumOf { it.percent })
+        assertEquals(180.0, ring.last().amount, 0.0)
+    }
+
+    @Test
+    fun recent_spend_months_ends_on_the_selected_month() {
+        val bars = recentSpendMonths(
+            mapOf(
+                LocalDate.of(2026, 8, 2) to 50.0,
+                LocalDate.of(2026, 3, 1) to 10.0
+            ),
+            LocalDate.of(2026, 8, 14)
+        )
+        assertEquals(6, bars.size)
+        assertEquals("Mar", bars.first().label)
+        assertEquals("Aug", bars.last().label)
+        assertEquals(10.0, bars.first().outflow, 0.0)
+        assertEquals(50.0, bars.last().outflow, 0.0)
     }
 
     @Test
