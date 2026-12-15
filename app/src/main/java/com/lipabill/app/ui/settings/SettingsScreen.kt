@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ConfirmationNumber
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,12 +45,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +80,9 @@ import com.lipabill.app.data.local.entity.RepeatAttemptEntity
 import com.lipabill.app.ui.LipaChoiceChip
 import com.lipabill.app.ui.ProviderPicker
 import com.lipabill.app.ui.RegionPicker
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.AppLanguage
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.permissions.rememberAccessibilityToggleCoach
 import com.lipabill.app.ui.privacy.RecordingCapture
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
@@ -117,6 +123,7 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var prevA11yEnabled by remember { mutableStateOf<Boolean?>(null) }
     val a11yCoach = rememberAccessibilityToggleCoach(
         currentlyEnabled = state.lipaBillA11yEnabled,
@@ -153,7 +160,10 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Settings", style = HomeType.greeting, color = Ink) },
+                title = {
+                    val shown = AppCopy.phrase("Settings")
+                    Text(shown, style = HomeType.greeting.script(shown), color = Ink)
+                },
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -218,6 +228,21 @@ fun SettingsScreen(
                         locked = state.lockedSources,
                         numberHints = state.walletNumberHints,
                         modifier = Modifier.padding(bottom = Space.card)
+                    )
+                }
+            }
+            if (state.region == AppRegion.ETHIOPIA) {
+                SettingsSection(AppCopy.phrase("Language"), Icons.Outlined.Language) {
+                    SettingsChoiceBlock(
+                        title = AppCopy.phrase("Language"),
+                        hint = "Home, Insights, Habits, Request, and Settings follow this choice.",
+                        options = listOf(
+                            AppLanguage.SYSTEM to AppCopy.phrase("Phone"),
+                            AppLanguage.ENGLISH to "English",
+                            AppLanguage.AMHARIC to "አማርኛ"
+                        ),
+                        selected = state.appLanguage,
+                        onSelect = viewModel::setAppLanguage
                     )
                 }
             }
@@ -427,6 +452,28 @@ fun SettingsScreen(
                         showChevron = true,
                         onClick = onReplayFirstRun
                     )
+                    SettingsDivider()
+                    SettingsNavRow(
+                        title = "Load sample data",
+                        subtitle = "Fills Home, Insights, Habits, and Request with sample transactions, codes, and socials. Turns screen recording off. Your real transactions stay.",
+                        showChevron = true,
+                        onClick = {
+                            viewModel.loadSamplePack { message ->
+                                scope.launch { snackbar.showSnackbar(message) }
+                            }
+                        }
+                    )
+                    SettingsDivider()
+                    SettingsNavRow(
+                        title = "Remove sample data",
+                        subtitle = "Deletes sample transactions and the sample pass. Request codes stay until you edit them.",
+                        showChevron = true,
+                        onClick = {
+                            viewModel.removeSamplePack { message ->
+                                scope.launch { snackbar.showSnackbar(message) }
+                            }
+                        }
+                    )
                 }
             }
 
@@ -468,7 +515,8 @@ private fun SettingsSection(
         ) {
             AccentGlyphBadge(icon, size = 36.dp)
             Spacer(modifier = Modifier.width(12.dp))
-            Text(title, style = HomeType.section, color = Ink)
+            val shown = AppCopy.phrase(title)
+            Text(shown, style = HomeType.section.script(shown), color = Ink)
         }
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         Column(
@@ -494,10 +542,12 @@ private fun SettingsChoiceBlock(
             .fillMaxWidth()
             .padding(top = Space.card)
     ) {
-        Text(title, style = HomeType.rowTitle, color = Ink)
+        val shownTitle = AppCopy.phrase(title)
+        Text(shownTitle, style = HomeType.rowTitle.script(shownTitle), color = Ink)
         if (hint != null) {
+            val shownHint = AppCopy.phrase(hint)
             Spacer(modifier = Modifier.height(Space.tight))
-            Text(hint, style = HomeType.caption, color = Mute)
+            Text(shownHint, style = HomeType.caption.script(shownHint), color = Mute)
         }
         Spacer(modifier = Modifier.height(Space.gap))
         content()
@@ -546,10 +596,12 @@ private fun SettingsSwitchRow(
             .clickable(role = Role.Switch) { onCheckedChange(!checked) }
             .padding(vertical = Space.card)
     ) {
+        val shownTitle = AppCopy.phrase(title)
+        val shownSubtitle = AppCopy.phrase(subtitle)
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = HomeType.rowTitle, color = Ink)
+            Text(shownTitle, style = HomeType.rowTitle.script(shownTitle), color = Ink)
             Spacer(modifier = Modifier.height(Space.tight))
-            Text(subtitle, style = HomeType.caption, color = Mute)
+            Text(shownSubtitle, style = HomeType.caption.script(shownSubtitle), color = Mute)
         }
         Spacer(modifier = Modifier.width(Space.card))
         Switch(
@@ -581,18 +633,21 @@ private fun SettingsNavRow(
             .clickable(onClick = onClick)
             .padding(vertical = Space.card)
     ) {
+        val shownTitle = AppCopy.phrase(title)
+        val shownSubtitle = subtitle?.let { AppCopy.phrase(it) }
+        val shownAction = AppCopy.phrase(action)
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = HomeType.rowTitle, color = Ink)
-            if (subtitle != null) {
+            Text(shownTitle, style = HomeType.rowTitle.script(shownTitle), color = Ink)
+            if (shownSubtitle != null) {
                 Spacer(modifier = Modifier.height(Space.tight))
-                Text(subtitle, style = HomeType.caption, color = Mute)
+                Text(shownSubtitle, style = HomeType.caption.script(shownSubtitle), color = Mute)
             }
         }
-        if (action.isNotEmpty()) {
+        if (shownAction.isNotEmpty()) {
             Spacer(modifier = Modifier.width(Space.card))
             Text(
-                text = action,
-                style = HomeType.body,
+                text = shownAction,
+                style = HomeType.body.script(shownAction),
                 color = if (actionEmphasis) Accent else Mute
             )
         }
@@ -634,14 +689,14 @@ private fun SimChoices(
         }
         lines.isEmpty() -> {
             Column(modifier = Modifier.padding(vertical = Space.card)) {
-                Text("Payment SIM", style = HomeType.rowTitle, color = Ink)
+                Text(AppCopy.phrase("Payment SIM"), style = HomeType.rowTitle.script(AppCopy.phrase("Payment SIM")), color = Ink)
                 Spacer(modifier = Modifier.height(Space.tight))
-                Text("No SIM in this phone.", style = HomeType.caption, color = Mute)
+                Text(AppCopy.phrase("No SIM in this phone."), style = HomeType.caption.script(AppCopy.phrase("No SIM in this phone.")), color = Mute)
             }
         }
         eligible.isEmpty() -> {
             Column(modifier = Modifier.padding(vertical = Space.card)) {
-                Text("Payment SIM", style = HomeType.rowTitle, color = Ink)
+                Text(AppCopy.phrase("Payment SIM"), style = HomeType.rowTitle.script(AppCopy.phrase("Payment SIM")), color = Ink)
                 Spacer(modifier = Modifier.height(Space.tight))
                 Text(
                     PaymentDialResolver.payUnavailableMessage(region, enabledSources),
@@ -666,7 +721,7 @@ private fun SimChoices(
             if (eligible.size == 1) {
                 val line = eligible.first()
                 Column(modifier = Modifier.padding(vertical = Space.card)) {
-                    Text("Payment SIM", style = HomeType.rowTitle, color = Ink)
+                    Text(AppCopy.phrase("Payment SIM"), style = HomeType.rowTitle.script(AppCopy.phrase("Payment SIM")), color = Ink)
                     Spacer(modifier = Modifier.height(Space.tight))
                     Text(
                         text = line.label,

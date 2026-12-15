@@ -74,7 +74,6 @@ import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.GeometricSansFamily
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
@@ -200,11 +199,7 @@ internal fun QuizFlow(
                     Text(
                         text = streak.toString(),
                         color = Accent,
-                        style = HomeType.greeting.copy(
-                            fontFamily = GeometricSansFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = HomeType.greeting.fontSize * 2.4f
-                        )
+                        style = HomeType.balance.copy(fontWeight = FontWeight.SemiBold)
                     )
                     Text(
                         stringResource(R.string.checkin_done_title, state.nextStreakCount),
@@ -235,7 +230,7 @@ internal fun QuizFlow(
                         letterSpacing = 0.8.sp
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(promptFor(question.kind), style = HomeType.greeting.copy(fontSize = 22.sp), color = Ink)
+                    Text(promptFor(question.kind), style = HomeType.greeting, color = Ink)
                     Spacer(modifier = Modifier.height(14.dp))
                     QuestionBody(
                         question = question,
@@ -527,7 +522,7 @@ internal fun ChallengeCompletePage(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             name,
-            style = HomeType.greeting.copy(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold),
+            style = HomeType.cardBalance,
             color = OnAccent,
             textAlign = TextAlign.Center
         )
@@ -727,7 +722,7 @@ internal fun MonthlyRecapPage(
             Spacer(modifier = Modifier.height(18.dp))
             Text(stringResource(R.string.recap_personality_label), style = HomeType.body, color = OnPastel, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(6.dp))
-            Text(title, style = HomeType.greeting.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold), color = OnPastel)
+            Text(title, style = HomeType.cardBalance, color = OnPastel)
             Spacer(modifier = Modifier.height(6.dp))
             Text(body, style = HomeType.body, color = OnPastel.copy(alpha = 0.85f))
             Spacer(modifier = Modifier.height(18.dp))
@@ -875,7 +870,7 @@ private fun RecapStat(
             .background(CardWhite)
             .padding(14.dp)
     ) {
-        Text(value, style = HomeType.greeting.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold), color = valueColor)
+        Text(value, style = HomeType.greeting, fontWeight = FontWeight.Bold, color = valueColor)
         Text(label, style = HomeType.caption, color = Mute, fontWeight = FontWeight.SemiBold)
     }
 }
@@ -925,7 +920,8 @@ internal fun CompactDayRing(day: Int, totalDays: Int, modifier: Modifier = Modif
         }
         Text(
             "$day/$totalDays",
-            style = HomeType.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
+            style = HomeType.rowTitle,
+            fontWeight = FontWeight.Bold,
             color = Ink
         )
     }

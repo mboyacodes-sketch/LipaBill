@@ -18,10 +18,12 @@ fun MainShellScreen(
     onOpenScanPay: () -> Unit = {},
     onOpenMetrics: () -> Unit = {},
     onOpenTickets: () -> Unit = {},
+    onOpenTicket: (Long) -> Unit = {},
     onRequestSms: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
-    onOpenHabits: () -> Unit = {}
+    onOpenHabits: () -> Unit = {},
+    onOpenCheckIn: () -> Unit = {}
 ) {
     TransactionListScreen(
         viewModel = listVm,
@@ -34,10 +36,12 @@ fun MainShellScreen(
         onScanPay = onOpenScanPay,
         onExchange = onOpenMetrics,
         onTickets = onOpenTickets,
+        onOpenTicket = onOpenTicket,
         onRequestSms = onRequestSms,
         onRescan = { listVm.rescanInbox() },
         onOpenSettings = onOpenSettings,
         onOpenProfile = onOpenProfile,
-        onOpenHabits = onOpenHabits
+        onOpenHabits = onOpenHabits,
+        onOpenCheckIn = onOpenCheckIn
     )
 }

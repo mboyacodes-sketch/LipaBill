@@ -154,6 +154,10 @@ fun autoSpendCategory(type: TransactionType, counterpartyName: String?): SpendCa
  * so the receipt can nudge “Check category”.
  */
 fun needsCategoryReview(type: TransactionType, counterpartyName: String?): Boolean {
+    if (type == TransactionType.WITHDRAW) return true
+    if (type == TransactionType.SENT || type == TransactionType.POCHI) {
+        if (autoSpendCategory(type, counterpartyName) == SpendCategory.PEOPLE) return true
+    }
     if (counterpartyName.isNullOrBlank()) return false
     if (isFoodSpend(type, counterpartyName)) return false
     if (CategoryMatcher.matches(CategoryRules.everydayEssentials, counterpartyName)) return false

@@ -3,6 +3,7 @@ package com.lipabill.app.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.LipaBillApp
 import com.lipabill.app.data.local.entity.ChallengeEntity
 import com.lipabill.app.data.repository.EngagementRepository
@@ -11,6 +12,7 @@ import com.lipabill.app.engage.CatchUp
 import com.lipabill.app.data.local.entity.CheckInStreakEntity
 import com.lipabill.app.engage.ChallengeClock
 import com.lipabill.app.engage.ChallengeStatus
+import com.lipabill.app.engage.HabitStats
 import com.lipabill.app.engage.ChallengeTemplates
 import com.lipabill.app.engage.ChallengeTransaction
 import com.lipabill.app.engage.CheckInStreak
@@ -49,7 +51,7 @@ internal fun challengeCardKind(status: ChallengeStatus): ChallengeCardKind = whe
     ChallengeStatus.CANCELLED -> ChallengeCardKind.OFFER
 }
 
-enum class ChallengeSubject { FOOD_DELIVERY, PAYEE, FULIZA, QUIET, FEE, PAYDAY, DIY, OTHER }
+enum class ChallengeSubject { FOOD_DELIVERY, PAYEE, FULIZA, QUIET, FEE, PAYDAY, CASH_OUT, DIY, OTHER }
 
 internal fun challengeSubject(templateId: String): ChallengeSubject = when {
     templateId == ChallengeTemplates.fulizaFree7Days.id ||
@@ -57,6 +59,7 @@ internal fun challengeSubject(templateId: String): ChallengeSubject = when {
     templateId == ChallengeTemplates.zeroFee7Days.id -> ChallengeSubject.FEE
     templateId == ChallengeTemplates.quietDays7.id -> ChallengeSubject.QUIET
     templateId == ChallengeTemplates.paydayPause2Days.id -> ChallengeSubject.PAYDAY
+    templateId == ChallengeTemplates.cashOutFree7Days.id -> ChallengeSubject.CASH_OUT
     ChallengeTemplates.diyOf(templateId) != null -> ChallengeSubject.DIY
     ChallengeTemplates.payeeOf(templateId) != null -> ChallengeSubject.PAYEE
     templateId == ChallengeTemplates.foodDelivery3Days.id -> ChallengeSubject.FOOD_DELIVERY
@@ -105,8 +108,26 @@ data class HabitsUiState(
     /** A shop paid often that the user has not yet said is a need or a want. */
     val teachCandidate: String? = null,
     /** Pending “Potential recurring payment” to confirm or dismiss. */
-    val potentialRecurring: List<com.lipabill.app.engage.RecurringPattern> = emptyList()
+    val potentialRecurring: List<com.lipabill.app.engage.RecurringPattern> = emptyList(),
+    /** Days in a row, ending today, with no money out (same as iOS). */
+    val quietStreak: Int = 0,
+    /** Usual spend avoided across kept challenges (same as iOS "Money kept"). */
+    val moneyKeptCents: Long = 0L,
+    /** Kept, ended and stopped challenges, newest first. */
+    val history: List<PastChallenge> = emptyList()
 )
+
+data class PastChallenge(
+    val id: Long,
+    val templateId: String,
+    /** COMPLETED, BROKEN or CANCELLED. */
+    val status: String,
+    val endAt: Long,
+    val totalDays: Int,
+    val keptCents: Long
+) {
+    val kept: Boolean get() = status == ChallengeStatus.COMPLETED.name
+}
 
 private data class LedgerRead(
     val patterns: List<HabitPattern> = emptyList(),
@@ -135,6 +156,7 @@ internal fun challengeOptions(
         add(ChallengeTemplates.foodDelivery3Days)
         add(ChallengeTemplates.quietDays7)
         add(ChallengeTemplates.zeroFee7Days)
+        add(ChallengeTemplates.cashOutFree7Days)
         if (patterns.any { it is HabitPattern.PaydayRush }) {
             add(ChallengeTemplates.paydayPause2Days)
         }
@@ -256,7 +278,8 @@ class EngagementViewModel(application: Application) : AndroidViewModel(applicati
         val checkIns: Int,
         val streak: CheckInStreakEntity?,
         val read: LedgerRead,
-        val dismissed: Set<String>
+        val dismissed: Set<String>,
+        val finished: List<com.lipabill.app.data.local.entity.ChallengeEntity> = emptyList()
     )
 
     private val habitsCore: StateFlow<HabitsCore> = combine(
@@ -267,6 +290,8 @@ class EngagementViewModel(application: Application) : AndroidViewModel(applicati
         dismissedPatterns
     ) { kept, checkIns, streak, read, dismissed ->
         HabitsCore(kept, checkIns, streak, read, dismissed)
+    }.combine(app.engagement.observeFinished()) { core, finished ->
+        core.copy(finished = finished)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitsCore(emptyList(), 0, null, LedgerRead(), emptySet()))
 
     val habits: StateFlow<HabitsUiState> = combine(
@@ -296,6 +321,19 @@ class EngagementViewModel(application: Application) : AndroidViewModel(applicati
             duoPending = duo
         ).filterNot { it.badge == HabitBadge.DUO_PENDING }
         val patterns = core.read.patterns.filterNot { it.id in core.dismissed }
+        val history = core.finished.map { entity ->
+            val kept = entity.status == ChallengeStatus.COMPLETED.name
+            PastChallenge(
+                id = entity.id,
+                templateId = entity.templateId,
+                status = entity.status,
+                endAt = entity.endAt,
+                totalDays = ((entity.endAt - entity.startAt) / DAY_MILLIS).toInt().coerceAtLeast(1),
+                keptCents = HabitStats.moneyKeptCents(
+                    entity.templateId, entity.startAt, entity.endAt, kept, core.read.window
+                )
+            )
+        }
         HabitsUiState(
             points = points,
             level = HabitLevels.of(points),
@@ -313,10 +351,16 @@ class EngagementViewModel(application: Application) : AndroidViewModel(applicati
             teachCandidate = core.read.regulars
                 .map { it.payee }
                 .firstOrNull { payee -> taught.none { it.startsWith(HabitPatterns.payeeKey(payee) + "=") } },
-            potentialRecurring = core.read.potentialRecurring
+            potentialRecurring = core.read.potentialRecurring,
+            quietStreak = HabitStats.quietStreak(core.read.window, System.currentTimeMillis(), ZoneId.systemDefault()),
+            moneyKeptCents = history.sumOf { it.keptCents },
+            history = history
         )
     }
-        .onEach { state -> rememberEarned(state.badges) }
+        .onEach { state ->
+            rememberEarned(state.badges)
+            AppMetrics.habitLevel(state.level.number)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitsUiState())
 
     init {
@@ -444,7 +488,10 @@ class EngagementViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch(Dispatchers.IO) {
             val stored = app.securePreferences.earnedHabitBadges
             val next = stored + badges.filter { it.earned }.map { it.badge.id }
-            if (next != stored) app.securePreferences.earnedHabitBadges = next
+            if (next != stored) {
+                app.securePreferences.earnedHabitBadges = next
+                (next - stored).forEach(AppMetrics::badgeEarned)
+            }
         }
     }
 

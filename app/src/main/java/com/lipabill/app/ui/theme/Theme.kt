@@ -252,9 +252,10 @@ private fun scaledStyle(
     scale: Float,
     weight: FontWeight,
     line: Float = size * 1.2f,
-    tracking: Float = 0f
+    tracking: Float = 0f,
+    family: FontFamily = GeometricSansFamily
 ): TextStyle = TextStyle(
-    fontFamily = GeometricSansFamily,
+    fontFamily = family,
     fontWeight = weight,
     fontSize = (size * scale).sp,
     lineHeight = (line * scale).sp,
@@ -275,21 +276,21 @@ fun TextStyle.asPillLabel(): TextStyle = copy(
     )
 )
 
-fun appTypeScale(baseSp: Int): AppTypeScale {
+fun appTypeScale(baseSp: Int, family: FontFamily = GeometricSansFamily): AppTypeScale {
     val scale = (baseSp.coerceIn(8, 18) / UI_FONT_BASELINE_SP.toFloat())
     return AppTypeScale(
-        balance = scaledStyle(44f, scale, FontWeight.Normal, line = 52f, tracking = -0.4f),
-        cardBalance = scaledStyle(30f, scale, FontWeight.Bold, line = 34f, tracking = -0.3f),
-        greeting = scaledStyle(17f, scale, FontWeight.SemiBold, line = 22f),
-        section = scaledStyle(15f, scale, FontWeight.SemiBold, line = 20f),
-        rowTitle = scaledStyle(14f, scale, FontWeight.SemiBold, line = 18f),
-        amount = scaledStyle(14f, scale, FontWeight.SemiBold, line = 18f),
-        body = scaledStyle(12f, scale, FontWeight.Normal, line = 16f),
-        caption = scaledStyle(11f, scale, FontWeight.Normal, line = 14f),
-        label = scaledStyle(11f, scale, FontWeight.Medium, line = 14f),
-        sheetAmount = scaledStyle(30f, scale, FontWeight.Normal, line = 34f, tracking = -0.3f),
-        sheetHeroAmount = scaledStyle(48f, scale, FontWeight.Normal, line = 54f, tracking = -0.8f),
-        sheetInput = scaledStyle(17f, scale, FontWeight.Normal, line = 22f),
+        balance = scaledStyle(44f, scale, FontWeight.Normal, line = 52f, tracking = -0.4f, family = family),
+        cardBalance = scaledStyle(30f, scale, FontWeight.Bold, line = 34f, tracking = -0.3f, family = family),
+        greeting = scaledStyle(17f, scale, FontWeight.SemiBold, line = 22f, family = family),
+        section = scaledStyle(15f, scale, FontWeight.SemiBold, line = 20f, family = family),
+        rowTitle = scaledStyle(14f, scale, FontWeight.SemiBold, line = 18f, family = family),
+        amount = scaledStyle(14f, scale, FontWeight.SemiBold, line = 18f, family = family),
+        body = scaledStyle(12f, scale, FontWeight.Normal, line = 16f, family = family),
+        caption = scaledStyle(11f, scale, FontWeight.Normal, line = 14f, family = family),
+        label = scaledStyle(11f, scale, FontWeight.Medium, line = 14f, family = family),
+        sheetAmount = scaledStyle(30f, scale, FontWeight.Normal, line = 34f, tracking = -0.3f, family = family),
+        sheetHeroAmount = scaledStyle(48f, scale, FontWeight.Normal, line = 54f, tracking = -0.8f, family = family),
+        sheetInput = scaledStyle(17f, scale, FontWeight.Normal, line = 22f, family = family),
         scale = scale
     )
 }
@@ -319,12 +320,15 @@ object HomeType {
         @Composable @ReadOnlyComposable get() = LocalAppType.current.caption
     val label: TextStyle
         @Composable @ReadOnlyComposable get() = LocalAppType.current.label
+    /** Pay and request text fields. Regular weight, larger than body. */
+    val sheetInput: TextStyle
+        @Composable @ReadOnlyComposable get() = LocalAppType.current.sheetInput
 }
 
-fun lipaTypography(baseSp: Int): Typography {
+fun lipaTypography(baseSp: Int, family: FontFamily = GeometricSansFamily): Typography {
     val scale = (baseSp.coerceIn(8, 18) / UI_FONT_BASELINE_SP.toFloat())
     fun s(size: Float, weight: FontWeight = FontWeight.Normal, tracking: Float = 0f) = TextStyle(
-        fontFamily = GeometricSansFamily,
+        fontFamily = family,
         fontWeight = weight,
         fontSize = (size * scale).sp,
         lineHeight = (size * scale * 1.3f).sp,
@@ -358,9 +362,12 @@ fun LipaBillTheme(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val typeScale = remember(fontSizeSp) { appTypeScale(fontSizeSp) }
+    // Montserrat has no Ethiopic letters. The system face draws Amharic everywhere.
+    val amharic = com.lipabill.app.ui.locale.rememberUsesAmharic()
+    val family = if (amharic) FontFamily.Default else GeometricSansFamily
+    val typeScale = remember(fontSizeSp, family) { appTypeScale(fontSizeSp, family) }
     val space = remember(fontSizeSp) { appSpace(fontSizeSp) }
-    val typography = remember(fontSizeSp) { lipaTypography(fontSizeSp) }
+    val typography = remember(fontSizeSp, family) { lipaTypography(fontSizeSp, family) }
     val colors = if (darkTheme) LipaPalette.Dark else LipaPalette.Light
     val app = LocalContext.current.applicationContext as? LipaBillApp
     val privacyFlow = remember(app) {

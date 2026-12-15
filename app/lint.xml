@@ -4,4 +4,7 @@
     <issue id="UnsafeOptInUsageError">
         <option name="opt-in" value="androidx.camera.core.ExperimentalGetImage" />
     </issue>
+    <!-- Amharic is a first-draft, partial translation: untranslated strings fall back to
+         English on purpose. Keep the gaps visible in the report without failing the build. -->
+    <issue id="MissingTranslation" severity="warning" />
 </lint>

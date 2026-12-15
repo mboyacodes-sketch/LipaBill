@@ -56,13 +56,13 @@ fun RepeatConfirmScreen(
     var showConfirm by remember { mutableStateOf(false) }
 
     val tx = state.transaction
-    val needsSimSetup = when {
-        state.requiresExplicitLinePick ->
-            state.sessionPickedSubscriptionId == null
-        else ->
-            state.simLines.count { it.isPayEligible(state.region) } > 1 &&
-                !state.hasSavedSimPreference
-    }
+    // Two SIMs on the same network: the picker on this sheet records the line.
+    // A saved default (different networks) is the case that still belongs in Settings.
+    val needsLinePick = state.requiresExplicitLinePick &&
+        state.sessionPickedSubscriptionId == null
+    val needsSavedSim = !state.requiresExplicitLinePick &&
+        state.simLines.count { it.isPayEligible(state.region) } > 1 &&
+        !state.hasSavedSimPreference
     val missingPaySim = !state.needsPhoneStatePermission &&
         state.simLines.isNotEmpty() &&
         !state.hasEligiblePaySim
@@ -73,26 +73,25 @@ fun RepeatConfirmScreen(
     val setupAction = when {
         state.needsPhoneStatePermission -> "Allow"
         missingPaySim -> null
-        needsSimSetup && state.requiresExplicitLinePick -> "Pick SIM"
-        needsSimSetup -> "Set SIM"
+        needsSavedSim -> "Set SIM"
         !state.featureEnabled -> "Copy details"
         !state.accessibilityEnabled -> "Enable"
         else -> null
     }
     val guidance = when {
         tx == null -> "Transaction not found."
-        !state.canPay ->
-            "This payment can't be repeated automatically."
         state.needsPhoneStatePermission ->
             "Allow phone access to use your default SIM."
         missingPaySim ->
             state.missingPaySimMessage.ifBlank {
                 "You need a ${state.region.label} SIM in this phone to send."
             }
-        needsSimSetup && state.requiresExplicitLinePick ->
+        needsLinePick ->
             state.explicitLinePickMessage ?: "Pick which SIM pays."
-        needsSimSetup ->
+        needsSavedSim ->
             "Set your default payment SIM in Settings first."
+        !state.canPay ->
+            "This payment can't be repeated automatically."
         !state.featureEnabled ->
             "Automatic repeat is off in Settings. Copy the details instead."
         !state.accessibilityEnabled ->
@@ -165,7 +164,7 @@ fun RepeatConfirmScreen(
                         AppMetrics.setupBlocked(SetupBlocker.NoSim)
                         onRequestPhoneStatePermission()
                     }
-                    needsSimSetup -> {
+                    needsSavedSim -> {
                         AppMetrics.setupBlocked(SetupBlocker.NoSim)
                         onOpenSimSettings()
                     }

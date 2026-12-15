@@ -1,10 +1,38 @@
 package com.lipabill.app.ui.analytics
 
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -30,6 +59,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.DropdownMenu
@@ -82,6 +112,7 @@ import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Ink
@@ -99,6 +130,7 @@ import com.lipabill.app.ui.util.formatActivityTime
 import com.lipabill.app.ui.util.formatKes
 import com.lipabill.app.ui.util.formatKsh
 import com.lipabill.app.viewmodel.AnalyticsSummary
+import com.lipabill.app.viewmodel.BudgetStatus
 import com.lipabill.app.viewmodel.ChallengeCardKind
 import com.lipabill.app.viewmodel.CounterpartySpend
 import com.lipabill.app.viewmodel.DayFlow
@@ -109,8 +141,12 @@ import com.lipabill.app.viewmodel.LedgerSignal
 import com.lipabill.app.viewmodel.PeriodBar
 import com.lipabill.app.viewmodel.PulseCell
 import com.lipabill.app.viewmodel.RegularPayee
+import com.lipabill.app.viewmodel.RingSlice
+import com.lipabill.app.viewmodel.SpendSlice
 import com.lipabill.app.viewmodel.SpendingHabit
 import com.lipabill.app.viewmodel.TypeBreakdown
+import com.lipabill.app.viewmodel.recentSpendMonths
+import com.lipabill.app.viewmodel.spendingRing
 import com.lipabill.app.viewmodel.WalletAccount
 import com.lipabill.app.viewmodel.billLikeComingUp
 import com.lipabill.app.viewmodel.busiestDayLabel
@@ -324,7 +360,7 @@ internal fun CostingYouCard(
             )
             CostTile(
                 title = "Fees",
-                value = formatKsh(fees.total),
+                value = formatKsh(fees.frictionTotal),
                 caption = feeShare?.let { "$it% of spend" } ?: "this period",
                 selected = tab == CostTab.FEES,
                 onClick = { tab = CostTab.FEES },
@@ -404,10 +440,24 @@ internal fun CostingYouCard(
             }
             CostTab.FEES -> Column(verticalArrangement = Arrangement.spacedBy(Space.tight)) {
                 Text(
-                    text = "${formatKsh(fees.total)} went on transaction fees this period.",
+                    text = "${formatKsh(fees.frictionTotal)} went on transaction fees this period.",
                     style = HomeType.body,
                     color = Ink
                 )
+                if (fees.fulizaFees > 0.0) {
+                    Text(
+                        "Includes ${formatKsh(fees.fulizaFees)} in Fuliza access fees. The draw itself is not spend.",
+                        style = HomeType.caption,
+                        color = Mute
+                    )
+                }
+                if (fees.unknownCount > 0) {
+                    Text(
+                        "${fees.unknownCount} payments had no fee on the message, so this is a minimum.",
+                        style = HomeType.caption,
+                        color = Mute
+                    )
+                }
                 if (feeShare != null) {
                     Text("That’s $feeShare% of everything that went out.", style = HomeType.caption, color = Mute)
                 }
@@ -1091,7 +1141,7 @@ internal fun ComingUp(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         HorizontalDivider(color = Hairline, thickness = 1.dp)
         Spacer(modifier = Modifier.height(8.dp))
-        Text("Coming up", style = HomeType.rowTitle, color = Ink)
+        Text(com.lipabill.app.ui.locale.AppCopy.phrase("Coming up"), style = HomeType.rowTitle.script(com.lipabill.app.ui.locale.AppCopy.phrase("Coming up")), color = Ink)
         Text(
             "Bills and regular payments due soon, based on when you usually pay them.",
             style = HomeType.caption,
@@ -1248,7 +1298,8 @@ private fun CalendarDayTxnPanel(
 
 @Composable
 private fun CalendarDayTxnRow(tx: MpesaTransaction, fuliza: Boolean) {
-    val title = tx.counterpartyName ?: tx.type.displayLabel()
+    val typeLabel = com.lipabill.app.ui.locale.AppCopy.phrase(tx.type.displayLabel())
+    val title = tx.counterpartyName ?: typeLabel
     val named = !tx.counterpartyName.isNullOrBlank()
     val amountColor = txAmountColor(tx)
     Row(
@@ -1273,7 +1324,7 @@ private fun CalendarDayTxnRow(tx: MpesaTransaction, fuliza: Boolean) {
             )
             Text(
                 text = buildString {
-                    append(tx.type.displayLabel())
+                    append(typeLabel)
                     append(" · ")
                     append(formatActivityTime(tx.timestampMillis))
                     if (fuliza && tx.cost != null) {
@@ -1372,9 +1423,11 @@ internal fun PulseDayCell(
         ) {
             Text(
                 text = cell.date.dayOfMonth.toString(),
-                style = HomeType.caption,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                fontSize = if (selected) 14.sp else 12.sp,
+                style = if (selected) {
+                    HomeType.rowTitle.copy(fontWeight = FontWeight.Bold)
+                } else {
+                    HomeType.body.copy(fontWeight = FontWeight.SemiBold)
+                },
                 color = numberColor
             )
             if (cell.isActive) {
@@ -1386,9 +1439,10 @@ internal fun PulseDayCell(
                     if (received.isNotEmpty()) {
                         Text(
                             text = "+$received",
-                            style = HomeType.caption,
-                            fontSize = if (selected) 10.sp else 9.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = HomeType.caption.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = HomeType.caption.fontSize * if (selected) (10f / 11f) else (9f / 11f)
+                            ),
                             color = Income,
                             maxLines = 1
                         )
@@ -1396,9 +1450,10 @@ internal fun PulseDayCell(
                     if (spent.isNotEmpty()) {
                         Text(
                             text = "−$spent",
-                            style = HomeType.caption,
-                            fontSize = if (selected) 10.sp else 9.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = HomeType.caption.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = HomeType.caption.fontSize * if (selected) (10f / 11f) else (9f / 11f)
+                            ),
                             color = Expense,
                             maxLines = 1
                         )
@@ -1406,9 +1461,10 @@ internal fun PulseDayCell(
                     if (received.isEmpty() && spent.isEmpty() && cell.isDue) {
                         Text(
                             text = "due",
-                            style = HomeType.caption,
-                            fontSize = if (selected) 10.sp else 9.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = HomeType.caption.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = HomeType.caption.fontSize * if (selected) (10f / 11f) else (9f / 11f)
+                            ),
                             color = Accent,
                             maxLines = 1
                         )
@@ -1417,9 +1473,10 @@ internal fun PulseDayCell(
             } else if (cell.inRange && cell.isDue) {
                 Text(
                     text = "due",
-                    style = HomeType.caption,
-                    fontSize = if (selected) 10.sp else 9.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = HomeType.caption.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = HomeType.caption.fontSize * if (selected) (10f / 11f) else (9f / 11f)
+                    ),
                     color = Accent.copy(alpha = 0.7f),
                     maxLines = 1
                 )
@@ -1470,27 +1527,585 @@ internal fun PeriodBars(bars: List<PeriodBar>, fuliza: Boolean) {
 
 // endregion
 
+// region Spending picture
+
+private val RingDay = listOf(
+    Color(0xFF1B4332),
+    Color(0xFF2D6A4F),
+    Color(0xFF52B788),
+    Color(0xFF95D5B2),
+    Color(0xFFB7E4C7),
+    Color(0xFFD8E2DC)
+)
+
+private val RingNight = listOf(
+    Color(0xFFD8F3DC),
+    Color(0xFF95D5B2),
+    Color(0xFF52B788),
+    Color(0xFF40916C),
+    Color(0xFF2D6A4F),
+    Color(0xFF1B4332)
+)
+
+private val SpendInkDay = Color(0xFF1B4332)
+private val SpendInkNight = Color(0xFFD8F3DC)
+private val SpendWashDay = Color(0xFFE8F6EF)
+private val SpendWashNight = Color(0xFF15241C)
+private val BarPastDay = Color(0xFFD4E7DC)
+private val BarPastNight = Color(0xFF2C4A3C)
+
+@Composable
+internal fun SpendingPictureCard(
+    expense: Double,
+    slices: List<SpendSlice>,
+    outflowByDate: Map<LocalDate, Double>,
+    periodEnd: LocalDate,
+    periodTitle: String,
+    budgets: List<BudgetStatus>
+) {
+    val ring = spendingRing(slices, expense)
+    if (ring.isEmpty()) return
+    val ramp = if (isSystemInDarkTheme()) RingNight else RingDay
+    val months = recentSpendMonths(outflowByDate, periodEnd)
+    // Tapped donut slice; null shows the total (same as iOS).
+    var selectedSlice by remember(ring) { mutableStateOf<Int?>(null) }
+    // Three surfaces, like the reference layout: spending card, budget banner, trend card.
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    InsightCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                com.lipabill.app.ui.locale.AppCopy.phrase("Your spending"),
+                style = HomeType.section,
+                color = Ink,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(periodTitle, style = HomeType.caption, color = Mute, maxLines = 1)
+        }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+            SpendDonut(
+                parts = ring.mapIndexed { index, slice ->
+                    ramp[index.coerceAtMost(ramp.lastIndex)] to (slice.percent / 100f) * 360f
+                },
+                selected = selectedSlice,
+                onSelect = { selectedSlice = it },
+                modifier = Modifier.size(184.dp)
+            )
+            AnimatedContent(
+                targetState = selectedSlice,
+                transitionSpec = {
+                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.9f)) togetherWith
+                        (fadeOut(tween(120)) + scaleOut(targetScale = 0.9f))
+                },
+                label = "donutCentre",
+                // The hole is 136dp across (184 − 2 × 24); 112dp keeps text clear of the ring.
+                modifier = Modifier
+                    .widthIn(max = 112.dp)
+                    .recordingPrivacyCover()
+            ) { index ->
+                val slice = index?.let { ring.getOrNull(it) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (slice != null) {
+                        Text(
+                            com.lipabill.app.ui.locale.AppCopy.phrase(slice.label),
+                            style = HomeType.caption,
+                            color = Mute,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        FitText(
+                            donutAmount(slice.amount),
+                            style = HomeType.section.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = HomeType.section.fontSize * 1.2f
+                            ),
+                            color = Ink
+                        )
+                        Text("${slice.percent}% of spending", style = HomeType.caption, color = Mute)
+                    } else {
+                        FitText(
+                            donutAmount(expense),
+                            style = HomeType.section.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = HomeType.section.fontSize * 1.3f
+                            ),
+                            color = Ink
+                        )
+                        Text(
+                            com.lipabill.app.ui.locale.AppCopy.phrase("Total spent"),
+                            style = HomeType.caption,
+                            color = Mute
+                        )
+                    }
+                }
+            }
+        }
+        SpendLegend(ring, ramp)
+    }
+    budgetLine(budgets)?.let { line ->
+        BudgetBanner(line)
+    }
+    if (months.any { it.outflow > 0.5 }) {
+        InsightCard {
+            Text(
+                com.lipabill.app.ui.locale.AppCopy.phrase("Spending trend"),
+                style = HomeType.section,
+                color = Ink,
+                fontWeight = FontWeight.Bold
+            )
+            SpendColumns(months)
+        }
+    }
+    }
+}
+
+internal fun spendingPeriodTitle(from: LocalDate?, to: LocalDate?, fallback: String): String {
+    if (from == null || to == null) return fallback
+    return if (YearMonth.from(from) == YearMonth.from(to)) {
+        from.format(DateTimeFormatter.ofPattern("MMM yyyy", Locale.UK))
+    } else {
+        fallback
+    }
+}
+
+/** Whole amount without the currency symbol: "6,890". Grouped like the rest of the app. */
+private fun donutAmount(amount: Double): String =
+    String.format(Locale.US, "%,d", Math.round(amount))
+
+/**
+ * One line that shrinks to fit the width it is given (down to 30%), so very large totals
+ * never spill onto the ring. Same rule as iOS `minimumScaleFactor(0.3)`.
+ */
+@Composable
+private fun FitText(text: String, style: androidx.compose.ui.text.TextStyle, color: Color) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(contentAlignment = Alignment.Center) {
+        val max = constraints.maxWidth
+        val natural = remember(text, style) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width }
+        val scale = if (natural > max && natural > 0) (max.toFloat() / natural).coerceAtLeast(0.3f) else 1f
+        Text(
+            text,
+            style = style.copy(
+                fontSize = style.fontSize * scale,
+                lineHeight = if (style.lineHeight.isSpecified) style.lineHeight * scale else style.lineHeight
+            ),
+            color = color,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip
+        )
+    }
+}
+
+private data class DonutSlice(
+    val index: Int,
+    /** Degrees, 0 = 3 o'clock, clockwise; the ring starts at -90 (12 o'clock). */
+    val start: Float,
+    val sweep: Float,
+    val drawnStart: Float,
+    val drawn: Float
+)
+
+/**
+ * Slice angles for the ring. Each slice gets a minimum arc so tiny slices' round caps
+ * never reach into their neighbours; the extra comes proportionally from larger slices.
+ * Same geometry as iOS `SpendDonut`.
+ */
+private fun donutSlices(parts: List<Pair<Color, Float>>, minDimension: Float, strokePx: Float): List<DonutSlice> {
+    val visible = parts.withIndex().filter { it.value.second > 1f }
+    if (visible.isEmpty()) return emptyList()
+    val radius = (minDimension - strokePx) / 2f
+    val capDeg = (strokePx / 2f) / radius * (180f / Math.PI.toFloat())
+    val gap = if (visible.size > 1) 4f + capDeg * 2f else 0f
+    val floor = gap + 3.5f
+    val needed = visible.sumOf { (floor - it.value.second).coerceAtLeast(0f).toDouble() }.toFloat()
+    val large = visible.filter { it.value.second > floor }.sumOf { it.value.second.toDouble() }.toFloat()
+    val shrink = if (needed > 0f && large - needed > 0f) (large - needed) / large else 1f
+    var angle = -90f
+    return visible.map { part ->
+        val raw = part.value.second
+        val sweep = if (shrink == 1f) raw else if (raw <= floor) floor else raw * shrink
+        val drawn = (sweep - gap).coerceAtLeast(0.1f)
+        DonutSlice(part.index, angle, sweep, angle + (sweep - drawn) / 2f, drawn).also { angle += sweep }
+    }
+}
+
+/**
+ * Tappable donut: the tapped slice grows 8% (spring) and the others fade back; tapping it
+ * again, or the middle, returns to the total. Same behaviour as iOS.
+ */
+@Composable
+private fun SpendDonut(
+    parts: List<Pair<Color, Float>>,
+    selected: Int?,
+    onSelect: (Int?) -> Unit,
+    modifier: Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+    val strokeDp = 24.dp
+    val grow = parts.indices.map { index ->
+        animateFloatAsState(
+            targetValue = if (selected == index) 1f else 0f,
+            animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+            label = "sliceGrow"
+        ).value
+    }
+    val dim = parts.indices.map { index ->
+        animateFloatAsState(
+            targetValue = if (selected == null || selected == index) 1f else 0.35f,
+            animationSpec = tween(200),
+            label = "sliceDim"
+        ).value
+    }
+    ComposeCanvas(
+        modifier.pointerInput(parts, selected) {
+            detectTapGestures { tap ->
+                val strokePx = strokeDp.toPx()
+                val minDimension = minOf(size.width, size.height).toFloat()
+                val radius = (minDimension - strokePx) / 2f
+                val dx = tap.x - size.width / 2f
+                val dy = tap.y - size.height / 2f
+                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                val next = if (distance < radius - strokePx / 2f - 8.dp.toPx()) {
+                    null
+                } else {
+                    var angle = Math.toDegrees(kotlin.math.atan2(dy, dx).toDouble()).toFloat()
+                    if (angle < -90f) angle += 360f
+                    val hit = donutSlices(parts, minDimension, strokePx)
+                        .firstOrNull { angle >= it.start && angle < it.start + it.sweep }
+                    if (hit == null || hit.index == selected) null else hit.index
+                }
+                if (next != selected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSelect(next)
+            }
+        }
+    ) {
+        val strokePx = strokeDp.toPx()
+        val radius = (size.minDimension - strokePx) / 2f
+        donutSlices(parts, size.minDimension, strokePx).forEach { slice ->
+            val scale = 1f + 0.08f * grow[slice.index]
+            val r = radius * scale
+            val color = parts[slice.index].first
+            // Drawn on the ring's own radius so the stroke stays inside the canvas.
+            drawArc(
+                color = color.copy(alpha = color.alpha * dim[slice.index]),
+                startAngle = slice.drawnStart,
+                sweepAngle = slice.drawn,
+                useCenter = false,
+                topLeft = Offset(center.x - r, center.y - r),
+                size = Size(r * 2f, r * 2f),
+                style = Stroke(width = strokePx * scale, cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpendLegend(ring: List<RingSlice>, ramp: List<Color>) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    ring.chunked(2).forEach { row ->
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            row.forEachIndexed { index, slice ->
+                val color = ramp[(ring.indexOf(slice)).coerceAtMost(ramp.lastIndex)]
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                    )
+                    Text(
+                        com.lipabill.app.ui.locale.AppCopy.phrase(slice.label),
+                        style = HomeType.body,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .padding(start = 8.dp)
+                            .weight(1f)
+                    )
+                    Text(
+                        "${slice.percent}%",
+                        style = HomeType.body,
+                        color = Ink,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.End
+                    )
+                }
+                if (index == 0) Spacer(modifier = Modifier.width(12.dp))
+            }
+            if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
+        }
+    }
+    }
+}
+
+private data class BudgetLine(val title: String, val detail: String, val under: Boolean)
+
+@Composable
+private fun budgetLine(budgets: List<BudgetStatus>): BudgetLine? {
+    if (budgets.isEmpty()) return null
+    val limit = budgets.sumOf { it.limit }
+    if (limit <= 0.0) return null
+    val spent = budgets.sumOf { it.spent }
+    val gap = ((limit - spent) / limit * 100.0).roundToInt()
+    val copy = com.lipabill.app.ui.locale.AppCopy
+    return when {
+        gap > 0 -> BudgetLine(
+            copy.phrase("You're $gap% under budget"),
+            copy.phrase("Across the limits you set, so far this month."),
+            under = true
+        )
+        gap < 0 -> BudgetLine(
+            copy.phrase("You're ${-gap}% over budget"),
+            copy.phrase("Past the limits you set for this month."),
+            under = false
+        )
+        else -> BudgetLine(
+            copy.phrase("Right on budget"),
+            copy.phrase("Level with the limits you set."),
+            under = true
+        )
+    }
+}
+
+@Composable
+private fun BudgetBanner(line: BudgetLine) {
+    val night = isSystemInDarkTheme()
+    val wash = when {
+        !line.under -> Expense.copy(alpha = 0.12f)
+        night -> SpendWashNight
+        else -> SpendWashDay
+    }
+    val ink = when {
+        !line.under -> Expense
+        night -> SpendInkNight
+        else -> SpendInkDay
+    }
+    val disc = if (night) Color(0xFF1E3D2F) else Color(0xFFD8F3DC)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(wash)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(if (line.under) disc else Expense.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.Eco, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+        }
+        Column(
+            modifier = Modifier
+                .padding(start = 12.dp)
+                .weight(1f)
+        ) {
+            Text(line.title, style = HomeType.body, color = ink, fontWeight = FontWeight.Bold)
+            Text(line.detail, style = HomeType.caption, color = ink.copy(alpha = 0.72f))
+        }
+    }
+}
+
+@Composable
+private fun SpendColumns(months: List<PeriodBar>) {
+    val ceiling = niceCeiling(months.maxOf { it.outflow }.coerceAtLeast(1.0))
+    val night = isSystemInDarkTheme()
+    val past = if (night) BarPastNight else BarPastDay
+    val current = if (night) Color(0xFF95D5B2) else SpendInkDay
+    val plot = 104.dp
+    fun barHeight(amount: Double): Dp =
+        (plot * (amount / ceiling).toFloat().coerceIn(0f, 1f)).coerceAtLeast(if (amount > 0.5) 6.dp else 3.dp)
+    // Tapped month; null means the current month (last). The tag follows it (same as iOS).
+    var picked by remember(months) { mutableStateOf<Int?>(null) }
+    val active = picked ?: months.lastIndex
+    val haptics = LocalHapticFeedback.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(plot + 28.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    months.forEachIndexed { index, bar ->
+                        val isActive = index == active
+                        val pad by animateDpAsState(
+                            targetValue = if (isActive) 1.dp else 4.dp,
+                            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                            label = "barPad"
+                        )
+                        val lift by animateFloatAsState(
+                            targetValue = if (isActive && picked != null) 1.04f else 1f,
+                            animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMedium),
+                            label = "barLift"
+                        )
+                        val fill by animateColorAsState(if (isActive) current else past, tween(180), label = "barFill")
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClickLabel = bar.label
+                                ) {
+                                    if (picked != index) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    picked = index
+                                },
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(horizontal = pad)
+                                    .fillMaxWidth()
+                                    .height(barHeight(bar.outflow))
+                                    .graphicsLayer {
+                                        scaleY = lift
+                                        transformOrigin = TransformOrigin(0.5f, 1f)
+                                    }
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(fill)
+                            )
+                        }
+                    }
+                }
+                // The selected month's value: pointer centred on its bar, tag box kept inside
+                // the chart so it never runs into the axis labels (same as iOS).
+                val last = months[active]
+                run {
+                    val density = LocalDensity.current
+                    var tag by remember { mutableStateOf(IntSize.Zero) }
+                    val column = maxWidth / months.size
+                    val center = column * (active + 0.5f)
+                    val barTop = maxHeight - barHeight(last.outflow) * (if (picked != null) 1.04f else 1f)
+                    val tagWidth = with(density) { tag.width.toDp() }
+                    val tagHeight = with(density) { tag.height.toDp() }
+                    val tagX = (center - tagWidth / 2).coerceIn(0.dp, (maxWidth - tagWidth).coerceAtLeast(0.dp))
+                    ComposeCanvas(
+                        Modifier
+                            .offset(x = center - 5.dp, y = barTop - 9.dp)
+                            .size(width = 10.dp, height = 5.dp)
+                    ) {
+                        drawPath(
+                            Path().apply {
+                                moveTo(0f, 0f)
+                                lineTo(size.width, 0f)
+                                lineTo(size.width / 2f, size.height)
+                                close()
+                            },
+                            color = current
+                        )
+                    }
+                    Text(
+                        formatKsh(last.outflow),
+                        style = HomeType.caption,
+                        color = CardWhite,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .offset(x = tagX, y = barTop - 9.dp - tagHeight)
+                            .onSizeChanged { tag = it }
+                            .recordingPrivacyCover()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(current)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .padding(start = 6.dp)
+                    .width(36.dp)
+                    .height(plot),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                listOf(ceiling, ceiling * 2.0 / 3.0, ceiling / 3.0, 0.0).forEach { tick ->
+                    Text(
+                        if (tick <= 0.0) "0" else compactAxis(tick),
+                        style = HomeType.caption,
+                        color = Mute,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+        Row {
+            months.forEachIndexed { index, bar ->
+                val selected = index == active
+                Text(
+                    bar.label,
+                    style = HomeType.caption,
+                    color = if (selected) Ink else Mute,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Spacer(Modifier.width(42.dp))
+        }
+    }
+}
+
+private fun niceCeiling(max: Double): Double {
+    if (max <= 0.0) return 1.0
+    val rough = max * 1.2
+    val exponent = kotlin.math.floor(kotlin.math.log10(rough))
+    val magnitude = Math.pow(10.0, exponent)
+    val scaled = rough / magnitude
+    val nice = when {
+        scaled <= 1.0 -> 1.0
+        scaled <= 1.5 -> 1.5
+        scaled <= 2.0 -> 2.0
+        scaled <= 2.5 -> 2.5
+        scaled <= 5.0 -> 5.0
+        else -> 10.0
+    }
+    return nice * magnitude
+}
+
+private fun compactAxis(amount: Double): String {
+    val abs = kotlin.math.abs(amount)
+    val (value, suffix) = when {
+        abs >= 1_000_000 -> amount / 1_000_000.0 to "M"
+        abs >= 1_000 -> amount / 1_000.0 to "K"
+        else -> return amount.roundToInt().toString()
+    }
+    val text = String.format(Locale.US, "%.1f", value)
+    return if (text.endsWith(".0")) text.dropLast(2) + suffix else text + suffix
+}
+
 // region Where it went and people
 
 @Composable
 internal fun WhereItWentCard(
     rows: List<TypeBreakdown>,
-    selected: TransactionType?,
-    onSelect: (TransactionType?) -> Unit,
-    onOpenTransactions: () -> Unit
+    onOpenType: (TransactionType) -> Unit
 ) {
     if (rows.isEmpty()) return
     val total = rows.sumOf { it.total }.takeIf { it > 0.0 } ?: 1.0
     InsightCard(title = "Where it went", caption = "Share of what went out. Tap a row to see those transactions") {
         rows.forEach { row ->
-            val on = row.type == selected
-            val dimmed = selected != null && !on
             val share = (row.total / total).coerceIn(0.0, 1.0)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(role = Role.Button) { onSelect(if (on) null else row.type) }
+                    .clickable(role = Role.Button) { onOpenType(row.type) }
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -1498,7 +2113,7 @@ internal fun WhereItWentCard(
                     Text(
                         plainTypeLabel(row.type, row.label),
                         style = HomeType.label,
-                        color = if (dimmed) Mute else Ink,
+                        color = Ink,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -1514,7 +2129,7 @@ internal fun WhereItWentCard(
                         formatKsh(row.total),
                         style = HomeType.label,
                         fontWeight = FontWeight.Bold,
-                        color = if (dimmed) Mute else Ink,
+                        color = Ink,
                         textAlign = TextAlign.End,
                         maxLines = 1,
                         softWrap = false,
@@ -1533,14 +2148,9 @@ internal fun WhereItWentCard(
                             .fillMaxWidth(share.toFloat())
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(5.dp))
-                            .background(if (dimmed) LabelBlue else Accent)
+                            .background(Accent)
                     )
                 }
-            }
-        }
-        if (selected != null) {
-            TextButton(onClick = onOpenTransactions) {
-                Text("Show these in transactions", style = HomeType.label, color = Accent)
             }
         }
     }

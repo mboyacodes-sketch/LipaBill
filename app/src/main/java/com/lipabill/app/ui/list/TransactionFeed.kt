@@ -1,6 +1,8 @@
 package com.lipabill.app.ui.list
 
 import androidx.compose.runtime.remember
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.components.WalletMark
 import com.lipabill.app.data.model.ActiveRegion
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Close
@@ -63,6 +66,7 @@ import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.SheetTextEditor
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.CardWhite
+import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
@@ -104,7 +108,8 @@ internal fun SectionHeader(
                 onClick = onFilter,
                 selectedContainer = SoftBlue,
                 selectedContent = Accent,
-                unselectedContainer = CardWhite,
+                // The header sits on the white ledger card; a white chip would vanish.
+                unselectedContainer = Canvas,
                 unselectedContent = Mute
             )
         }
@@ -116,7 +121,7 @@ internal fun SectionHeader(
                     .padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = "See all", style = HomeType.caption, color = Mute)
+                Text(text = AppCopy.phrase("See all"), style = HomeType.caption.script(AppCopy.phrase("See all")), color = Mute)
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
@@ -193,7 +198,8 @@ internal fun TransactionRow(
     val fuliza = tx.type == TransactionType.FULIZA
     val amountColor = txAmountColor(tx)
     val named = !tx.counterpartyName.isNullOrBlank()
-    val title = tx.counterpartyName ?: tx.type.displayLabel()
+    val typeLabel = AppCopy.phrase(tx.type.displayLabel())
+    val title = tx.counterpartyName ?: typeLabel
     val categoryInk = tx.type.categoryInk()
     val spendLabel = spendCategory?.label
 
@@ -224,12 +230,12 @@ internal fun TransactionRow(
             val soft = Ink.copy(alpha = 0.62f)
             val phone = tx.counterpartyPhone?.trim().orEmpty()
             // One text instead of up to five: each extra Text is measured while scrolling.
-            val details = remember(tx, spendLabel, categoryInk, mute, soft) {
+            val details = remember(tx, spendLabel, categoryInk, mute, soft, typeLabel) {
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = mute)) { append(tx.source.label) }
-                    withStyle(SpanStyle(color = categoryInk)) { append(" · ${tx.type.displayLabel()}") }
+                    withStyle(SpanStyle(color = categoryInk)) { append(" · $typeLabel") }
                     if (!spendLabel.isNullOrBlank()) {
-                        withStyle(SpanStyle(color = mute)) { append(" · $spendLabel") }
+                        withStyle(SpanStyle(color = mute)) { append(" · ${AppCopy.lookup(spendLabel)}") }
                     }
                     withStyle(SpanStyle(color = soft)) {
                         if (fuliza && tx.cost != null) append(" · fee ${formatKes(tx.cost)}")
@@ -266,10 +272,15 @@ internal fun TransactionRow(
     }
 }
 
+/** Inner padding of the Home ledger card. */
+internal val SHEET_INSET = 16.dp
+
 internal fun LazyListScope.transactionFeed(
     account: WalletAccount,
     grouped: List<DayGroup>,
     hasSmsPermission: Boolean,
+    /** False until the first Home page arrives. An empty list before that is not "no payments". */
+    historyReady: Boolean = true,
     searchQuery: String,
     typeFilter: TransactionType?,
     availableTypes: List<TransactionType>,
@@ -294,13 +305,13 @@ internal fun LazyListScope.transactionFeed(
     onOpenSettings: () -> Unit = {},
     sectionTitle: String = account.ledgerTitle
 ) {
+    // Home: one inset card (same margins as the balance card above it), so the title,
+    // day labels and rows sit on a surface instead of floating on the page.
     fun Modifier.sheet(shape: Shape? = null): Modifier {
-        val painted = when {
-            sheetColor == null -> this
-            shape != null -> background(sheetColor, shape)
-            else -> background(sheetColor)
-        }
-        return painted.padding(horizontal = pageMargin)
+        if (sheetColor == null) return padding(horizontal = pageMargin)
+        return padding(horizontal = pageMargin)
+            .background(sheetColor, shape ?: RectangleShape)
+            .padding(horizontal = SHEET_INSET)
     }
 
     item(key = "tx-header") {
@@ -343,7 +354,7 @@ internal fun LazyListScope.transactionFeed(
                         onClick = onClearSearch,
                         modifier = Modifier.padding(top = 2.dp)
                     ) {
-                        Text("Show all history")
+                        Text(AppCopy.phrase("Show all history"))
                     }
                 } else {
                     Spacer(modifier = Modifier.height(6.dp))
@@ -362,9 +373,10 @@ internal fun LazyListScope.transactionFeed(
             )
         }
     }
-    if (grouped.isEmpty()) {
-        val filtering = typeFilter != null || sourceFilter != null
-        val searching = searchQuery.isNotBlank() || filtering
+    val filtering = typeFilter != null || sourceFilter != null
+    val searching = searchQuery.isNotBlank() || filtering
+    // An empty list before the first page arrives is not "no payments".
+    if (grouped.isEmpty() && (historyReady || searching)) {
         if (searching || account != WalletAccount.MPESA) {
             item(key = "empty") {
                 EmptyState(
@@ -482,44 +494,47 @@ internal fun EmptyState(
             .padding(vertical = Space.section + Space.block),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val emptyTitle = when {
+            filterLabel != null && searching -> "Nothing in $filterLabel"
+            searching -> "No matches"
+            hasPermission -> AppCopy.phrase(account.emptyHistoryTitle)
+            else -> AppCopy.phrase("Your transactions will show up here")
+        }
+        val emptyDetail = when {
+            filterHint != null -> filterHint
+            searching -> "Try a different name or number."
+            hasPermission -> AppCopy.phrase(account.emptyHistoryDetail)
+            else -> AppCopy.phrase(
+                "Allow SMS so LipaBill can read confirmation texts and show " +
+                    "where your money went. Encrypted on this phone. " +
+                    "It does not send SMS or read OTPs."
+            )
+        }
         Text(
-            text = when {
-                filterLabel != null && searching -> "Nothing in $filterLabel"
-                searching -> "No matches"
-                hasPermission -> account.emptyHistoryTitle
-                else -> "Your transactions will show up here"
-            },
-            style = HomeType.rowTitle
+            text = emptyTitle,
+            style = HomeType.rowTitle.script(emptyTitle)
         )
         Spacer(modifier = Modifier.height(Space.gap))
         Text(
-            text = when {
-                filterHint != null -> filterHint
-                searching -> "Try a different name or number."
-                hasPermission -> account.emptyHistoryDetail
-                else ->
-                    "Allow SMS so LipaBill can read confirmation texts and show " +
-                        "where your money went. Encrypted on this phone. " +
-                        "It does not send SMS or read OTPs."
-            },
-            style = HomeType.body,
+            text = emptyDetail,
+            style = HomeType.body.script(emptyDetail),
             color = Mute,
             textAlign = TextAlign.Center
         )
         if (onClearSearch != null) {
             Spacer(modifier = Modifier.height(Space.block))
             TextButton(onClick = onClearSearch) {
-                Text("Show all history")
+                Text(AppCopy.phrase("Show all history"))
             }
         } else if (onClearFilter != null) {
             Spacer(modifier = Modifier.height(Space.block))
             TextButton(onClick = onClearFilter) {
-                Text("Clear filter")
+                Text(AppCopy.phrase("Clear filter"))
             }
         } else if (!hasPermission && !searching) {
             Spacer(modifier = Modifier.height(Space.block))
             AccentWideButton(onClick = onAllowSms) {
-                Text("Allow SMS to see your transactions")
+                Text(AppCopy.phrase("Allow SMS to see your transactions"))
             }
         }
     }
@@ -542,7 +557,7 @@ internal fun SmsAccessPrompt(
                 color = Mute
             )
         TextButton(onClick = onAllow) {
-            Text("Allow SMS to see your transactions")
+            Text(AppCopy.phrase("Allow SMS to see your transactions"))
         }
     }
 }
@@ -571,7 +586,7 @@ private fun NoPaymentsYetCard(
     ) {
         when {
             !hasPermission -> {
-                Text("Your payments will show here", style = HomeType.rowTitle, textAlign = TextAlign.Center)
+                Text(AppCopy.phrase("Your payments will show here"), style = HomeType.rowTitle.script(AppCopy.phrase("Your payments will show here")), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(Space.gap))
                 Text(
                     text = "Allow SMS so LipaBill can read your payment texts. " +
@@ -582,7 +597,7 @@ private fun NoPaymentsYetCard(
                 )
                 Spacer(Modifier.height(Space.block))
                 AccentWideButton(onClick = onAllowSms, height = 48.dp) {
-                    Text("Allow SMS")
+                    Text(AppCopy.phrase("Allow SMS"))
                 }
             }
             isScanning -> {
@@ -592,7 +607,7 @@ private fun NoPaymentsYetCard(
                     color = Accent
                 )
                 Spacer(Modifier.height(Space.gap))
-                Text("Reading your messages…", style = HomeType.rowTitle, textAlign = TextAlign.Center)
+                Text(AppCopy.phrase("Reading your messages…"), style = HomeType.rowTitle.script(AppCopy.phrase("Reading your messages…")), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(4.dp))
                 Text(
                     text = "The first time can take a minute.",
@@ -602,7 +617,7 @@ private fun NoPaymentsYetCard(
                 )
             }
             else -> {
-                Text("No payments found yet", style = HomeType.rowTitle, textAlign = TextAlign.Center)
+                Text(AppCopy.phrase("No payments found yet"), style = HomeType.rowTitle.script(AppCopy.phrase("No payments found yet")), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(Space.gap))
                 Text(
                     text = if (sources.isEmpty()) {
@@ -625,7 +640,7 @@ private fun NoPaymentsYetCard(
                 }
                 Spacer(Modifier.height(Space.block))
                 AccentWideButton(onClick = onRescan, height = 48.dp) {
-                    Text("Check my messages now")
+                    Text(AppCopy.phrase("Check my messages now"))
                 }
                 TextButton(onClick = onOpenSettings) {
                     Text(if (sources.isEmpty()) "Choose wallets and banks" else "Add a wallet or bank")

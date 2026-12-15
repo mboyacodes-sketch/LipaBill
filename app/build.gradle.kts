@@ -178,8 +178,9 @@ android {
     }
 
     androidResources {
-        // English UI. Library translations (Play Services, AppCompat) stay out of the AAB.
-        localeFilters += listOf("en")
+        // English UI, plus Amharic for Ethiopia. Other library translations
+        // (Play Services, AppCompat) stay out of the AAB.
+        localeFilters += listOf("en", "am")
     }
 
     testOptions {

@@ -13,8 +13,9 @@ import java.time.temporal.ChronoUnit
 sealed interface HomeFocus {
     data class FulizaDue(val outstanding: Double, val daysAway: Long) : HomeFocus
     data class BillDue(val bill: RegularPayee, val daysAway: Long) : HomeFocus
-    data class PassToday(val title: String, val status: String) : HomeFocus
+    data class PassToday(val ticketId: Long, val title: String, val status: String) : HomeFocus
     data class SpendingFast(val budget: BudgetStatus) : HomeFocus
+    data class Nudge(val nudge: HabitNudge) : HomeFocus
     data object CheckIn : HomeFocus
 }
 
@@ -30,7 +31,8 @@ fun homeFocus(
     budgets: List<BudgetStatus>,
     checkInReady: Boolean,
     nowMillis: Long,
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    habitNudge: HabitNudge? = null
 ): HomeFocus? {
     val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
     fun daysTo(date: LocalDate) = ChronoUnit.DAYS.between(today, date)
@@ -51,11 +53,13 @@ fun homeFocus(
         .mapNotNull { t -> TodayStages.stageOf(t, nowMillis, zone)?.let { t to it } }
         .filter { (_, status) -> status.stage != TodayStage.FINISHED }
         .minByOrNull { (_, status) -> status.startMillis }
-        ?.let { (ticket, status) -> return HomeFocus.PassToday(ticket.title, status.pill) }
+        ?.let { (ticket, status) -> return HomeFocus.PassToday(ticket.id, ticket.title, status.pill) }
+    if (habitNudge != null && habitNudge !is HabitNudge.Pace) return HomeFocus.Nudge(habitNudge)
     budgets
         .filter { it.pace != BudgetPace.ON_TRACK }
         .maxByOrNull { it.usedFraction }
         ?.let { return HomeFocus.SpendingFast(it) }
+    if (habitNudge is HabitNudge.Pace) return HomeFocus.Nudge(habitNudge)
     return if (checkInReady) HomeFocus.CheckIn else null
 }
 

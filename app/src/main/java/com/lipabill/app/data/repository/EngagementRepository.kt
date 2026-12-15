@@ -57,6 +57,8 @@ class EngagementRepository(
 
     fun observeKeptTemplateIds() = challenges.observeKeptTemplateIds()
 
+    fun observeFinished() = challenges.observeFinished()
+
     fun observeCheckInCount() = challenges.observeCheckInCount()
 
     suspend fun transactionsSince(since: Long, now: Long = System.currentTimeMillis()): List<ChallengeTransaction> =

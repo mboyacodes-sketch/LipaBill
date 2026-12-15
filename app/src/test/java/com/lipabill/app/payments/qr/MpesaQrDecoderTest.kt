@@ -140,6 +140,47 @@ class MpesaQrDecoderTest {
         assertEquals(PayType.UNKNOWN, qr.type)
         assertEquals(TypeConfidence.NONE, qr.typeConfidence)
         assertEquals("4992342", qr.creditParty)
+        assertNull(qr.accountRef)
+    }
+
+    @Test
+    fun paybill_without_a_type_code_uses_the_bill_number_as_the_account() {
+        val body = "000201010211" +
+            EmvTlv.field("28", EmvTlv.field("00", "ke.go.qr") + EmvTlv.field("01", "888880")) +
+            "5204000053034045802KE" +
+            EmvTlv.field("62", EmvTlv.field("01", "ACC12345")) +
+            EmvTlv.field("83", EmvTlv.field("00", "m-pesa.com"))
+        val qr = ok(EmvTlv.withCrc(body))
+        assertEquals(PayType.PAYBILL, qr.type)
+        assertEquals(TypeConfidence.INFERRED, qr.typeConfidence)
+        assertEquals("888880", qr.creditParty)
+        assertEquals("ACC12345", qr.accountRef)
+    }
+
+    @Test
+    fun unknown_type_code_still_keeps_the_bill_number() {
+        val body = "000201010211" +
+            EmvTlv.field("28", EmvTlv.field("00", "ke.go.qr") + EmvTlv.field("01", "888880")) +
+            "5204000053034045802KE" +
+            EmvTlv.field("62", EmvTlv.field("01", "ACC12345")) +
+            EmvTlv.field("83", EmvTlv.field("00", "m-pesa.com") + EmvTlv.field("01", "99"))
+        val qr = ok(EmvTlv.withCrc(body))
+        assertEquals(PayType.UNKNOWN, qr.type)
+        assertEquals("888880", qr.creditParty)
+        assertEquals("ACC12345", qr.accountRef)
+    }
+
+    @Test
+    fun till_marker_without_a_type_code_is_a_till_not_an_account() {
+        val body = "000201010211" +
+            EmvTlv.field("28", EmvTlv.field("00", "ke.go.qr") + EmvTlv.field("01", "4992342")) +
+            "5204000053034045802KE" +
+            EmvTlv.field("62", EmvTlv.field("05", "01")) +
+            EmvTlv.field("83", EmvTlv.field("00", "m-pesa.com"))
+        val qr = ok(EmvTlv.withCrc(body))
+        assertEquals(PayType.TILL, qr.type)
+        assertEquals("4992342", qr.creditParty)
+        assertNull(qr.accountRef)
     }
 
     @Test

@@ -31,7 +31,9 @@ import com.lipabill.app.engage.SpendCategory
 import kotlinx.coroutines.flow.first
 import com.lipabill.app.engage.RecurringChoice
 import com.lipabill.app.engage.RecurringPatterns
+import com.lipabill.app.viewmodel.HabitCover
 import com.lipabill.app.viewmodel.InsightMarks
+import com.lipabill.app.viewmodel.phoneKey
 import com.lipabill.app.viewmodel.balanceWalletChoices
 import com.lipabill.app.viewmodel.buildMoneyPlan
 import com.lipabill.app.viewmodel.MoneyPlanUi
@@ -128,6 +130,44 @@ class LipaBillApp : Application() {
     /** Savings goals, filled by the wallet's own savings transfers. */
     val goals: StateFlow<List<SavingsGoal>> = _goals.asStateFlow()
 
+    private val _habitCover = MutableStateFlow(HabitCover())
+    val habitCover: StateFlow<HabitCover> = _habitCover.asStateFlow()
+
+    private fun reloadHabitCover() {
+        _habitCover.value = HabitCover(
+            incomeDay = securePreferences.incomeDay.takeIf { it in 1..31 },
+            lastPulseDay = securePreferences.lastPulseDay,
+            dismissed = securePreferences.dismissedHabitNudges,
+            ownNumbers = securePreferences.ownNumbers,
+            sweepIntentions = securePreferences.sweepIntentions
+        )
+    }
+
+    fun setIncomeDay(day: Int?) {
+        securePreferences.incomeDay = day ?: 0
+        reloadHabitCover()
+        BalanceWidget.refresh(this)
+    }
+
+    fun acknowledgeHabitNudge(id: String, moved: Boolean, goalId: String? = null, amount: Double = 0.0) {
+        val today = java.time.LocalDate.now().toString()
+        val dismissId = if (id == "pulse") "pulse:$today" else id
+        securePreferences.dismissedHabitNudges = securePreferences.dismissedHabitNudges + dismissId
+        if (id == "pulse" || dismissId.startsWith("pulse:")) securePreferences.lastPulseDay = today
+        if (moved && goalId != null) {
+            val stamp = System.currentTimeMillis()
+            securePreferences.sweepIntentions = securePreferences.sweepIntentions +
+                "$goalId|$stamp|${amount.toLong()}"
+        }
+        reloadHabitCover()
+    }
+
+    fun markOwnNumber(phone: String) {
+        val key = phoneKey(phone) ?: return
+        securePreferences.ownNumbers = securePreferences.ownNumbers + key
+        reloadHabitCover()
+    }
+
     /**
      * After a live payment: budget crossings, a food-delivery streak, payday. Each moment
      * posts once per period; sent keys are remembered (newest 200 kept).
@@ -178,7 +218,8 @@ class LipaBillApp : Application() {
             budgets = _budgets.value,
             goals = _goals.value,
             overrides = _spendCategoryOverrides.value,
-            marks = InsightMarks(_essentialPayees.value, _watchedPayees.value)
+            marks = InsightMarks(_essentialPayees.value, _watchedPayees.value),
+            cover = _habitCover.value
         )
     }
 
@@ -344,11 +385,17 @@ class LipaBillApp : Application() {
             parseSpendCategoryOverrides(securePreferences.spendCategoryOverrides)
         _budgets.value = parseBudgets(securePreferences.categoryBudgets)
         _goals.value = parseGoals(securePreferences.savingsGoals)
+        reloadHabitCover()
         _watchedPayees.value = securePreferences.watchedPayees
         _recurringPatternChoices.value =
             RecurringPatterns.parseChoices(securePreferences.recurringPatternChoices)
         _earnedBadges.value = securePreferences.earnedBadges
         _appRegion.value = securePreferences.appRegion
+        ActiveRegion.current = _appRegion.value
+        com.lipabill.app.ui.locale.AppLanguageController.restore(
+            securePreferences.appLanguage,
+            _appRegion.value
+        )
         // Primary-only installs (old first-run) → multi-rail default so other MNO/bank SMS import.
         val widenedRails = securePreferences.widenPrimaryOnlyLedgerSourcesIfNeeded(_appRegion.value)
         _enabledSources.value = securePreferences.enabledLedgerSources(_appRegion.value)
@@ -580,6 +627,7 @@ class LipaBillApp : Application() {
         securePreferences.appRegion = region
         _appRegion.value = region
         ActiveRegion.current = region
+        com.lipabill.app.ui.locale.AppLanguageController.applyFor(region)
         // New country, new wallet set: re-baseline lines so this switch's rescan covers them.
         val lines = SimLineHelper.listActiveLines(this, region)
         _simLines.value = lines

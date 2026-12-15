@@ -28,6 +28,8 @@ import androidx.compose.ui.unit.dp
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.OnAccent
@@ -81,9 +83,10 @@ fun LipaPillButton(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
+        val shown = AppCopy.phrase(label)
         Text(
-            text = label,
-            style = HomeType.rowTitle.asPillLabel(),
+            text = shown,
+            style = HomeType.rowTitle.asPillLabel().script(shown),
             color = fg,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
@@ -121,7 +124,7 @@ fun LipaFilterChip(
     }
     Box(
         modifier = modifier
-            .height(height)
+            .height(if (AppCopy.phrase(label).any { it.code in 0x1200..0x137F }) 44.dp else height)
             .clip(shape)
             .background(container)
             .then(
@@ -132,9 +135,10 @@ fun LipaFilterChip(
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
+        val shown = AppCopy.phrase(label)
         Text(
-            text = label,
-            style = HomeType.label.asPillLabel(),
+            text = shown,
+            style = HomeType.label.asPillLabel().script(shown),
             color = content,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,

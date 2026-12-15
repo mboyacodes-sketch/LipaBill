@@ -12,7 +12,9 @@ import com.lipabill.app.LipaBillApp
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.parser.sanitizeAccountNumber
 import com.lipabill.app.metrics.AppLog
+import com.lipabill.app.pay.PayLink
 import com.lipabill.app.pay.PayLinkQrFormat
+import com.lipabill.app.pay.PayLinkResolver
 import com.lipabill.app.payments.qr.KcbPayCode
 import com.lipabill.app.payments.qr.MpesaLimits
 import com.lipabill.app.payments.qr.MpesaQr
@@ -54,7 +56,9 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
         /** Debug builds only: the saf.cx link, for the open-in-M-Pesa experiment. */
         val debugSafLink: String? = null,
         /** Debug builds only: the scanned text, for "Save this code". */
-        val debugRaw: String? = null
+        val debugRaw: String? = null,
+        /** Bumped when a locked scan should start over (a LipaBill code that didn't open). */
+        val scanEpoch: Int = 0
     ) : PaymentLineState {
         val type: PayType get() = chosenType ?: qr?.type ?: PayType.UNKNOWN
 
@@ -90,9 +94,13 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
     private val _ui = MutableStateFlow(UiState())
     val ui: StateFlow<UiState> = _ui.asStateFlow()
     private var historyJob: Job? = null
+    /** Drops a LipaBill-link lookup that finishes after the sheet was cleared. */
+    private var resolveGeneration = 0
+    private var resolvingSealed: String? = null
 
     /** Scanner calls this per value. True locks the scanner onto it. */
     fun offer(raw: String): Boolean {
+        if (PayLink.isSealed(raw)) return offerSealed(raw)
         val result = MpesaQrDecoder.decode(raw, listOf(PayLinkQrFormat, KcbPayCode))
         if (BuildConfig.DEBUG) AppLog.d(TAG, "scan_result ${result::class.simpleName}")
         val qr = when (result) {
@@ -102,8 +110,57 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
             }
             is QrDecodeResult.Ok -> result.qr
         }
+        return acceptQr(qr, raw, locked = false)
+    }
+
+    /**
+     * My Codes till and paybill QRs are sealed LipaBill links. The scanner can't read
+     * them offline; ask lipabill.app, then show the till, paybill, account and amount.
+     * True locks the camera while that lookup runs.
+     */
+    private fun offerSealed(raw: String): Boolean {
+        val token = raw.trim()
+        if (_ui.value.qr != null || resolvingSealed == token) return true
+        resolvingSealed = token
+        val generation = ++resolveGeneration
+        _ui.update {
+            it.copy(
+                scanMessage = "Opening this LipaBill code…",
+                debugRaw = raw.takeIf { BuildConfig.DEBUG }
+            )
+        }
+        viewModelScope.launch {
+            val result = PayLinkResolver.resolve(token)
+            if (generation != resolveGeneration) return@launch
+            resolvingSealed = null
+            when (result) {
+                is PayLinkResolver.Result.Resolved ->
+                    acceptQr(PayLinkQrFormat.toQr(result.target), raw, locked = true)
+                PayLinkResolver.Result.Invalid -> _ui.update {
+                    it.copy(
+                        scanMessage = "This LipaBill code is invalid or has expired.",
+                        scanEpoch = it.scanEpoch + 1
+                    )
+                }
+                PayLinkResolver.Result.Unreachable -> _ui.update {
+                    it.copy(
+                        scanMessage = "This LipaBill code needs the internet. Try again when you’re online.",
+                        scanEpoch = it.scanEpoch + 1
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    private fun acceptQr(qr: MpesaQr, raw: String, locked: Boolean): Boolean {
         if (qr.currency != null && qr.currency != "KES") {
-            _ui.update { it.copy(scanMessage = "This code is for another country’s money, not Kenya shillings.") }
+            _ui.update {
+                it.copy(
+                    scanMessage = "This code is for another country’s money, not Kenya shillings.",
+                    scanEpoch = if (locked) it.scanEpoch + 1 else it.scanEpoch
+                )
+            }
             return false
         }
         _ui.value = UiState(
@@ -117,6 +174,8 @@ class ScanPayViewModel(private val app: LipaBillApp) : ViewModel() {
     }
 
     fun clear() {
+        resolveGeneration++
+        resolvingSealed = null
         historyJob?.cancel()
         _ui.value = UiState(lines = _ui.value.lines)
         refreshGates()

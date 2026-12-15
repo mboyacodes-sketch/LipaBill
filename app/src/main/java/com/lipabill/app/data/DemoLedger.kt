@@ -5,6 +5,7 @@ import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialLink
+import java.util.Calendar
 
 /**
  * Fake rows for debug captures. Names, phones, and codes are sample copy —
@@ -55,6 +56,8 @@ object DemoLedger {
 
     fun rows(nowMillis: Long): List<TransactionEntity> {
         val day = 24L * 60 * 60 * 1000
+        val due = Calendar.getInstance().apply { timeInMillis = nowMillis; add(Calendar.DATE, 2) }
+        val dueText = "due on ${due.get(Calendar.DAY_OF_MONTH)}/${due.get(Calendar.MONTH) + 1}/${due.get(Calendar.YEAR) % 100}"
         return listOf(
             row(
                 code = "DEMO01",
@@ -118,8 +121,216 @@ object DemoLedger {
                 at = nowMillis - 5 * day,
                 balance = 800.0,
                 source = MoneySource.AIRTEL_MONEY
+            ),
+            // Newest M-Pesa balance stays DEMO01 (2 hours ago). Fuliza is older so it
+            // does not replace the wallet figure, and it is due in two days.
+            row(
+                code = "DEMO07",
+                type = TransactionType.FULIZA,
+                amount = 850.0,
+                name = "Fuliza",
+                phone = null,
+                at = nowMillis - 3 * 60 * 60 * 1000,
+                balance = 850.0,
+                source = MoneySource.MPESA,
+                rawBody = "Demo confirmation DEMO07. Fuliza outstanding $dueText. Not a real message. Not a PIN."
+            ),
+            row(
+                code = "DEMO08",
+                type = TransactionType.AIRTIME,
+                amount = 100.0,
+                name = "Airtime",
+                phone = null,
+                at = nowMillis - 5 * 60 * 60 * 1000,
+                balance = 12_350.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO09",
+                type = TransactionType.WITHDRAW,
+                amount = 2_000.0,
+                name = "Agent Sample",
+                phone = "0700000004",
+                at = nowMillis - 6 * day,
+                balance = 10_400.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO10",
+                type = TransactionType.SENT,
+                amount = 400.0,
+                name = "Cafe Sample",
+                phone = "0700000005",
+                at = nowMillis - 9 * day,
+                balance = 9_800.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO11",
+                type = TransactionType.REVERSED,
+                amount = 400.0,
+                name = "Cafe Sample",
+                phone = "0700000005",
+                at = nowMillis - 8 * day,
+                balance = 10_200.0,
+                source = MoneySource.MPESA,
+                rawBody = "Demo reversal DEMO11 of DEMO10. Not a real message. Not a PIN."
+            ),
+            row(
+                code = "DEMO12",
+                type = TransactionType.BUY_GOODS,
+                amount = 420.0,
+                name = "Demo Grocers",
+                phone = "123456",
+                at = nowMillis - day,
+                balance = 11_500.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO13",
+                type = TransactionType.BUY_GOODS,
+                amount = 380.0,
+                name = "Demo Grocers",
+                phone = "123456",
+                at = nowMillis - 10 * day,
+                balance = 9_400.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO14",
+                type = TransactionType.BUY_GOODS,
+                amount = 890.0,
+                name = "Glovo",
+                phone = "555111",
+                at = nowMillis - 2 * day,
+                balance = 11_100.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO15",
+                type = TransactionType.PAYBILL,
+                amount = 1_100.0,
+                name = "Netflix",
+                phone = "444555",
+                at = nowMillis - 12 * day,
+                balance = 8_200.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO16",
+                type = TransactionType.SENT,
+                amount = 300.0,
+                name = "Jane Sample",
+                phone = "0700000006",
+                at = nowMillis - 3 * day,
+                balance = 10_800.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO17",
+                type = TransactionType.SAVINGS,
+                amount = 500.0,
+                name = "M-Shwari",
+                phone = null,
+                at = nowMillis - 4 * day,
+                balance = 10_300.0,
+                source = MoneySource.MPESA
+            ),
+            // Four Kenya Power bills, 30 days apart, next one due in two days.
+            row(
+                code = "DEMO20",
+                type = TransactionType.PAYBILL,
+                amount = 2_500.0,
+                name = "Kenya Power",
+                phone = "888880",
+                at = daysBefore(nowMillis, 28),
+                balance = 8_000.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO21",
+                type = TransactionType.PAYBILL,
+                amount = 2_500.0,
+                name = "Kenya Power",
+                phone = "888880",
+                at = daysBefore(nowMillis, 58),
+                balance = 7_500.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO22",
+                type = TransactionType.PAYBILL,
+                amount = 2_500.0,
+                name = "Kenya Power",
+                phone = "888880",
+                at = daysBefore(nowMillis, 88),
+                balance = 7_000.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO23",
+                type = TransactionType.PAYBILL,
+                amount = 2_500.0,
+                name = "Kenya Power",
+                phone = "888880",
+                at = daysBefore(nowMillis, 118),
+                balance = 6_500.0,
+                source = MoneySource.MPESA
+            ),
+            row(
+                code = "DEMO30",
+                type = TransactionType.RECEIVED,
+                amount = 45_000.0,
+                name = "Sample Salary",
+                phone = null,
+                at = salaryAt(nowMillis, 1),
+                balance = 45_000.0,
+                source = MoneySource.KCB
+            ),
+            row(
+                code = "DEMO31",
+                type = TransactionType.RECEIVED,
+                amount = 45_000.0,
+                name = "Sample Salary",
+                phone = null,
+                at = salaryAt(nowMillis, 2),
+                balance = 45_000.0,
+                source = MoneySource.KCB
+            ),
+            row(
+                code = "DEMO32",
+                type = TransactionType.RECEIVED,
+                amount = 45_000.0,
+                name = "Sample Salary",
+                phone = null,
+                at = salaryAt(nowMillis, 3),
+                balance = 45_000.0,
+                source = MoneySource.KCB
             )
         )
+    }
+
+    private fun daysBefore(nowMillis: Long, days: Int): Long {
+        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = nowMillis
+        calendar.add(Calendar.DATE, -days)
+        calendar.set(Calendar.HOUR_OF_DAY, 11)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        return calendar.timeInMillis
+    }
+
+    private fun salaryAt(nowMillis: Long, monthsAgo: Int): Long {
+        val calendar = Calendar.getInstance()
+        calendar.timeInMillis = nowMillis
+        calendar.add(Calendar.MONTH, -monthsAgo)
+        calendar.set(Calendar.DAY_OF_MONTH, 25)
+        calendar.set(Calendar.HOUR_OF_DAY, 8)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        return calendar.timeInMillis
     }
 
     private fun row(
@@ -131,7 +342,8 @@ object DemoLedger {
         at: Long,
         balance: Double?,
         cost: Double? = null,
-        source: MoneySource
+        source: MoneySource,
+        rawBody: String? = null
     ) = TransactionEntity(
         code = code,
         type = type,
@@ -141,7 +353,7 @@ object DemoLedger {
         timestampMillis = at,
         balance = balance,
         cost = cost,
-        rawBody = "Demo confirmation $code. Not a real message. Not a PIN.",
+        rawBody = rawBody ?: "Demo confirmation $code. Not a real message. Not a PIN.",
         source = source
     )
 }

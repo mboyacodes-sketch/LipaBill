@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.LocalAtm
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -168,7 +169,8 @@ internal fun LevelCard(
                 )
                 Text(
                     levelName(level.number),
-                    style = HomeType.greeting.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+                    style = HomeType.greeting,
+                    fontWeight = FontWeight.Bold,
                     color = OnAccent
                 )
             }
@@ -228,8 +230,8 @@ private fun LevelStat(value: String, label: String, modifier: Modifier) {
             .background(OnAccent.copy(alpha = 0.10f))
             .padding(horizontal = 10.dp, vertical = 10.dp)
     ) {
-        Text(value, style = HomeType.greeting.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = OnAccent)
-        Text(label, style = HomeType.caption.copy(fontSize = 11.sp), color = SoftBlue)
+        Text(value, style = HomeType.greeting, fontWeight = FontWeight.Bold, color = OnAccent)
+        Text(label, style = HomeType.caption, color = SoftBlue)
     }
 }
 
@@ -262,7 +264,7 @@ internal fun SectionHeader(title: String, action: String? = null, onAction: () -
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom
     ) {
-        Text(title, style = HomeType.section.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Ink, modifier = Modifier.weight(1f))
+        Text(title, style = HomeType.section, color = Ink, modifier = Modifier.weight(1f))
         if (action != null) {
             Text(
                 action,
@@ -294,7 +296,7 @@ internal fun CatchUpCard(catchUp: CatchUp, onDismiss: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.8.sp
         )
-        Text(stringResource(R.string.habits_catchup_title), style = HomeType.rowTitle.copy(fontSize = 17.sp), color = OnAccent)
+        Text(stringResource(R.string.habits_catchup_title), style = HomeType.rowTitle, color = OnAccent)
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CatchUpStat(catchUp.payments.toString(), stringResource(R.string.habits_catchup_payments), Modifier.weight(1f))
@@ -327,8 +329,8 @@ private fun CatchUpStat(value: String, label: String, modifier: Modifier) {
             .background(OnAccent.copy(alpha = 0.10f))
             .padding(10.dp)
     ) {
-        Text(value, style = HomeType.rowTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = OnAccent, maxLines = 1)
-        Text(label, style = HomeType.caption.copy(fontSize = 11.sp), color = SoftBlue)
+        Text(value, style = HomeType.greeting, fontWeight = FontWeight.Bold, color = OnAccent, maxLines = 1)
+        Text(label, style = HomeType.caption, color = SoftBlue)
     }
 }
 
@@ -694,7 +696,9 @@ internal fun ChallengesPage(
             ChallengeFilter.SPEND -> option.subject in setOf(
                 ChallengeSubject.FOOD_DELIVERY, ChallengeSubject.PAYEE, ChallengeSubject.QUIET, ChallengeSubject.DIY
             )
-            ChallengeFilter.FEES -> option.subject in setOf(ChallengeSubject.FULIZA, ChallengeSubject.FEE)
+            ChallengeFilter.FEES -> option.subject in setOf(
+                ChallengeSubject.FULIZA, ChallengeSubject.FEE, ChallengeSubject.CASH_OUT
+            )
             ChallengeFilter.SAVE -> option.subject in setOf(ChallengeSubject.PAYDAY, ChallengeSubject.QUIET)
         }
     }
@@ -785,7 +789,7 @@ private fun FeaturedChallengeCard(
             letterSpacing = 0.6.sp
         )
         Spacer(modifier = Modifier.height(8.dp))
-        Text(challengeOptionTitle(option), style = HomeType.greeting.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = Ink)
+        Text(challengeOptionTitle(option), style = HomeType.greeting, fontWeight = FontWeight.Bold, color = Ink)
         Spacer(modifier = Modifier.height(6.dp))
         Text(challengeOptionBody(option), style = HomeType.body, color = Mute)
         Spacer(modifier = Modifier.height(12.dp))
@@ -1070,6 +1074,7 @@ internal fun challengeOptionTitle(option: ChallengeOption): String = when (optio
     ChallengeSubject.PAYEE -> stringResource(R.string.challenge_option_payee, option.days, option.payee.orEmpty())
     ChallengeSubject.QUIET -> stringResource(R.string.challenge_option_quiet, option.days)
     ChallengeSubject.FEE -> stringResource(R.string.challenge_option_fee, option.days)
+    ChallengeSubject.CASH_OUT -> stringResource(R.string.challenge_option_cash_out, option.days)
     ChallengeSubject.PAYDAY -> stringResource(R.string.challenge_option_payday, option.days)
     ChallengeSubject.OTHER -> stringResource(R.string.challenge_option_diy_body)
     ChallengeSubject.DIY -> {
@@ -1094,6 +1099,7 @@ private fun challengeOptionBody(option: ChallengeOption): String = when (option.
     ChallengeSubject.PAYEE -> stringResource(R.string.challenge_option_payee_body)
     ChallengeSubject.QUIET -> stringResource(R.string.challenge_option_quiet_body)
     ChallengeSubject.FEE -> stringResource(R.string.challenge_option_fee_body)
+    ChallengeSubject.CASH_OUT -> stringResource(R.string.challenge_option_cash_out_body)
     ChallengeSubject.PAYDAY -> stringResource(R.string.challenge_option_payday_body)
     ChallengeSubject.DIY, ChallengeSubject.OTHER -> stringResource(R.string.challenge_option_diy_body)
 }
@@ -1103,6 +1109,7 @@ private fun challengeOptionIcon(subject: ChallengeSubject): ImageVector = when (
     ChallengeSubject.FULIZA, ChallengeSubject.FEE -> Icons.Outlined.CreditCardOff
     ChallengeSubject.PAYEE -> Icons.Outlined.Storefront
     ChallengeSubject.QUIET -> Icons.Outlined.WbSunny
+    ChallengeSubject.CASH_OUT -> Icons.Outlined.LocalAtm
     ChallengeSubject.PAYDAY -> Icons.Outlined.Payments
     ChallengeSubject.DIY, ChallengeSubject.OTHER -> Icons.Outlined.Tune
 }
@@ -1129,7 +1136,7 @@ internal fun PotentialRecurringCard(
         )
         Text(
             pattern.name,
-            style = HomeType.rowTitle.copy(fontSize = 17.sp),
+            style = HomeType.rowTitle,
             color = Ink,
             fontWeight = FontWeight.Bold
         )
@@ -1212,7 +1219,7 @@ internal fun NoticedPage(
                 onDismiss = { onRecurringChoice(pattern.key, false) }
             )
         }
-        Text(stringResource(R.string.habits_patterns), style = HomeType.section.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Ink)
+        Text(stringResource(R.string.habits_patterns), style = HomeType.section, color = Ink)
         if (habits.patterns.isEmpty()) {
             Text(stringResource(R.string.habits_noticed_empty), style = HomeType.body, color = Mute)
         }
@@ -1260,7 +1267,7 @@ internal fun BadgesPage(habits: HabitsUiState) {
             SummaryStat(toFind.coerceAtLeast(0).toString(), stringResource(R.string.badges_summary_find), Modifier.weight(1f))
         }
         if (almost.isNotEmpty()) {
-            Text(stringResource(R.string.badges_almost_title), style = HomeType.section.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Ink)
+            Text(stringResource(R.string.badges_almost_title), style = HomeType.section, color = Ink)
             HabitsCard(padding = PaddingValues(horizontal = 16.dp)) {
                 almost.take(3).forEachIndexed { index, progress ->
                     AlmostRow(progress)
@@ -1270,7 +1277,7 @@ internal fun BadgesPage(habits: HabitsUiState) {
                 }
             }
         }
-        Text(stringResource(R.string.badges_collection), style = HomeType.section.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Ink)
+        Text(stringResource(R.string.badges_collection), style = HomeType.section, color = Ink)
         habits.badges.chunked(3).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 row.forEach { progress ->
@@ -1336,7 +1343,7 @@ private fun SummaryStat(value: String, label: String, modifier: Modifier) {
             .border(1.dp, Hairline, RoundedCornerShape(16.dp))
             .padding(12.dp)
     ) {
-        Text(value, style = HomeType.greeting.copy(fontSize = 20.sp, fontWeight = FontWeight.ExtraBold), color = Ink)
+        Text(value, style = HomeType.greeting, fontWeight = FontWeight.Bold, color = Ink)
         Text(label, style = HomeType.caption, color = Mute)
     }
 }
@@ -1379,7 +1386,7 @@ private fun AlmostRow(progress: BadgeProgress) {
 }
 
 @Composable
-private fun CollectionCell(progress: BadgeProgress, modifier: Modifier) {
+internal fun CollectionCell(progress: BadgeProgress, modifier: Modifier) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))

@@ -81,6 +81,13 @@ object ChallengeTemplates {
         durationDays = 2
     )
 
+    /** Seven days without an agent withdrawal. Same id as the iOS challenge. */
+    val cashOutFree7Days = ChallengeTemplate(
+        id = "cash_out_free_7d",
+        categoryId = CategoryRules.cashOut.categoryId,
+        durationDays = 7
+    )
+
     private const val SKIP_PAYEE_PREFIX = "skip_payee_7d:"
     private const val FULIZA_UNTIL_PREFIX = "fuliza_until_payday:"
     private const val DIY_PREFIX = "diy:"
@@ -150,6 +157,7 @@ object ChallengeTemplates {
         quietDays7.id -> quietDays7
         zeroFee7Days.id -> zeroFee7Days
         paydayPause2Days.id -> paydayPause2Days
+        cashOutFree7Days.id -> cashOutFree7Days
         else -> fulizaUntilPaydayDays(id)?.let { fulizaUntilPayday(it) }
             ?: diyOf(id)
             ?: payeeOf(id)?.takeIf { it.isNotBlank() }?.let { skipPayee(it) }

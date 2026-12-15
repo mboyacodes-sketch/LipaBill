@@ -20,7 +20,7 @@ class HomeFocusTest {
     )
 
     private val pass = Ticket(
-        title = "Concert", venue = "Arena", notes = null, barcodeValue = "X1",
+        id = 42, title = "Concert", venue = "Arena", notes = null, barcodeValue = "X1",
         startsAtMillis = today.atTime(19, 0).toInstant(zone).toEpochMilli()
     )
     private val fast = BudgetStatus(SpendCategory.FOOD, 5000.0, 4500.0, 9000.0, 28, BudgetPace.WATCH)
@@ -47,7 +47,8 @@ class HomeFocusTest {
         val bills = listOf(bill("Rent", today.plusDays(2)))
         assertTrue(focus(100.0, today, bills, listOf(pass), listOf(fast), true) is HomeFocus.FulizaDue)
         assertTrue(focus(null, null, bills, listOf(pass), listOf(fast), true) is HomeFocus.BillDue)
-        assertTrue(focus(tickets = listOf(pass), budgets = listOf(fast), checkIn = true) is HomeFocus.PassToday)
+        val todayPass = focus(tickets = listOf(pass), budgets = listOf(fast), checkIn = true)
+        assertEquals(42L, (todayPass as HomeFocus.PassToday).ticketId)
         assertTrue(focus(budgets = listOf(fast), checkIn = true) is HomeFocus.SpendingFast)
         assertEquals(HomeFocus.CheckIn, focus(checkIn = true))
     }

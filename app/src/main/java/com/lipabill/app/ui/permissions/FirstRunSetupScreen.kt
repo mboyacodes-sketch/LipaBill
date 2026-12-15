@@ -73,6 +73,8 @@ import com.lipabill.app.ui.privacy.RecordingCapture
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.OnAccent
@@ -468,7 +470,7 @@ private fun WizardPageBody(
     notificationsGranted: Boolean = false,
     side: Dp = 24.dp
 ) {
-    val (title, body) = when (page) {
+    val (rawTitle, rawBody) = when (page) {
         FirstRunPage.Welcome ->
             FirstRunWizard.WELCOME_TITLE to FirstRunWizard.WELCOME_BODY
         FirstRunPage.Providers ->
@@ -485,12 +487,14 @@ private fun WizardPageBody(
         FirstRunPage.OemSurvival ->
             FirstRunWizard.OEM_SURVIVAL_TITLE to FirstRunWizard.OEM_SURVIVAL_BODY
     }
+    val title = AppCopy.phrase(rawTitle)
+    val body = AppCopy.phrase(rawBody)
     // Granted / state lines sit in the info note under the content.
     val note: String? = when (page) {
         FirstRunPage.Providers ->
             lockedProviders.values.distinct().joinToString("\n").ifBlank { null }
         FirstRunPage.Sms -> if (smsGranted) {
-            "SMS access is on. Your money history can now load on this phone."
+            AppCopy.phrase("SMS access is on. Your money history can now load on this phone.")
         } else {
             null
         }
@@ -536,18 +540,18 @@ private fun WizardPageBody(
             color = Mute
         )
         Spacer(modifier = Modifier.height(titleGap))
-        Text(text = title, style = questionTitle(), color = Ink)
+        Text(text = title, style = questionTitle().script(title), color = Ink)
         Spacer(modifier = Modifier.height(titleGap))
         if (page == FirstRunPage.Accessibility) {
             AccessibilityDisclosurePoints(bodyPrefix = accessibilityNote)
         } else {
             Text(
                 text = body,
-                style = if (fitOnePage) {
+                style = (if (fitOnePage) {
                     MaterialTheme.typography.bodyMedium
                 } else {
                     MaterialTheme.typography.bodyLarge
-                },
+                }).script(body),
                 color = Mute
             )
         }
@@ -633,7 +637,7 @@ internal fun WizardPrimaryButton(text: String, onClick: () -> Unit, enabled: Boo
             .fillMaxWidth()
             .height(52.dp)
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium)
+        Text(text, style = MaterialTheme.typography.titleMedium.script(text))
     }
 }
 
@@ -648,7 +652,7 @@ private fun WizardSecondaryButton(text: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .height(52.dp)
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium)
+        Text(text, style = MaterialTheme.typography.titleMedium.script(text))
     }
 }
 

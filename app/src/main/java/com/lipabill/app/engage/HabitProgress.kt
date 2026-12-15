@@ -16,6 +16,7 @@ object HabitPoints {
         templateId == ChallengeTemplates.quietDays7.id -> 80
         templateId == ChallengeTemplates.zeroFee7Days.id -> 120
         templateId == ChallengeTemplates.paydayPause2Days.id -> 100
+        templateId == ChallengeTemplates.cashOutFree7Days.id -> 100
         ChallengeTemplates.fulizaUntilPaydayDays(templateId) != null -> 150
         ChallengeTemplates.diyOf(templateId) != null -> 90
         ChallengeTemplates.payeeOf(templateId) != null -> 100

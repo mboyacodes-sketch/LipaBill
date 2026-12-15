@@ -199,6 +199,8 @@ internal fun buildAnalyticsSummary(
         endsToday = to == today
     )
 
+    val categorySpend = if (mpesa) spendByCategory(filtered, overrides) else emptyMap()
+
     return AnalyticsSummary(
         incomeTotal = income,
         expenseTotal = expense,
@@ -276,8 +278,13 @@ internal fun buildAnalyticsSummary(
         } else {
             emptyList()
         },
+        spendSlices = categorySpend
+            .filter { it.value > 0.5 }
+            .entries
+            .sortedByDescending { it.value }
+            .map { SpendSlice(it.key, it.value) },
         categoryChanges = if (mpesa && comparable) {
-            categoryChanges(spendByCategory(filtered, overrides), spendByCategory(previousTxs, overrides))
+            categoryChanges(categorySpend, spendByCategory(previousTxs, overrides))
         } else {
             emptyList()
         },

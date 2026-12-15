@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.Ink
+import com.lipabill.app.ui.theme.LipaPalette
+import com.lipabill.app.ui.theme.LocalLipaColors
 import com.lipabill.app.ui.theme.Space
 import kotlinx.coroutines.launch
 
@@ -37,6 +40,14 @@ internal val FloatingSheetGap = 24.dp
 /** Space between the card edge and what is inside it. */
 private val FloatingSheetInset = 28.dp
 internal val FloatingSheetShape = RoundedCornerShape(28.dp)
+
+/**
+ * The card is nearly the same colour as the blurred home, and the hairline is
+ * too close to both to read as an edge. This stroke sits on the card in both themes.
+ */
+private val SheetEdgeWidth = 1.5.dp
+private val SheetEdgeLight = Color(0xFFB7AFA3)
+private val SheetEdgeDark = Color(0xFF8E9CAF)
 
 /**
  * Floating sheet: rises from the bottom as a card with space around every edge, only as tall
@@ -75,17 +86,24 @@ fun BottomUpSheet(
         // The sheet itself is invisible; the card inside leaves a gap on every side.
         containerColor = Color.Transparent,
         contentColor = Ink,
+        // The home is already blurred in this window. A scrim would paint over it.
+        scrimColor = Color.Transparent,
         shape = RectangleShape,
         dragHandle = null
     ) {
-        // Blur the app behind; it clears as the sheet slides down.
-        BlurAppBehind(visible = state.targetValue != SheetValue.Hidden)
+        BlurAppBehind()
+        val edge = if (LocalLipaColors.current.ink == LipaPalette.Dark.ink) {
+            SheetEdgeDark
+        } else {
+            SheetEdgeLight
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
                 .padding(horizontal = FloatingSheetGap)
                 .padding(bottom = FloatingSheetGap)
+                .border(SheetEdgeWidth, edge, FloatingSheetShape)
                 .clip(FloatingSheetShape)
                 .background(CardWhite)
                 .verticalScroll(rememberScrollState())

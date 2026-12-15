@@ -6,11 +6,13 @@ import com.lipabill.app.data.model.localDate
 import com.lipabill.app.engage.RecurringChoice
 import com.lipabill.app.engage.RecurringPatterns
 import com.lipabill.app.engage.SpendCategory
+import com.lipabill.app.engage.autoSpendCategory
 import com.lipabill.app.engage.resolveSpendCategory
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -28,7 +30,15 @@ data class SavingsGoal(
     val name: String,
     val target: Double,
     val createdAtMillis: Long,
-    val deadline: LocalDate? = null
+    val deadline: LocalDate? = null,
+    /** Null means: hold it back when a deadline is set, and leave open-ended pots spendable. */
+    val reserveInSafeToSpend: Boolean? = null,
+    /** Explicit amount to keep out of safe-to-spend until the next payday. */
+    val reservedPerCycle: Double? = null,
+    /** off, fixed, or percent. The prompt never moves money by itself. */
+    val paydaySweep: String = "off",
+    val sweepAmount: Double? = null,
+    val sweepPercent: Double? = null
 )
 
 enum class BudgetPace { ON_TRACK, WATCH, OVER }
@@ -51,7 +61,9 @@ data class GoalProgress(
     val goal: SavingsGoal,
     val saved: Double,
     /** To set aside each week to reach the target by the deadline; null without a deadline or when done. */
-    val perWeekNeeded: Double?
+    val perWeekNeeded: Double?,
+    /** A sweep was promised and no savings transfer has landed since. */
+    val awaitingSweep: Boolean = false
 ) {
     val fraction: Float get() = if (goal.target <= 0.0) 0f else (saved / goal.target).coerceIn(0.0, 1.0).toFloat()
     val done: Boolean get() = saved >= goal.target
@@ -69,7 +81,11 @@ data class SafeToSpend(
     /** Next payday when one could be estimated, else the end of the month. */
     val until: LocalDate,
     val daysLeft: Int,
-    val paydayEstimated: Boolean
+    val paydayEstimated: Boolean,
+    val reservedForGoals: Double = 0.0,
+    val reservedForFuliza: Double = 0.0,
+    /** True when no payday and no chosen income day, so the window is the calendar month. */
+    val usingMonthEnd: Boolean = false
 )
 
 data class CategoryChange(
@@ -97,13 +113,82 @@ fun spendByCategory(
 ): Map<SpendCategory, Double> {
     val out = LinkedHashMap<SpendCategory, Double>()
     for (tx in txs) {
-        if (!countsAsSpend(tx.type) || tx.ownTransfer) continue
+        if (tx.ownTransfer) continue
+        val key = payeeKey(tx)
+        val marked = key != null && overrides.containsKey(key)
+        if (tx.type == TransactionType.WITHDRAW) {
+            if (!marked || overrides[key] == "held") continue
+        } else if (!countsAsSpend(tx.type)) {
+            continue
+        }
+        val person = (tx.type == TransactionType.SENT || tx.type == TransactionType.POCHI) &&
+            autoSpendCategory(tx.type, tx.counterpartyName) == SpendCategory.PEOPLE
+        if (person && !marked) continue
         val amount = tx.amount ?: continue
         val category = spendCategoryOf(tx, overrides)
         if (category == SpendCategory.INCOME) continue
         out[category] = (out[category] ?: 0.0) + amount
     }
     return out
+}
+
+/** One labeled slice of period spend. Unlabeled money is left for [spendingRing] to fold into Others. */
+data class SpendSlice(
+    val category: SpendCategory,
+    val amount: Double
+)
+
+/** One donut segment. [category] is null for the Others bucket. */
+data class RingSlice(
+    val label: String,
+    val amount: Double,
+    val percent: Int,
+    val category: SpendCategory?
+)
+
+/**
+ * Donut parts for money out. The largest categories stay named (at most [maxNamed]);
+ * everything else, including unlabeled sends, cash-out and fees, is one Others slice.
+ * Percents are of [expense] and add up to 100.
+ */
+fun spendingRing(
+    slices: List<SpendSlice>,
+    expense: Double,
+    maxNamed: Int = 5
+): List<RingSlice> {
+    if (expense <= 0.5) return emptyList()
+    val head = slices
+        .filter { it.amount > 0.5 }
+        .sortedByDescending { it.amount }
+        .take(maxNamed.coerceAtLeast(1))
+    val rows = head.map { Triple(it.category.label, it.amount, it.category as SpendCategory?) }.toMutableList()
+    val rest = (expense - head.sumOf { it.amount }).coerceAtLeast(0.0)
+    if (rest > 0.5) {
+        rows += Triple("Others", rest, null)
+    }
+    if (rows.isEmpty()) return emptyList()
+    val percents = sharePercents(rows.map { it.second }, expense)
+    return rows.mapIndexed { index, row ->
+        RingSlice(row.first, row.second, percents[index], row.third)
+    }
+}
+
+/** Whole percents that add up to 100. Leftover points go to the largest fractional parts. */
+internal fun sharePercents(amounts: List<Double>, total: Double): List<Int> {
+    if (amounts.isEmpty() || total <= 0.0) return List(amounts.size) { 0 }
+    val exact = amounts.map { it / total * 100.0 }
+    val floors = exact.map { floor(it).toInt() }.toMutableList()
+    var left = 100 - floors.sum()
+    val rank = exact.mapIndexed { index, value -> index to (value - floors[index]) }
+        .sortedByDescending { it.second }
+    var step = 0
+    while (left > 0 && rank.isNotEmpty()) {
+        floors[rank[step % rank.size].first] += 1
+        left -= 1
+        step += 1
+        if (step > amounts.size * 2) break
+    }
+    return floors
 }
 
 
@@ -151,14 +236,20 @@ fun safeToSpend(
     balance: Double?,
     regulars: List<RegularPayee>,
     payday: LocalDate?,
-    today: LocalDate
+    today: LocalDate,
+    goalHold: Double = 0.0,
+    fulizaOutstanding: Double = 0.0,
+    incomeDay: Int? = null,
+    confirmedKeys: Set<String> = emptySet()
 ): SafeToSpend? {
     val bal = balance ?: return null
-    val until = payday ?: YearMonth.from(today).atEndOfMonth()
+    val until = payday ?: incomeDay?.let { nextIncomeDate(today, it) } ?: YearMonth.from(today).atEndOfMonth()
     val daysLeft = (ChronoUnit.DAYS.between(today, until) + 1).toInt().coerceAtLeast(1)
     val due = regulars.filter { billLikeComingUp(it) && !it.nextDue.isBefore(today) && !it.nextDue.isAfter(until) }
-    val reserved = due.sumOf { it.typicalAmount }
-    val spendable = (bal - reserved).coerceAtLeast(0.0)
+    val reserved = due.sumOf { reservedBillAmount(it, it.key in confirmedKeys) }
+    val goals = goalHold.coerceAtLeast(0.0)
+    val fuliza = fulizaOutstanding.coerceAtLeast(0.0)
+    val spendable = (bal - reserved - goals - fuliza).coerceAtLeast(0.0)
     return SafeToSpend(
         perDay = spendable / daysLeft,
         spendable = spendable,
@@ -167,7 +258,10 @@ fun safeToSpend(
         billsDue = due.size,
         until = until,
         daysLeft = daysLeft,
-        paydayEstimated = payday != null
+        paydayEstimated = payday != null,
+        reservedForGoals = goals,
+        reservedForFuliza = fuliza,
+        usingMonthEnd = payday == null && incomeDay == null
     )
 }
 
@@ -211,7 +305,8 @@ fun budgetStatuses(
 fun goalProgress(
     goals: List<SavingsGoal>,
     ledger: Iterable<MpesaTransaction>,
-    today: LocalDate
+    today: LocalDate,
+    intentions: Set<String> = emptySet()
 ): List<GoalProgress> {
     if (goals.isEmpty()) return emptyList()
     val oldestFirst = goals.sortedBy { it.createdAtMillis }
@@ -237,7 +332,12 @@ fun goalProgress(
         val perWeek = goal.deadline?.takeIf { remaining > 0.0 && it.isAfter(today) }?.let { deadline ->
             remaining / (ChronoUnit.DAYS.between(today, deadline) / 7.0).coerceAtLeast(1.0)
         }
-        GoalProgress(goal, have, perWeek)
+        GoalProgress(
+            goal,
+            have,
+            perWeek,
+            awaitingSweep = goalAwaitingSweep(goal.id, intentions, ledger)
+        )
     }
 }
 
@@ -274,7 +374,14 @@ fun encodeGoals(goals: List<SavingsGoal>): String {
                 .put("name", goal.name)
                 .put("target", goal.target)
                 .put("created", goal.createdAtMillis)
-                .apply { goal.deadline?.let { put("deadline", it.toString()) } }
+                .apply {
+                    goal.deadline?.let { put("deadline", it.toString()) }
+                    goal.reserveInSafeToSpend?.let { put("reserve", it) }
+                    goal.reservedPerCycle?.let { put("reserveCycle", it) }
+                    if (goal.paydaySweep != "off") put("sweep", goal.paydaySweep)
+                    goal.sweepAmount?.let { put("sweepAmount", it) }
+                    goal.sweepPercent?.let { put("sweepPercent", it) }
+                }
         )
     }
     return array.toString()
@@ -293,7 +400,12 @@ fun parseGoals(encoded: String?): List<SavingsGoal> {
                 target = o.optDouble("target", 0.0).takeIf { it > 0.0 } ?: return@mapNotNull null,
                 createdAtMillis = o.optLong("created", 0L),
                 deadline = o.optString("deadline").takeIf { it.isNotBlank() }
-                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                reserveInSafeToSpend = if (o.has("reserve")) o.optBoolean("reserve") else null,
+                reservedPerCycle = o.optDouble("reserveCycle").takeIf { !it.isNaN() && it > 0.0 && o.has("reserveCycle") },
+                paydaySweep = o.optString("sweep").takeIf { it == "fixed" || it == "percent" } ?: "off",
+                sweepAmount = o.optDouble("sweepAmount").takeIf { !it.isNaN() && it > 0.0 && o.has("sweepAmount") },
+                sweepPercent = o.optDouble("sweepPercent").takeIf { !it.isNaN() && it > 0.0 && o.has("sweepPercent") }
             )
         }
     }.getOrDefault(emptyList())
@@ -309,7 +421,10 @@ data class MoneyPlanUi(
     val goals: List<GoalProgress> = emptyList(),
     /** Regular bills (not weekly shops), minus any marked "Not a bill". */
     val bills: List<RegularPayee> = emptyList(),
-    val isReady: Boolean = false
+    val isReady: Boolean = false,
+    val nudge: HabitNudge? = null,
+    val monthReset: MonthReset? = null,
+    val incomeDay: Int? = null
 )
 
 /**
@@ -349,9 +464,10 @@ internal fun buildMoneyPlan(
     overrides: Map<String, String>,
     marks: InsightMarks,
     today: LocalDate = LocalDate.now(),
-    zone: ZoneId = ZoneId.systemDefault()
+    zone: ZoneId = ZoneId.systemDefault(),
+    cover: HabitCover = HabitCover()
 ): MoneyPlanUi {
-    val txs = moneyPictureLedger(ledger)
+    val txs = markOwnNumbers(moneyPictureLedger(ledger, cover.ownNumbers), cover.ownNumbers)
     // Separate ledger window from Insights summary — own detectRegulars pass is intentional.
     val confirmed = marks.recurringChoices
         .filterValues { it == RecurringChoice.Confirmed }
@@ -363,12 +479,51 @@ internal fun buildMoneyPlan(
     val wallets = walletSources.ifEmpty { listOf(primary) }
     val known = wallets.mapNotNull { balances[it] }
     val balance = if (known.isEmpty()) null else known.sum()
+    val payday = estimateNextPayday(txs, today, zone)
+    val goalRows = goalProgress(goals, txs, today, cover.sweepIntentions)
+    val (cycleStart, cycleEnd) = cycleBounds(today, payday, cover.incomeDay)
+    val daysLeft = (ChronoUnit.DAYS.between(today, cycleEnd) + 1).toInt().coerceAtLeast(1)
+    val hold = goalRows.sumOf { goalHold(it, daysLeft) }
+    val fuliza = latestFulizaStatus(txs)?.outstanding?.takeIf { outstanding ->
+        outstanding >= 1.0 && txs.filter { it.type == TransactionType.FULIZA }.maxOfOrNull { it.timestampMillis }
+            ?.let { millis ->
+                val day = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+                ChronoUnit.DAYS.between(day, today) <= 21
+            } == true
+    } ?: 0.0
+    val budgetRows = budgetStatuses(budgets, txs, overrides, today, zone)
+    val month = YearMonth.from(today)
+    val previous = month.minusMonths(1)
+    val nowSpend = spendByCategory(txs.filter { YearMonth.from(it.localDate(zone)) == month }, overrides)
+    val beforeSpend = spendByCategory(txs.filter { YearMonth.from(it.localDate(zone)) == previous }, overrides)
+    val monthTx = txs.filter { YearMonth.from(it.localDate(zone)) == month.minusMonths(1) }
+    val feeRoll = feeSummary(monthTx)
     return MoneyPlanUi(
-        safe = safeToSpend(balance, regulars, estimateNextPayday(txs, today, zone), today),
+        safe = safeToSpend(
+            balance, regulars, payday, today,
+            goalHold = hold,
+            fulizaOutstanding = fuliza,
+            incomeDay = cover.incomeDay,
+            confirmedKeys = confirmed
+        ),
         monthFlow = monthToDateFlow(txs, today, zone),
-        budgets = budgetStatuses(budgets, txs, overrides, today, zone),
-        goals = goalProgress(goals, txs, today),
+        budgets = budgetRows,
+        goals = goalRows,
         bills = regulars.filter(::billLikeComingUp),
-        isReady = true
+        isReady = true,
+        nudge = pickHabitNudge(
+            txs, today, zone, goalRows, budgetRows, payday, cover.incomeDay,
+            cycleStart, cycleEnd, cover, overrides
+        ),
+        monthReset = if (today.dayOfMonth <= 5) monthReset(
+            budgets = budgetRows,
+            now = nowSpend,
+            before = beforeSpend,
+            fees = feeRoll.total + feeRoll.fulizaFees,
+            moneyOut = monthTx.sumOf { if (countsAsSpend(it.type) && !it.ownTransfer) it.amount ?: 0.0 else 0.0 },
+            goals = goalRows,
+            quietDays = 0
+        ) else null,
+        incomeDay = cover.incomeDay
     )
 }

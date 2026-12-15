@@ -1,5 +1,36 @@
 package com.lipabill.app.ui.paylink
 
+import androidx.compose.ui.draw.scale
+import com.lipabill.app.ui.sheet.BottomUpSheet
+import com.lipabill.app.ui.detail.ReceiptIconButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.lipabill.app.social.ContactCard
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Autorenew
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import com.lipabill.app.ui.theme.Hairline
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -78,7 +109,6 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lipabill.app.LipaBillApp
 import com.lipabill.app.R
 import com.lipabill.app.data.DemoLedger
@@ -99,6 +129,7 @@ import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Debit
 import com.lipabill.app.ui.theme.Expense
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
@@ -217,6 +248,16 @@ fun PayProfileScreen(
     val viewBill = if (recordingPrivacy) DemoLedger.REQUEST_PAYBILL else savedBill
     val viewAccount = if (recordingPrivacy) DemoLedger.REQUEST_ACCOUNT else savedAccount
     var amountText by remember { mutableStateOf("") }
+    // Get paid redesign (same as iOS): masked number with an eye, amount on demand,
+    // Edit / same-code / Delete in the ⋯ menu, Delete behind a confirmation.
+    var revealDetails by remember { mutableStateOf(false) }
+    var askingAmount by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
+    var addKindOpen by remember { mutableStateOf(false) }
+    var confirmDeleteKind by remember { mutableStateOf<PayLink.Kind?>(null) }
+    /** Null = the "My codes" list; otherwise the code that is open (same as iOS). */
+    var openCode by remember { mutableStateOf<OpenCode?>(null) }
+    var addSocialOpen by remember { mutableStateOf(false) }
     var fieldError by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
@@ -334,8 +375,10 @@ fun PayProfileScreen(
 
     /** Social request panel; the same wiring in the wide and narrow layouts. */
     @Composable
-    fun Socials(modifier: Modifier = Modifier) {
+    fun Socials(modifier: Modifier = Modifier, direct: Boolean = false) {
         SocialRequestPanel(
+            directOpen = direct,
+            onDirectClose = { openCode = null },
             prefs = prefs,
             mark = mark,
             onNotice = { notice = it },
@@ -536,6 +579,7 @@ fun PayProfileScreen(
             }
         }
         prefs.setPayCollectKind(requestSource, collectKind.storageKey())
+        openCode = OpenCode.Payment(collectKind)
         collectKindBeforeEdit = null
         editing = false
         primaryFocused = false
@@ -543,83 +587,24 @@ fun PayProfileScreen(
         focusManager.clearFocus(force = true)
     }
 
+    // Back: an edit or an open code returns to the list first, then the page closes.
+    fun goBack() {
+        when {
+            editing -> cancelPaymentEdit()
+            openCode != null -> {
+                openCode = null
+                revealDetails = false
+                askingAmount = false
+                amountText = ""
+            }
+            else -> onBack()
+        }
+    }
+    BackHandler(enabled = editing || openCode != null) { goBack() }
+
     Scaffold(
         containerColor = Canvas,
-        snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            when (requestMode) {
-                RequestQrMode.Payments -> {
-                    if (editing) return@Scaffold
-                    if (unsetPaymentKinds.isEmpty() && paymentSlides.isNotEmpty()) return@Scaffold
-                    SpeedDialColumn(
-                        expanded = addDialExpanded,
-                        onToggle = { addDialExpanded = !addDialExpanded },
-                        actions = buildList {
-                            if (unsetPaymentKinds.isEmpty()) {
-                                add(
-                                    SpeedDialItem(
-                                        label = "Phone",
-                                        icon = Icons.Outlined.PhoneAndroid
-                                    ) { startAddPayment(PayLink.Kind.PHONE) }
-                                )
-                            } else {
-                                unsetPaymentKinds.forEach { kind ->
-                                    add(
-                                        SpeedDialItem(
-                                            label = when (kind) {
-                                                PayLink.Kind.PHONE -> "Phone"
-                                                PayLink.Kind.TILL -> "Till"
-                                                PayLink.Kind.PAYBILL -> "Paybill"
-                                            },
-                                            icon = when (kind) {
-                                                PayLink.Kind.PHONE -> Icons.Outlined.PhoneAndroid
-                                                PayLink.Kind.TILL -> Icons.Outlined.Storefront
-                                                PayLink.Kind.PAYBILL -> Icons.Outlined.AccountBalance
-                                            }
-                                        ) { startAddPayment(kind) }
-                                    )
-                                }
-                            }
-                        }
-                    )
-                }
-                RequestQrMode.Socials -> {
-                    if (socialEditing) return@Scaffold
-                    // Only unset hub items — when everything is linked, edit via the row sheet.
-                    if (unsetSocialPlatforms.isEmpty() && !contactUnset) return@Scaffold
-                    SpeedDialColumn(
-                        expanded = addDialExpanded,
-                        onToggle = { addDialExpanded = !addDialExpanded },
-                        actions = buildList {
-                            if (contactUnset) {
-                                add(
-                                    SpeedDialItem(
-                                        label = "Contact",
-                                        glyph = { ContactBrandMark(size = 24.dp) }
-                                    ) {
-                                        addDialExpanded = false
-                                        pendingContactAdd = true
-                                    }
-                                )
-                            }
-                            unsetSocialPlatforms.forEach { platform ->
-                                add(
-                                    SpeedDialItem(
-                                        label = platform.label,
-                                        glyph = {
-                                            SocialBrandMark(platform = platform, size = 24.dp)
-                                        }
-                                    ) {
-                                        addDialExpanded = false
-                                        pendingSocialAdd = platform
-                                    }
-                                )
-                            }
-                        }
-                    )
-                }
-            }
-        }
+        snackbarHost = { SnackbarHost(snackbar) }
     ) { padding ->
         Box(
             modifier = Modifier
@@ -671,7 +656,7 @@ fun PayProfileScreen(
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .background(CardWhite)
-                                .clickable(onClick = onBack),
+                                .clickable(onClick = ::goBack),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -684,14 +669,15 @@ fun PayProfileScreen(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            val headerTitle = com.lipabill.app.ui.locale.AppCopy.phrase("My codes")
                             Text(
-                                text = "Me",
-                                style = HomeType.greeting,
+                                text = headerTitle,
+                                style = HomeType.greeting.script(headerTitle),
                                 color = Ink,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "$walletLabel · codes people can scan",
+                                text = com.lipabill.app.ui.locale.AppCopy.phrase("People scan to pay you or find you"),
                                 style = HomeType.caption,
                                 color = Mute,
                                 textAlign = TextAlign.Center
@@ -699,268 +685,319 @@ fun PayProfileScreen(
                         }
                         Spacer(modifier = Modifier.size(44.dp))
                     }
-                    Spacer(modifier = Modifier.height(Space.block))
-                    RequestModeRow(
-                        selected = requestMode,
-                        onSelect = { mode ->
-                            if (mode == requestMode) return@RequestModeRow
-                            requestMode = mode
-                            prefs.requestQrMode = if (mode == RequestQrMode.Socials) {
-                                "socials"
-                            } else {
-                                "payments"
+                    confirmDeleteKind?.let { kind ->
+                        AlertDialog(
+                            onDismissRequest = { confirmDeleteKind = null },
+                            title = { Text("Delete this ${kindTitle(kind).lowercase()} code?") },
+                            text = { Text("People with the old code can no longer use it.") },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    confirmDeleteKind = null
+                                    openCode = null
+                                    deletePaymentDestination(kind)
+                                }) { Text("Delete", color = Expense) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { confirmDeleteKind = null }) { Text("Cancel") }
                             }
-                            addDialExpanded = false
-                            amountFocused = false
-                            primaryFocused = false
-                            accountFocused = false
-                            focusManager.clearFocus(force = true)
-                        }
-                    )
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(Space.block))
                     Spacer(modifier = Modifier.height(Space.section))
-                    if (socialsEmpty) {
+                    if (!editing) {
+                        // ---- My codes: one list, Payments then Socials (same as iOS) ----
+                        val socialSaved = remember(socialRevision) {
+                            SocialLink.Platform.entries.mapNotNull { platform ->
+                                prefs.socialHandle(platform.storageKey)?.let { platform to it }
+                            }
+                        }
+                        val contactSaved = remember(socialRevision) { prefs.socialContactCard() != null }
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(scroll),
+                            verticalArrangement = Arrangement.spacedBy(22.dp)
+                        ) {
+                            CodeSection("Payments") {
+                                paymentSlides.forEachIndexed { index, slide ->
+                                    CodeRow(
+                                        icon = { RowIcon(kindIcon(slide.kind)) },
+                                        title = kindTitle(slide.kind),
+                                        detail = "•••• " + slide.link.identifier.takeLast(2)
+                                    ) {
+                                        applyPaymentSlide(slide)
+                                        requestMode = RequestQrMode.Payments
+                                        openCode = OpenCode.Payment(slide.kind)
+                                    }
+                                    if (index < paymentSlides.lastIndex || unsetPaymentKinds.isNotEmpty()) RowDivider()
+                                }
+                                unsetPaymentKinds.forEachIndexed { index, kind ->
+                                    AddRow("Add ${kindTitle(kind).lowercase()}") {
+                                        requestMode = RequestQrMode.Payments
+                                        startAddPayment(kind)
+                                    }
+                                    if (index < unsetPaymentKinds.lastIndex) RowDivider()
+                                }
+                            }
+                            CodeSection("Socials") {
+                                fun openSocial(key: String) {
+                                    requestMode = RequestQrMode.Socials
+                                    socialPlatformKey = key
+                                    prefs.socialPlatformKey = key
+                                    prefs.requestQrMode = "socials"
+                                    openCode = OpenCode.Social(key)
+                                }
+                                if (contactSaved) {
+                                    CodeRow(
+                                        icon = { ContactBrandMark(size = 36.dp) },
+                                        title = "Contact",
+                                        detail = "Card"
+                                    ) { openSocial(ContactCard.STORAGE_KEY) }
+                                    RowDivider()
+                                }
+                                socialSaved.forEach { (platform, handle) ->
+                                    CodeRow(
+                                        icon = { SocialBrandMark(platform = platform, size = 36.dp) },
+                                        title = platform.label,
+                                        detail = if (platform == SocialLink.Platform.entries.first()) {
+                                            "•••• " + handle.takeLast(2)
+                                        } else {
+                                            "@••••"
+                                        }
+                                    ) { openSocial(platform.storageKey) }
+                                    RowDivider()
+                                }
+                                if (unsetSocialPlatforms.isNotEmpty() || contactUnset) {
+                                    Box {
+                                        AddRow("Add a social") { addSocialOpen = true }
+                                        DropdownMenu(expanded = addSocialOpen, onDismissRequest = { addSocialOpen = false }) {
+                                            if (contactUnset) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Contact") },
+                                                    onClick = {
+                                                        addSocialOpen = false
+                                                        pendingContactAdd = true
+                                                        openSocial(ContactCard.STORAGE_KEY)
+                                                    }
+                                                )
+                                            }
+                                            unsetSocialPlatforms.forEach { platform ->
+                                                DropdownMenuItem(
+                                                    text = { Text(platform.label) },
+                                                    onClick = {
+                                                        addSocialOpen = false
+                                                        pendingSocialAdd = platform
+                                                        openSocial(platform.storageKey)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                        // A tapped social opens its code sheet right here, over the list.
+                        if (openCode is OpenCode.Social) {
+                            Socials(direct = true)
+                        }
+                        // A tapped payment opens the same way: a sheet over the list.
+                        if (openCode is OpenCode.Payment && paymentsQrReady) {
+                            // Same shape as a receipt: floating card, sized to what it shows, one action row.
+                            BottomUpSheet(onDismiss = { goBack() }) { close ->
+                                val payLink = link
+                                val title = kindTitle(collectKind)
+                                fun copyLink() {
+                                    notice = if (context.copyPlainText("LipaBill pay link", payLink.shareUrl)) {
+                                        "Link copied"
+                                    } else {
+                                        "Couldn’t copy right now"
+                                    }
+                                }
+                                    RequestQrSlideCard(
+                                        slide = RequestQrSlide.Payment(collectKind, payLink, anyAppPayload(collectKind)),
+                                        mark = mark,
+                                        onCopy = { copyLink() }
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = destinationCaption(
+                                                collectKind,
+                                                payQrFixed || anyAppPayload(collectKind) != null,
+                                                payLink,
+                                                revealed = revealDetails,
+                                                amount = amount
+                                            ),
+                                            style = HomeType.body,
+                                            color = Mute,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .clickable(onClickLabel = if (revealDetails) "Hide details" else "Show details") {
+                                                    revealDetails = !revealDetails
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                if (revealDetails) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                contentDescription = if (revealDetails) "Hide details" else "Show details",
+                                                tint = Accent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    // "Ask for an amount" until tapped; then a field with ✕ back to any amount.
+                                    if (askingAmount || amountText.isNotEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(28.dp))
+                                                .background(CardWhite)
+                                                .border(1.dp, if (amountFocused) Accent else Hairline, RoundedCornerShape(28.dp))
+                                                .padding(start = 18.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("KES", style = HomeType.label, color = Mute, fontWeight = FontWeight.SemiBold)
+                                            InterceptSystemIme {
+                                                BasicTextField(
+                                                    value = amountText,
+                                                    onValueChange = { next -> amountText = sanitizeWholeShillings(next) },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(start = 10.dp)
+                                                        .onFocusChanged { amountFocused = it.isFocused },
+                                                    textStyle = HomeType.sheetInput.copy(color = Ink),
+                                                    singleLine = true,
+                                                    cursorBrush = SolidColor(Accent),
+                                                    decorationBox = { inner ->
+                                                        Box(contentAlignment = Alignment.CenterStart) {
+                                                            if (amountText.isEmpty()) {
+                                                                Text("Amount", style = HomeType.sheetInput, color = Mute)
+                                                            }
+                                                            inner()
+                                                        }
+                                                    }
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .clickable(onClickLabel = "Any amount") {
+                                                        amountText = ""
+                                                        askingAmount = false
+                                                        amountFocused = false
+                                                        focusManager.clearFocus(force = true)
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Filled.Cancel, contentDescription = "Any amount", tint = Mute, modifier = Modifier.size(20.dp))
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .clip(RoundedCornerShape(28.dp))
+                                                .background(CardWhite)
+                                                .border(1.dp, Hairline, RoundedCornerShape(28.dp))
+                                                .clickable(onClickLabel = "Ask for an amount") {
+                                                    askingAmount = true
+                                                    amountFocused = true
+                                                },
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Filled.Add, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Ask for an amount", style = HomeType.label, color = Ink, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                    if (anyAppTill && collectKind == PayLink.Kind.TILL) {
+                                        AnyAppTillRow(
+                                            days = anyAppDays,
+                                            onDays = { next ->
+                                                anyAppDays = next
+                                                prefs.interopQrValidDays = next
+                                            }
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(Space.block))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                if (!context.sharePlainText("Share link", payLink.shareMessage)) {
+                                                    notice = "Couldn’t share right now"
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp),
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+                                            contentPadding = PaddingValues(horizontal = 10.dp)
+                                        ) {
+                                            Icon(Icons.Outlined.IosShare, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Share code", style = HomeType.rowTitle, maxLines = 1)
+                                        }
+                                        ReceiptIconButton(label = "Copy link", icon = Icons.Outlined.ContentCopy, onClick = { copyLink() })
+                                        // Edit / same code / delete: kept off the main row so Delete is never a stray tap.
+                                        Box {
+                                            ReceiptIconButton(label = "More options", icon = Icons.Outlined.MoreHoriz, onClick = { moreOpen = true })
+                                                CodeMenu(expanded = moreOpen, onDismiss = { moreOpen = false }) {
+                                                CodeMenuItem("Edit", Icons.Outlined.Edit) {
+                                                    moreOpen = false
+                                                    close {}
+                                                    collectKindBeforeEdit = collectKind
+                                                    val (primary, account) = draftsForKind(collectKind, blankIfUnset = false)
+                                                    setPaymentDrafts(primary, account)
+                                                    editing = true
+                                                    amountFocused = false
+                                                }
+                                                if (!(anyAppTill && collectKind == PayLink.Kind.TILL)) {
+                                                    CodeMenuItem(
+                                                        "Same code every day",
+                                                        Icons.Outlined.Autorenew,
+                                                        trailing = {
+                                                            Switch(
+                                                                checked = payQrFixed,
+                                                                onCheckedChange = null,
+                                                                colors = SwitchDefaults.colors(checkedTrackColor = Accent),
+                                                                modifier = Modifier.scale(0.8f)
+                                                            )
+                                                        }
+                                                    ) {
+                                                        val next = !payQrFixed
+                                                        payQrFixed = next
+                                                        prefs.payQrFixed = next
+                                                    }
+                                                }
+                                                CodeMenuItem("Delete", Icons.Outlined.Delete, destructive = true) {
+                                                    moreOpen = false
+                                                    confirmDeleteKind = collectKind
+                                                }
+                                            }
+                                        }
+                                    }
+                            }
+                        }
+                    } else if (socialsEmpty) {
                         Socials(
                             Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                         )
-                    } else if (paymentsQrReady) {
-                        val payLink = link
-                        val title = when (collectKind) {
-                            PayLink.Kind.PHONE -> "Phone"
-                            PayLink.Kind.TILL -> "Till"
-                            PayLink.Kind.PAYBILL -> "Paybill"
-                        }
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = title,
-                                        style = HomeType.section.copy(
-                                            fontSize = 22.sp,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = Ink,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    Text(
-                                        text = destinationCaption(collectKind, payQrFixed || anyAppPayload(collectKind) != null, payLink),
-                                        style = HomeType.body,
-                                        color = Mute,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                    if (paymentSlides.size > 1) {
-                                        Text(
-                                            text = "Swipe to see your other payment details",
-                                            style = HomeType.caption,
-                                            color = Mute,
-                                            modifier = Modifier.padding(top = 8.dp)
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(20.dp))
-                                    if (paymentSlides.size > 1) {
-                                        RequestQrPeekCarousel(
-                                            slides = paymentSlides,
-                                            mark = mark,
-                                            selectedId = "pay_${collectKind.name}",
-                                            onSelect = { slide ->
-                                                val payment = slide as? RequestQrSlide.Payment
-                                                    ?: return@RequestQrPeekCarousel
-                                                applyPaymentSlide(payment)
-                                            },
-                                            onCopy = { slide ->
-                                                notice = if (context.copyPlainText(
-                                                        "LipaBill pay link",
-                                                        slide.shareUrl
-                                                    )
-                                                ) {
-                                                    "Link copied"
-                                                } else {
-                                                    "Couldn’t copy right now"
-                                                }
-                                            }
-                                        )
-                                    } else {
-                                        RequestQrSlideCard(
-                                            slide = RequestQrSlide.Payment(collectKind, payLink, anyAppPayload(collectKind)),
-                                            mark = mark,
-                                            onCopy = {
-                                                notice = if (context.copyPlainText(
-                                                        "LipaBill pay link",
-                                                        payLink.shareUrl
-                                                    )
-                                                ) {
-                                                    "Link copied"
-                                                } else {
-                                                    "Couldn’t copy right now"
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = "Tap the code to copy the link",
-                                style = HomeType.caption,
-                                color = Mute
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("Amount", style = HomeType.body, color = Mute)
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("KES", style = HomeType.caption, color = Mute)
-                                    InterceptSystemIme {
-                                        BasicTextField(
-                                            value = amountText,
-                                            onValueChange = { next ->
-                                                amountText = sanitizeWholeShillings(next)
-                                            },
-                                            modifier = Modifier
-                                                .padding(start = 8.dp)
-                                                .widthIn(min = 48.dp, max = 110.dp)
-                                                .onFocusChanged { amountFocused = it.isFocused },
-                                            textStyle = HomeType.section.copy(
-                                                color = Ink,
-                                                textAlign = TextAlign.End
-                                            ),
-                                            singleLine = true,
-                                            cursorBrush = SolidColor(Accent),
-                                            decorationBox = { inner ->
-                                                Box(contentAlignment = Alignment.CenterEnd) {
-                                                    if (amountText.isEmpty()) {
-                                                        Text(
-                                                            "Any",
-                                                            style = HomeType.section,
-                                                            color = Mute,
-                                                            textAlign = TextAlign.End
-                                                        )
-                                                    }
-                                                    inner()
-                                                }
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                            // An any-app Till code never changes daily, so the daily switch doesn't apply.
-                            if (!(anyAppTill && collectKind == PayLink.Kind.TILL)) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(CardWhite)
-                                        .clickable {
-                                            val next = !payQrFixed
-                                            payQrFixed = next
-                                            prefs.payQrFixed = next
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Keep the same code",
-                                            style = HomeType.caption.copy(
-                                                fontWeight = FontWeight.SemiBold
-                                            ),
-                                            color = Ink
-                                        )
-                                        Text(
-                                            text = if (payQrFixed) {
-                                                "Stays the same every day."
-                                            } else {
-                                                "Refreshes each day."
-                                            },
-                                            style = HomeType.caption,
-                                            color = Mute
-                                        )
-                                    }
-                                    Switch(
-                                        checked = payQrFixed,
-                                        onCheckedChange = { next ->
-                                            payQrFixed = next
-                                            prefs.payQrFixed = next
-                                        },
-                                        colors = SwitchDefaults.colors(
-                                            checkedTrackColor = Accent,
-                                            checkedThumbColor = OnAccent
-                                        )
-                                    )
-                                }
-                            }
-                            if (anyAppTill && collectKind == PayLink.Kind.TILL) {
-                                AnyAppTillRow(
-                                    days = anyAppDays,
-                                    onDays = { next ->
-                                        anyAppDays = next
-                                        prefs.interopQrValidDays = next
-                                    }
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(20.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                PaymentAction(
-                                    label = "Edit",
-                                    icon = Icons.Outlined.Edit,
-                                    tint = Accent,
-                                    onClick = {
-                                        collectKindBeforeEdit = collectKind
-                                        val (primary, account) = draftsForKind(
-                                            collectKind,
-                                            blankIfUnset = false
-                                        )
-                                        setPaymentDrafts(primary, account)
-                                        editing = true
-                                        amountFocused = false
-                                    }
-                                )
-                                PaymentAction(
-                                    label = "Delete",
-                                    icon = Icons.Outlined.Delete,
-                                    tint = Expense,
-                                    onClick = { deletePaymentDestination(collectKind) }
-                                )
-                                PaymentAction(
-                                    label = "Share",
-                                    icon = Icons.Outlined.IosShare,
-                                    tint = Accent,
-                                    onClick = {
-                                        if (!context.sharePlainText(
-                                                "Share link",
-                                                payLink.shareMessage
-                                            )
-                                        ) {
-                                            notice = "Couldn’t share right now"
-                                        }
-                                    }
-                                )
-                            }
-                        }
                     } else {
                     Column(
                         modifier = Modifier
@@ -985,10 +1022,7 @@ fun PayProfileScreen(
                                             "Edit $kindTitle"
                                         else -> "Add $kindTitle"
                                     },
-                                    style = HomeType.section.copy(
-                                        fontSize = 22.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
+                                    style = HomeType.greeting,
                                     color = Ink,
                                     textAlign = TextAlign.Center
                                 )
@@ -1166,53 +1200,6 @@ fun PayProfileScreen(
 
 }
 
-@Composable
-private fun PaymentAction(
-    label: String,
-    icon: ImageVector,
-    tint: Color,
-    onClick: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(text = label, style = HomeType.rowTitle, color = tint)
-    }
-}
-
-@Composable
-private fun RequestModeRow(
-    selected: RequestQrMode,
-    onSelect: (RequestQrMode) -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        RequestQrMode.entries.forEach { mode ->
-            RequestChip(
-                label = when (mode) {
-                    RequestQrMode.Payments -> "Payments"
-                    RequestQrMode.Socials -> "Socials"
-                },
-                selected = mode == selected,
-                onClick = { onSelect(mode) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
 private fun hasDestination(
     kind: PayLink.Kind,
     simPhone: String?,
@@ -1231,18 +1218,131 @@ private fun hasDestination(
 private fun destinationCaption(
     kind: PayLink.Kind,
     fixed: Boolean,
-    link: PayLink.Target
+    link: PayLink.Target,
+    revealed: Boolean = true,
+    amount: Long? = null
 ): String {
-    val where = when (kind) {
-        PayLink.Kind.PHONE -> link.identifier
-        PayLink.Kind.TILL -> link.identifier
-        PayLink.Kind.PAYBILL -> "${link.identifier} · Acc ${link.account}"
-    }
-    return if (fixed) {
-        where
+    val where = if (revealed) {
+        when (kind) {
+            PayLink.Kind.PHONE, PayLink.Kind.TILL -> link.identifier
+            PayLink.Kind.PAYBILL -> "${link.identifier} · Acc ${link.account}"
+        }
     } else {
-        "$where · refreshes daily"
+        // Last two digits only: you know which number it is without showing it.
+        "${kindTitle(kind)} •••• ${link.identifier.takeLast(2)}"
     }
+    val parts = buildList {
+        add(where)
+        if (amount != null && amount > 0L) add("KES " + String.format(java.util.Locale.US, "%,d", amount))
+        add(if (fixed) "same code every day" else "new code daily")
+    }
+    return parts.joinToString(" · ")
+}
+
+private fun kindTitle(kind: PayLink.Kind): String = when (kind) {
+    PayLink.Kind.PHONE -> "Phone"
+    PayLink.Kind.TILL -> "Till"
+    PayLink.Kind.PAYBILL -> "Paybill"
+}
+
+private fun kindIcon(kind: PayLink.Kind): ImageVector = when (kind) {
+    PayLink.Kind.PHONE -> Icons.Outlined.PhoneAndroid
+    PayLink.Kind.TILL -> Icons.Outlined.Storefront
+    PayLink.Kind.PAYBILL -> Icons.Outlined.AccountBalance
+}
+
+/** Which code is open on its own screen; null shows the list. */
+private sealed interface OpenCode {
+    data class Payment(val kind: PayLink.Kind) : OpenCode
+    data class Social(val key: String) : OpenCode
+}
+
+/** A titled group card ("Payments", "Socials"), same as iOS `CodeSection`. */
+@Composable
+private fun CodeSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title.uppercase(),
+            style = HomeType.caption,
+            color = Mute,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+            modifier = Modifier.padding(start = 16.dp)
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(CardWhite),
+            content = content
+        )
+    }
+}
+
+/** One saved code: icon, name, masked detail, chevron. Opens the code. */
+@Composable
+private fun CodeRow(icon: @Composable () -> Unit, title: String, detail: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(onClickLabel = "Open the code", onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(title, style = HomeType.rowTitle, color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(detail, style = HomeType.body, color = Mute)
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Mute,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun RowIcon(icon: ImageVector) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(SoftBlue),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun AddRow(title: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 58.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .border(1.dp, Accent.copy(alpha = 0.4f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(title, style = HomeType.rowTitle, color = Accent, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun RowDivider() {
+    HorizontalDivider(color = Hairline, modifier = Modifier.padding(start = 64.dp))
 }
 
 private fun String.toPayKind(): PayLink.Kind = when (lowercase()) {

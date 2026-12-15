@@ -29,20 +29,25 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextAlign
 import com.lipabill.app.data.model.MoneySource
+import com.lipabill.app.ui.LipaPillButton
 import com.lipabill.app.ui.components.BalanceAmountRow
 import com.lipabill.app.ui.components.WalletMark
 import com.lipabill.app.ui.theme.LipaPalette
+import com.lipabill.app.ui.components.FlagSash
+import com.lipabill.app.data.model.ActiveRegion
 import com.lipabill.app.ui.theme.LocalLipaColors
 import com.lipabill.app.ui.theme.asPillLabel
-import com.lipabill.app.viewmodel.MonthFlow
 import com.lipabill.app.viewmodel.WalletAccount
 import com.lipabill.app.viewmodel.walletBoardStatus
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -69,15 +74,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.lipabill.app.ui.analytics.safeToSpendDetail
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.ActionPay
 import com.lipabill.app.ui.theme.ActionTickets
 import com.lipabill.app.ui.theme.BrandNavy
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.GeometricSansFamily
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
@@ -87,6 +92,7 @@ import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.util.formatKsh
 import com.lipabill.app.ui.util.formatWholeMoney
 import com.lipabill.app.viewmodel.BudgetPace
+import com.lipabill.app.viewmodel.HabitNudge
 import com.lipabill.app.viewmodel.HomeFocus
 import com.lipabill.app.viewmodel.MoneyPlanUi
 import com.lipabill.app.viewmodel.RegularPayee
@@ -107,8 +113,12 @@ internal class HomeMiddleActions(
     val onPay: () -> Unit,
     val onInsights: () -> Unit,
     val onPasses: () -> Unit,
+    val onOpenPass: (Long) -> Unit,
     val onHabits: () -> Unit,
-    val onNotABill: (RegularPayee) -> Unit
+    val onCheckIn: () -> Unit,
+    val onNotABill: (RegularPayee) -> Unit,
+    val onHabitNudge: (HabitNudge, Boolean) -> Unit = { _, _ -> },
+    val onOpenFuliza: () -> Unit = {}
 )
 
 /**
@@ -145,7 +155,6 @@ internal fun HomeBoard(
         state.focus?.let { HomeFocusCard(it, actions) }
         SafeToSpendLine(
             safe = state.plan.safe,
-            monthFlow = state.plan.monthFlow,
             showSpend = state.plan.safe != null || state.showSendPay,
             onInsights = actions.onInsights,
             onHabits = actions.onHabits
@@ -180,11 +189,22 @@ private fun BalanceCard(
     } else {
         ""
     }
-    Column(
+    var revealTick by remember { mutableIntStateOf(0) }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(CardWhite)
+    ) {
+    // The region's flag as a sash in the top-right corner; decorative, behind everything.
+    FlagSash(
+        region = ActiveRegion.current,
+        rippleKey = revealTick,
+        modifier = Modifier.matchParentSize()
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -203,19 +223,13 @@ private fun BalanceCard(
             )
         }
         Spacer(Modifier.height(2.dp))
-        val balanceStyle = HomeType.balance
-        val heroSize = balanceStyle.fontSize * 1.5f
         BalanceAmountRow(
             balance = balance,
-            amountStyle = balanceStyle.copy(
-                fontFamily = GeometricSansFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = heroSize,
-                lineHeight = heroSize
-            ),
+            amountStyle = HomeType.balance.copy(fontWeight = FontWeight.Bold),
             centerHero = true,
             caption = account.balanceCaption,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            onRevealChange = { shown -> if (shown) revealTick++ }
         )
         if (status.isNotBlank()) {
             Spacer(Modifier.height(2.dp))
@@ -227,8 +241,10 @@ private fun BalanceCard(
                 modifier = Modifier.recordingPrivacyCover(front?.lineLabel != null || front?.lastDigits != null)
             )
         }
-        Spacer(Modifier.height(4.dp))
+        // Room under the revealed balance so its digits never crowd the actions.
+        Spacer(Modifier.height(12.dp))
         QuickActions(state, actions, includeMoney = state.showSendPay)
+    }
     }
 }
 
@@ -480,7 +496,7 @@ private fun walletMenu(
         add(
             WalletMenuChoice(
                 label = "Fuliza",
-                detail = "Overdraft on M-Pesa",
+                detail = AppCopy.lookup("Overdraft on M-Pesa"),
                 balance = null,
                 source = null,
                 selected = showingFuliza,
@@ -565,9 +581,10 @@ private fun QuickAction(
                 modifier = Modifier.size(22.dp)
             )
         }
+        val shown = AppCopy.phrase(label)
         Text(
-            label,
-            style = HomeType.label,
+            shown,
+            style = HomeType.label.script(shown),
             color = if (enabled) Ink else Mute,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -581,8 +598,8 @@ private fun spendBand(): Color =
     if (LocalLipaColors.current.ink == LipaPalette.Dark.ink) SoftBlue else Color(0xFFF6F0E6)
 
 /**
- * The reflective band under the card. The spend copy opens Insights.
- * Habits is its own control on the right: a weekly practice, not a money verb.
+ * The reflective band under the card. Safe to spend opens Insights.
+ * Habits is its own control on the right. The band shows only the daily amount.
  * With nothing to spend yet, the band is just Habits.
  */
 @Composable
@@ -591,8 +608,7 @@ private fun SafeToSpendLine(
     onInsights: () -> Unit,
     onHabits: () -> Unit,
     showSpend: Boolean,
-    modifier: Modifier = Modifier,
-    monthFlow: MonthFlow? = null
+    modifier: Modifier = Modifier
 ) {
     if (!showSpend) {
         Row(
@@ -607,8 +623,8 @@ private fun SafeToSpendLine(
         ) {
             Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text("Habits", style = HomeType.label, fontWeight = FontWeight.SemiBold, color = Ink)
-                Text("Weekly check-in", style = HomeType.caption, color = Mute)
+                Text(AppCopy.phrase("Habits"), style = HomeType.label.script(AppCopy.phrase("Habits")), fontWeight = FontWeight.SemiBold, color = Ink)
+                Text(AppCopy.phrase("Weekly check-in"), style = HomeType.caption.script(AppCopy.phrase("Weekly check-in")), color = Mute)
             }
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Mute)
         }
@@ -630,77 +646,54 @@ private fun SafeToSpendLine(
                 .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Safe to spend", style = HomeType.caption, color = Mute)
-                    if (safe == null) {
-                        Text(
-                            "Shows once a message with your balance arrives.",
-                            style = HomeType.label,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink
-                        )
-                    } else {
-                        Text(
-                            text = "${formatKsh(safe.perDay)} a day",
-                            style = HomeType.label,
-                            fontWeight = FontWeight.Bold,
-                            color = Ink,
-                            modifier = Modifier.recordingPrivacyCover()
-                        )
-                        Text(
-                            safeToSpendDetail(safe),
-                            style = HomeType.caption,
-                            color = Mute,
-                            maxLines = 2,
-                            modifier = Modifier.recordingPrivacyCover()
-                        )
-                    }
-                    monthFlow?.let { flow ->
-                        Text(
-                            buildString {
-                                append("This month · ")
-                                if (flow.broughtForward >= 1.0) {
-                                    append("brought ${formatKsh(flow.broughtForward)} · ")
-                                }
-                                append("in ${formatKsh(flow.moneyIn)} · out ${formatKsh(flow.moneyOut)}")
-                            },
-                            style = HomeType.caption,
-                            color = Ink,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(top = 4.dp).recordingPrivacyCover()
-                        )
-                    }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val title = AppCopy.phrase("Safe to spend")
+                Text(title, style = HomeType.caption.script(title), color = Mute)
+                if (safe == null) {
+                    val waiting = AppCopy.phrase("Shows once a message with your balance arrives.")
+                    Text(waiting, style = HomeType.label.script(waiting), fontWeight = FontWeight.Bold, color = Ink)
+                } else {
+                    val perDay = AppCopy.perDay(formatKsh(safe.perDay))
+                    Text(
+                        perDay,
+                        style = HomeType.label.script(perDay),
+                        fontWeight = FontWeight.Bold,
+                        color = Ink,
+                        modifier = Modifier.recordingPrivacyCover()
+                    )
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = Mute,
-                    modifier = Modifier.size(18.dp)
-                )
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = Mute,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .width(1.dp)
+                .height(40.dp)
+                .background(Ink.copy(alpha = 0.1f))
+        )
         HabitsEntry(onHabits)
     }
 }
 
 @Composable
 private fun HabitsEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = AppCopy.phrase("Habits")
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(CardWhite)
+            .clip(RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClickLabel = "Habits", onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Icon(
-            Icons.Outlined.TaskAlt,
-            contentDescription = null,
-            tint = Accent,
-            modifier = Modifier.size(18.dp)
-        )
-        Text("Habits", style = HomeType.caption, fontWeight = FontWeight.SemiBold, color = Ink)
+        Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        Text(label, style = HomeType.label.script(label), fontWeight = FontWeight.SemiBold, color = Ink)
     }
 }
 
@@ -711,19 +704,19 @@ private fun HomeFocusCard(focus: HomeFocus, actions: HomeMiddleActions) {
     val open: () -> Unit
     when (focus) {
         is HomeFocus.FulizaDue -> {
-            title = "Fuliza ${dueTiming(focus.daysAway)}"
+            title = "${AppCopy.phrase("Fuliza")} ${AppCopy.duePhrase(focus.daysAway)}"
             detail = "${formatKsh(focus.outstanding)} in your last Fuliza message"
-            open = actions.onInsights
+            open = actions.onOpenFuliza
         }
         is HomeFocus.BillDue -> {
-            title = "${focus.bill.name} ${dueTiming(focus.daysAway).replace("is due", "may be due")}"
+            title = "${focus.bill.name} ${AppCopy.duePhrase(focus.daysAway, mayBe = true)}"
             detail = "Usually ${formatKsh(focus.bill.typicalAmount)}"
             open = actions.onInsights
         }
         is HomeFocus.PassToday -> {
             title = focus.title
             detail = focus.status
-            open = actions.onPasses
+            open = { actions.onOpenPass(focus.ticketId) }
         }
         is HomeFocus.SpendingFast -> {
             val budget = focus.budget
@@ -736,15 +729,26 @@ private fun HomeFocusCard(focus: HomeFocus, actions: HomeMiddleActions) {
             open = actions.onInsights
         }
         HomeFocus.CheckIn -> {
-            title = "Your weekly check-in is ready"
-            detail = "3 quick guesses about your week"
-            open = actions.onHabits
+            title = AppCopy.phrase("Your weekly check-in is ready")
+            detail = AppCopy.phrase("3 quick guesses about your week")
+            open = actions.onCheckIn
+        }
+        is HomeFocus.Nudge -> {
+            title = focus.nudge.title
+            detail = focus.nudge.detail
+            open = { actions.onHabitNudge(focus.nudge, true) }
         }
     }
     val actionLabel = when (focus) {
-        is HomeFocus.PassToday -> "Open pass"
-        HomeFocus.CheckIn -> "Start"
-        else -> "See plan"
+        is HomeFocus.FulizaDue -> AppCopy.phrase("See Fuliza")
+        is HomeFocus.PassToday -> AppCopy.phrase("Open pass")
+        HomeFocus.CheckIn -> AppCopy.phrase("Start")
+        is HomeFocus.Nudge -> when (focus.nudge) {
+            is HabitNudge.PayYourself, is HabitNudge.Windfall, is HabitNudge.Surplus -> "I'll move it"
+            is HabitNudge.Pulse -> "Done"
+            else -> AppCopy.phrase("See plan")
+        }
+        else -> AppCopy.phrase("See plan")
     }
     Column(
         modifier = Modifier
@@ -783,14 +787,48 @@ private fun HomeFocusCard(focus: HomeFocus, actions: HomeMiddleActions) {
                 Text(actionLabel, style = HomeType.label.asPillLabel(), color = OnAccent, maxLines = 1)
             }
         }
+        if (focus is HomeFocus.Nudge) {
+            TextButton(
+                onClick = { actions.onHabitNudge(focus.nudge, false) },
+                modifier = Modifier.padding(start = 6.dp)
+            ) {
+                Text("Not now", style = HomeType.label, color = Accent)
+            }
+        }
         if (focus is HomeFocus.BillDue) {
             TextButton(
                 onClick = { actions.onNotABill(focus.bill) },
                 modifier = Modifier.padding(start = 6.dp)
             ) {
-                Text("Not a bill", style = HomeType.label, color = Accent)
+                Text(AppCopy.phrase("Not a bill"), style = HomeType.label.script(AppCopy.phrase("Not a bill")), color = Accent)
             }
         }
+    }
+}
+
+private val FulizaDueDate = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
+
+/** What the home Fuliza card promised: the amount, the day, and the messages it came from. */
+@Composable
+internal fun FulizaPlanSheet(
+    outstanding: Double,
+    due: LocalDate?,
+    onShowMessages: () -> Unit
+) {
+    val owed = "${formatKsh(outstanding)} still owed"
+    val charges = AppCopy.phrase("Daily charges since your last Fuliza message are not in this amount.")
+    val show = AppCopy.phrase("Show Fuliza messages")
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(AppCopy.phrase("Fuliza"), style = HomeType.section.script(AppCopy.phrase("Fuliza")), fontWeight = FontWeight.Bold, color = Ink)
+        Text(owed, style = HomeType.section.script(owed), fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.recordingPrivacyCover())
+        due?.let {
+            Text("Due ${it.format(FulizaDueDate)}", style = HomeType.body, color = Ink)
+        }
+        Text(charges, style = HomeType.body.script(charges), color = Mute)
+        LipaPillButton(label = show, onClick = onShowMessages)
     }
 }
 

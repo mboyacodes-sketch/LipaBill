@@ -310,6 +310,16 @@ object AppDatabaseMigrations {
         }
     }
 
+    /** One index so the newest balance per wallet is a grouped max, not a scan per row. */
+    val MIGRATION_20_21 = object : Migration(20, 21) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_transactions_source_timestampMillis` " +
+                    "ON `transactions` (`source`, `timestampMillis`)"
+            )
+        }
+    }
+
     /** Migrations that preserve data. Add new ones at the end of this list. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_8_9,
@@ -323,6 +333,7 @@ object AppDatabaseMigrations {
         MIGRATION_16_17,
         MIGRATION_17_19,
         MIGRATION_18_19,
-        MIGRATION_19_20
+        MIGRATION_19_20,
+        MIGRATION_20_21
     )
 }

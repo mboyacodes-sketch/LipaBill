@@ -17,6 +17,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import com.lipabill.app.ui.sheet.BackdropBlurController
+import com.lipabill.app.ui.sheet.ProvideSystemBackdrop
 import com.lipabill.app.ui.theme.LipaEdgeToEdge
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -132,6 +134,7 @@ import com.lipabill.app.ussd.AccessibilityHelper
 import com.lipabill.app.ussd.PendingPaymentReceipt
 import com.lipabill.app.ussd.UssdAccessibilityService
 import com.lipabill.app.viewmodel.PayMoneyViewModel
+import com.lipabill.app.payments.qr.PayType
 import com.lipabill.app.viewmodel.PayMethod
 import com.lipabill.app.viewmodel.PaymentLineState
 import com.lipabill.app.viewmodel.RepeatTransactionViewModel
@@ -154,6 +157,9 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity(),
     SendMoneyBottomSheetFragment.Host,
     PayMoneyBottomSheetFragment.Host {
+
+    /** Sheets ask this to blur the home. One system blur for the whole window. */
+    internal val backdropBlur = BackdropBlurController()
 
     var sendConfirmHandler: (() -> Unit)? = null
     var payConfirmHandler: (() -> Unit)? = null
@@ -207,8 +213,10 @@ class MainActivity : AppCompatActivity(),
                         .fillMaxSize()
                         .hideKeyboardOnOutsideTap()
                 ) {
-                    ProvideWindowWidth {
-                        LipaBillRoot(activity = this@MainActivity, app = app)
+                    ProvideSystemBackdrop(controller = backdropBlur, dark = darkMode) {
+                        ProvideWindowWidth {
+                            LipaBillRoot(activity = this@MainActivity, app = app)
+                        }
                     }
                 }
             }
@@ -532,6 +540,8 @@ private fun AuthenticatedApp(
     var openScanPay by remember {
         mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, false) == true)
     }
+    /** Scan opened from the Till / Paybill field: put the code back into that form. */
+    var scanFillsPay by remember { mutableStateOf(false) }
     var openWrapped by remember {
         mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_WRAPPED, false) == true)
     }
@@ -976,6 +986,7 @@ private fun AuthenticatedApp(
     LaunchedEffect(openScanPay) {
         if (!openScanPay || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
         if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
+            scanFillsPay = false
             navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
         }
         // Reset the key only after navigating: changing it cancels this effect.
@@ -990,6 +1001,7 @@ private fun AuthenticatedApp(
         val uri = host.consumeIncomingScanImage() ?: return@LaunchedEffect
         if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
             scanImageToRead = uri
+            scanFillsPay = false
             navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
         }
     }
@@ -1248,6 +1260,39 @@ private fun AuthenticatedApp(
         }
     }
 
+    /** Till / paybill / phone read from the Pay field's scan, written back into that form. */
+    fun useScanInPay(state: ScanPayViewModel.UiState) {
+        val qr = state.qr ?: return
+        val amount = if (state.presetAmount) state.amountText else ""
+        scanFillsPay = false
+        navController.popBackStack()
+        when (state.type) {
+            PayType.TILL -> {
+                payVm.restoreAmountEntry(
+                    method = PayMethod.TILL,
+                    amountInput = amount,
+                    tillNumber = qr.creditParty
+                )
+                showPaySheet(preserveState = true)
+            }
+            PayType.PAYBILL -> {
+                payVm.restoreAmountEntry(
+                    method = PayMethod.PAYBILL,
+                    amountInput = amount,
+                    businessNumber = qr.creditParty,
+                    accountNumber = state.account.orEmpty()
+                )
+                showPaySheet(preserveState = true)
+            }
+            PayType.SEND_MONEY -> {
+                val phone = PayLink.canonicalPhone(qr.creditParty) ?: return
+                sendVm.restoreAmountEntry(phone, qr.merchantName, amount)
+                showSendSheet(preserveState = true)
+            }
+            PayType.AGENT_WITHDRAW, PayType.UNKNOWN -> Unit
+        }
+    }
+
     SideEffect {
         activity.sendConfirmHandler = {
             if (BuildConfig.DEBUG) {
@@ -1257,6 +1302,7 @@ private fun AuthenticatedApp(
             }
         }
         activity.payScanHandler = {
+            scanFillsPay = true
             navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
         }
         activity.payConfirmHandler = {
@@ -1481,10 +1527,19 @@ private fun AuthenticatedApp(
                 onOpenHabits = {
                     navController.navigate(Route.Habits.path) { launchSingleTop = true }
                 },
+                onOpenCheckIn = { openCheckIn = true },
+                onOpenTicket = { id ->
+                    if (id == 0L) {
+                        navController.navigate(Route.Tickets.path)
+                    } else {
+                        navController.navigate(Route.TicketDetail(id).path)
+                    }
+                },
                 onRepeatTransaction = { id -> navigateRepeat(id) },
                 onOpenSend = { attemptPayment { showSendSheet() } },
                 onOpenPay = { attemptPayment { showPaySheet() } },
                 onOpenScanPay = {
+                    scanFillsPay = false
                     navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
                 },
                 onOpenMetrics = {
@@ -1523,10 +1578,15 @@ private fun AuthenticatedApp(
             )
             ScanToPayScreen(
                 viewModel = scanVm,
-                onBack = { navigateHome() },
+                onBack = {
+                    scanFillsPay = false
+                    navigateHome()
+                },
                 onPay = { runScanPay(scanVm) },
                 sharedImage = scanImageToRead,
-                onSharedImageRead = { scanImageToRead = null }
+                onSharedImageRead = { scanImageToRead = null },
+                fillPayForm = scanFillsPay,
+                onUseInPay = { useScanInPay(it) }
             )
         }
         composable(Route.Habits.path) {
