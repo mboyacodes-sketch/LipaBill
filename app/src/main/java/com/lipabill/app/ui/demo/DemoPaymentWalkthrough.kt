@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.demo
 
 import com.lipabill.app.ui.AccentWideButton
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.lipabill.app.BuildConfig
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Expense
@@ -154,7 +156,7 @@ private fun DemoStepsPage(
         Text(
             text = "Close",
             style = HomeType.rowTitle,
-            color = Accent,
+            color = AccentText,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 48.dp, end = 20.dp)
@@ -172,7 +174,7 @@ private fun DemoStepsPage(
             Text(
                 text = "LipaBill",
                 style = HomeType.greeting.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold),
-                color = Accent,
+                color = AccentText,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -226,7 +228,7 @@ private fun DemoStepsPage(
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(28.dp))
-            TextButton(onClick = onCancel) {
+            TextButton(colors = lipaTextButtonColors(), onClick = onCancel) {
                 Text("Cancel payment", style = HomeType.label, color = Mute)
             }
         }
@@ -304,6 +306,7 @@ private fun DemoConfirmPage(
         }
         Spacer(modifier = Modifier.height(10.dp))
         TextButton(
+    colors = lipaTextButtonColors(),
             onClick = onNo,
             modifier = Modifier
                 .fillMaxWidth()
@@ -354,7 +357,7 @@ private fun DemoPinPage(
         Text(
             text = "LipaBill",
             style = HomeType.label,
-            color = Accent,
+            color = AccentText,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(6.dp))
@@ -440,7 +443,7 @@ private fun DemoPinPage(
         ) {
             Text("Confirm", style = HomeType.rowTitle)
         }
-        TextButton(onClick = onCancel) {
+        TextButton(colors = lipaTextButtonColors(), onClick = onCancel) {
             Text("Cancel payment", style = HomeType.label, color = Mute)
         }
     }
