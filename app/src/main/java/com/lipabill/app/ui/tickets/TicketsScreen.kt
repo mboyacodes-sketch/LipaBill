@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.tickets
 
 import com.lipabill.app.data.tickets.EventTicketSms
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.runtime.ReadOnlyComposable
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -132,6 +133,7 @@ import com.lipabill.app.ui.components.SpeedDialColumn
 import com.lipabill.app.ui.components.SpeedDialItem
 import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.util.takePersistableRead
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.SoftBlue
@@ -507,13 +509,13 @@ fun TicketsScreen(
             title = { Text("Delete pass?") },
             text = { Text("This removes the pass from this phone. You can add it again later.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(colors = lipaTextButtonColors(), onClick = {
                     pendingDeleteId = null
                     viewModel.delete(deleteId)
                 }) { Text("Delete", color = Expense) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteId = null }) { Text("Cancel") }
+                TextButton(colors = lipaTextButtonColors(), onClick = { pendingDeleteId = null }) { Text("Cancel") }
             }
         )
     }
@@ -719,7 +721,7 @@ private fun EmptyEventPreview(
                     Icon(
                         imageVector = Icons.Outlined.Check,
                         contentDescription = null,
-                        tint = Accent,
+                        tint = AccentText,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -727,7 +729,7 @@ private fun EmptyEventPreview(
                 Column {
                     Text(
                         text = "Congrats",
-                        color = Accent,
+                        color = AccentText,
                         fontFamily = GeometricSansFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
@@ -789,7 +791,7 @@ private fun EmptySgrPreview(
             Icon(
                 imageVector = Icons.Outlined.Train,
                 contentDescription = null,
-                tint = Accent,
+                tint = AccentText,
                 modifier = Modifier.size(18.dp)
             )
             Text(
@@ -1041,7 +1043,7 @@ private fun PassChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) OnAccent else Accent,
+                tint = if (selected) OnAccent else AccentText,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -1449,12 +1451,12 @@ private fun NextUpCard(
             Text(
                 text = day.format(DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)).uppercase(Locale.ENGLISH),
                 style = HomeType.label,
-                color = Accent,
+                color = AccentText,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = day.dayOfMonth.toString(),
-                color = Accent,
+                color = AccentText,
                 fontFamily = GeometricSansFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 22.sp,
@@ -1526,7 +1528,7 @@ private fun TicketListRow(
         AccentGlyphBadge(
             icon = rowIcon,
             fill = if (used) Canvas else SoftBlue,
-            tint = if (used) Mute else Accent,
+            tint = if (used) Mute else AccentText,
             size = 40.dp
         )
         Spacer(modifier = Modifier.size(Space.block))
@@ -1728,7 +1730,7 @@ private fun ManualTicketDialog(
                     )
                 }
                 if (startsAtMillis != null) {
-                    TextButton(onClick = { startsAtMillis = null }) {
+                    TextButton(colors = lipaTextButtonColors(), onClick = { startsAtMillis = null }) {
                         Text("Clear event date")
                     }
                 }
@@ -1736,6 +1738,7 @@ private fun ManualTicketDialog(
         },
         confirmButton = {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = {
                     onSave(title, code, venue.ifBlank { null }, startsAtMillis)
                 },
@@ -1743,7 +1746,7 @@ private fun ManualTicketDialog(
             ) { Text("Save") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(colors = lipaTextButtonColors(), onClick = onDismiss) { Text("Cancel") }
         }
     )
 }

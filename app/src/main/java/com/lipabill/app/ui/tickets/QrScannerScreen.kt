@@ -3,6 +3,7 @@
 package com.lipabill.app.ui.tickets
 
 import com.lipabill.app.metrics.AppLog
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import android.view.ViewGroup
 import com.lipabill.app.metrics.AppCrashReporting
 import androidx.activity.compose.BackHandler
@@ -403,7 +404,7 @@ fun QrScannerScreen(
             )
             options.onPickImage?.let { pick ->
                 Spacer(modifier = Modifier.height(Space.gap))
-                TextButton(onClick = pick) {
+                TextButton(colors = lipaTextButtonColors(), onClick = pick) {
                     Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White)
                     Spacer(modifier = Modifier.width(Space.tight))
                     Text(options.pickImageLabel, style = HomeType.rowTitle, color = Color.White)

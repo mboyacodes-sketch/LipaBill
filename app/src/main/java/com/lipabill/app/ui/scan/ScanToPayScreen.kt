@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.scan
 
 import com.lipabill.app.ui.util.sanitizeAmountInput
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import com.lipabill.app.data.parser.sanitizeAccountNumber
 import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.sheet.EditableSheetField
@@ -277,7 +278,7 @@ private fun NoCameraPanel(
                 Text(com.lipabill.app.ui.locale.AppCopy.phrase("Allow camera"), style = HomeType.rowTitle.script(com.lipabill.app.ui.locale.AppCopy.phrase("Allow camera")))
             }
             Spacer(Modifier.height(Space.gap))
-            TextButton(onClick = onPickImage) {
+            TextButton(colors = lipaTextButtonColors(), onClick = onPickImage) {
                 Text(com.lipabill.app.ui.locale.AppCopy.phrase("Pick a screenshot instead"), style = HomeType.rowTitle.script(com.lipabill.app.ui.locale.AppCopy.phrase("Pick a screenshot instead")), color = Ink)
             }
         }
@@ -507,10 +508,10 @@ private fun ScanPaySheet(
         if (onDebugOpenInMpesa != null || onDebugSaveSample != null) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 onDebugSaveSample?.let { save ->
-                    TextButton(onClick = save) { Text("Debug: save code", style = HomeType.caption, color = Mute) }
+                    TextButton(colors = lipaTextButtonColors(), onClick = save) { Text("Debug: save code", style = HomeType.caption, color = Mute) }
                 }
                 onDebugOpenInMpesa?.let { open ->
-                    TextButton(onClick = open) { Text("Debug: open in M-Pesa", style = HomeType.caption, color = Mute) }
+                    TextButton(colors = lipaTextButtonColors(), onClick = open) { Text("Debug: open in M-Pesa", style = HomeType.caption, color = Mute) }
                 }
             }
         }

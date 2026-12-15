@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.tickets
 
 import androidx.compose.foundation.Canvas
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -66,6 +67,7 @@ import com.lipabill.app.data.model.firstNotesValue
 import com.lipabill.app.data.model.notesValue
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.GeometricSansFamily
 import com.lipabill.app.ui.theme.Ink
@@ -121,7 +123,7 @@ fun SgrTicketStyleCard(
             model = model,
             codeInk = if (isUsed) Mute else Ink,
             metaInk = if (isUsed) Mute else Ink,
-            glyphColor = if (isUsed) Mute else Accent,
+            glyphColor = if (isUsed) Mute else AccentText,
             dashColor = Mute.copy(alpha = if (isUsed) 0.35f else 0.6f),
             haloColor = LocalLipaColors.current.canvas,
             animateRoute = !isUsed
@@ -493,6 +495,7 @@ private fun SgrStubCard(
 
         if (showViewBoardingQr && onViewBoardingQr != null) {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = onViewBoardingQr,
                 enabled = !isUsed,
                 modifier = Modifier.fillMaxWidth()

@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.engage
 
 import androidx.compose.foundation.background
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,6 +53,7 @@ import com.lipabill.app.engage.HabitLevel
 import com.lipabill.app.engage.HabitLevels
 import com.lipabill.app.engage.WeeklySummary
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Ink
@@ -153,7 +155,7 @@ internal fun HabitTiles(
         )
         HabitTile(
             icon = Icons.Outlined.Verified,
-            tint = Accent,
+            tint = AccentText,
             value = if (finished == 0) "—" else "$kept/$finished",
             unit = null,
             label = stringResource(R.string.habits_tile_kept),
@@ -238,9 +240,9 @@ internal fun WeeklyReviewCard(
                 modifier = Modifier.weight(1f).semantics { heading() }
             )
             if (streak > 0) {
-                Icon(Icons.Outlined.LocalFireDepartment, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
+                Icon(Icons.Outlined.LocalFireDepartment, contentDescription = null, tint = AccentText, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.habits_week_streak_chip, streak), style = HomeType.caption, color = Accent, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.habits_week_streak_chip, streak), style = HomeType.caption, color = AccentText, fontWeight = FontWeight.SemiBold)
             }
         }
         if (summary == null || summary.daysCounted < 7) {
@@ -333,10 +335,10 @@ internal fun BadgesInline(badges: List<BadgeProgress>, onOpenAll: () -> Unit) {
         }
     }
     if (ordered.size > 6) {
-        TextButton(onClick = { showsAll = !showsAll }, modifier = Modifier.fillMaxWidth()) {
+        TextButton(colors = lipaTextButtonColors(), onClick = { showsAll = !showsAll }, modifier = Modifier.fillMaxWidth()) {
             Text(
                 stringResource(if (showsAll) R.string.habits_show_fewer else R.string.habits_show_all_badges),
-                color = Accent,
+                color = AccentText,
                 fontWeight = FontWeight.SemiBold
             )
         }
@@ -362,10 +364,10 @@ internal fun PastChallengesSection(history: List<PastChallenge>) {
         }
     }
     if (history.size > 4) {
-        TextButton(onClick = { showsAll = !showsAll }) {
+        TextButton(colors = lipaTextButtonColors(), onClick = { showsAll = !showsAll }) {
             Text(
                 if (showsAll) stringResource(R.string.habits_show_less) else stringResource(R.string.habits_show_all_count, history.size),
-                color = Accent,
+                color = AccentText,
                 fontWeight = FontWeight.SemiBold
             )
         }

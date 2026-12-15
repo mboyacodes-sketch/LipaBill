@@ -71,6 +71,7 @@ import com.lipabill.app.engage.SpendCompare
 import com.lipabill.app.engage.centsToKes
 import com.lipabill.app.ui.LipaPillButton
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
@@ -198,7 +199,7 @@ internal fun QuizFlow(
                 ) {
                     Text(
                         text = streak.toString(),
-                        color = Accent,
+                        color = AccentText,
                         style = HomeType.balance.copy(fontWeight = FontWeight.SemiBold)
                     )
                     Text(

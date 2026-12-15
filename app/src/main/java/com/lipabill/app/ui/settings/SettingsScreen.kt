@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +47,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import com.lipabill.app.ui.theme.AccentText
+import com.lipabill.app.ui.sheet.BottomUpSheet
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -81,9 +90,6 @@ import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.groupedProviderCatalog
 import com.lipabill.app.R
 import com.lipabill.app.data.local.entity.RepeatAttemptEntity
-import com.lipabill.app.ui.LipaChoiceChip
-import com.lipabill.app.ui.ProviderPicker
-import com.lipabill.app.ui.RegionPicker
 import com.lipabill.app.ui.locale.AppCopy
 import com.lipabill.app.ui.locale.AppLanguage
 import com.lipabill.app.ui.locale.script
@@ -91,6 +97,7 @@ import com.lipabill.app.ui.permissions.rememberAccessibilityToggleCoach
 import com.lipabill.app.ui.privacy.RecordingCapture
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Expense
@@ -207,32 +214,33 @@ fun SettingsScreen(
                             "Tracking money in ${state.region.label}. Send and Pay use M-PESA."
                         else ->
                             "Tracking money in ${state.region.label}. Send and Pay work with M-PESA in Kenya for now."
-                    }
-                ) {
-                    RegionPicker(
-                        selected = state.region,
-                        onSelect = viewModel::setRegion,
-                        enabledRegions = state.selectableRegions,
-                        modifier = Modifier.padding(bottom = Space.card)
-                    )
-                }
+                    },
+                    options = AppRegion.entries.map { it to "${it.flagEmoji}  ${it.label}" },
+                    selected = state.region,
+                    onSelect = viewModel::setRegion,
+                    isEnabled = { it in state.selectableRegions }
+                )
                 SettingsDivider()
-                SettingsChoiceBlock(
+                var walletsOpen by rememberSaveable { mutableStateOf(false) }
+                SettingsNavRow(
                     title = "Wallets and banks",
-                    hint = if (state.needsPhoneStatePermission) {
-                        "Allow phone access so LipaBill can match wallets to your SIMs. Add banks any time. Pick up to 5."
-                    } else {
-                        "Wallets are matched to the SIMs in this phone. Add banks any time. Pick up to 5."
-                    }
-                ) {
-                    ProviderPicker(
-                        catalog = state.providerChoices,
+                    subtitle = walletSummary(state.providerChoices, state.enabledSources),
+                    showChevron = true,
+                    onClick = { walletsOpen = true }
+                )
+                if (walletsOpen) {
+                    WalletsSheet(
                         groups = groupedProviderCatalog(state.region),
                         selected = state.enabledSources,
-                        onToggle = viewModel::toggleProvider,
                         locked = state.lockedSources,
                         numberHints = state.walletNumberHints,
-                        modifier = Modifier.padding(bottom = Space.card)
+                        hint = if (state.needsPhoneStatePermission) {
+                            "Allow phone access so LipaBill can match wallets to your SIMs. Pick up to 5."
+                        } else {
+                            "Wallets are matched to the SIMs in this phone. Pick up to 5."
+                        },
+                        onToggle = viewModel::toggleProvider,
+                        onDismiss = { walletsOpen = false }
                     )
                 }
             }
@@ -346,24 +354,12 @@ fun SettingsScreen(
                     onSelect = viewModel::setThemeMode
                 )
                 SettingsDivider()
-                SettingsChoiceBlock(title = "Text size") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = Space.card),
-                        horizontalArrangement = Arrangement.spacedBy(Space.gap)
-                    ) {
-                        val selected = nearestTextSizeChoice(state.fontSizeSp)
-                        TEXT_SIZE_CHOICES.forEach { choice ->
-                            LipaChoiceChip(
-                                label = choice.label,
-                                selected = choice.sp == selected.sp,
-                                onClick = { viewModel.setFontSizeSp(choice.sp) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
+                SettingsChoiceBlock(
+                    title = "Text size",
+                    options = TEXT_SIZE_CHOICES.map { it.sp to it.label },
+                    selected = nearestTextSizeChoice(state.fontSizeSp).sp,
+                    onSelect = viewModel::setFontSizeSp
+                )
             }
 
             SettingsSection("Pass reminders", Icons.Outlined.ConfirmationNumber) {
@@ -600,24 +596,143 @@ private fun <T> SettingsChoiceBlock(
     hint: String? = null,
     options: List<Pair<T, String>>,
     selected: T,
-    onSelect: (T) -> Unit
+    onSelect: (T) -> Unit,
+    isEnabled: (T) -> Boolean = { true }
 ) {
-    SettingsChoiceBlock(title = title, hint = hint) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(Space.gap),
-            verticalArrangement = Arrangement.spacedBy(Space.gap),
+    // One row with the current value; the choices open in a small menu instead of a row of pills.
+    var expanded by remember { mutableStateOf(false) }
+    val current = options.firstOrNull { it.first == selected }?.second.orEmpty()
+    Box {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = Space.card)
+                .clickable(role = Role.DropdownList) { expanded = true }
+                .padding(vertical = Space.card)
         ) {
-            options.forEach { (value, label) ->
-                LipaChoiceChip(
-                    label = label,
-                    selected = value == selected,
-                    onClick = { onSelect(value) }
-                )
+            Column(modifier = Modifier.weight(1f)) {
+                val shownTitle = AppCopy.phrase(title)
+                Text(shownTitle, style = HomeType.rowTitle.script(shownTitle), color = Ink)
+                if (hint != null) {
+                    val shownHint = AppCopy.phrase(hint)
+                    Spacer(modifier = Modifier.height(Space.tight))
+                    Text(shownHint, style = HomeType.caption.script(shownHint), color = Mute)
+                }
+            }
+            Spacer(modifier = Modifier.width(Space.gap))
+            val shownValue = AppCopy.phrase(current)
+            Text(shownValue, style = HomeType.label.script(shownValue), color = AccentText, maxLines = 1)
+            Icon(Icons.Outlined.UnfoldMore, contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp))
+        }
+        Box(modifier = Modifier.align(Alignment.TopEnd)) {
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                shape = RoundedCornerShape(16.dp),
+                containerColor = CardWhite,
+                tonalElevation = 0.dp,
+                shadowElevation = 8.dp,
+                border = BorderStroke(1.dp, Hairline),
+                modifier = Modifier.widthIn(min = 180.dp)
+            ) {
+                options.forEach { (value, label) ->
+                    val shown = AppCopy.phrase(label)
+                    DropdownMenuItem(
+                        text = { Text(shown, style = HomeType.body.script(shown), color = if (isEnabled(value)) Ink else Mute) },
+                        trailingIcon = if (value == selected) {
+                            { Icon(Icons.Outlined.Check, contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp)) }
+                        } else {
+                            null
+                        },
+                        enabled = isEnabled(value),
+                        onClick = {
+                            expanded = false
+                            onSelect(value)
+                        }
+                    )
+                }
             }
         }
+    }
+}
+
+/** "M-PESA, KCB +2" for the Wallets and banks row. */
+private fun walletSummary(catalog: List<MoneySource>, picked: Set<MoneySource>): String {
+    val names = catalog.filter { it in picked }.map { it.label }
+    if (names.isEmpty()) return "None picked"
+    return if (names.size <= 2) names.joinToString(", ") else "${names.take(2).joinToString(", ")} +${names.size - 2}"
+}
+
+/** Wallets and banks as a checklist in a sheet, grouped like setup. */
+@Composable
+private fun WalletsSheet(
+    groups: List<Pair<String, List<MoneySource>>>,
+    selected: Set<MoneySource>,
+    locked: Map<MoneySource, String>,
+    numberHints: Map<MoneySource, String>,
+    hint: String,
+    onToggle: (MoneySource) -> Unit,
+    onDismiss: () -> Unit
+) {
+    BottomUpSheet(onDismiss = onDismiss) { close ->
+        val title = AppCopy.phrase("Wallets and banks")
+        Text(title, style = HomeType.section.script(title), color = Ink, modifier = Modifier.padding(horizontal = Space.card))
+        val shownHint = AppCopy.phrase(hint)
+        Text(
+            shownHint,
+            style = HomeType.caption.script(shownHint),
+            color = Mute,
+            modifier = Modifier.padding(start = Space.card, end = Space.card, top = Space.tight, bottom = Space.gap)
+        )
+        groups.forEach { (group, sources) ->
+            val shownGroup = AppCopy.phrase(group).uppercase()
+            Text(
+                shownGroup,
+                style = HomeType.label,
+                color = Mute,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Space.card, top = Space.card, bottom = Space.tight)
+            )
+            sources.forEach { source ->
+                val reason = locked[source]
+                val on = source in selected
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = reason == null, role = Role.Checkbox) { onToggle(source) }
+                        .padding(horizontal = Space.card, vertical = Space.gap + 2.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        val name = numberHints[source]?.let { "${source.label} · $it" } ?: source.label
+                        Text(
+                            name,
+                            style = HomeType.rowTitle,
+                            color = if (reason == null) Ink else Mute,
+                            modifier = Modifier.recordingPrivacyCover()
+                        )
+                        if (reason != null) {
+                            Text(AppCopy.phrase(reason), style = HomeType.caption, color = Mute)
+                        }
+                    }
+                    if (on) {
+                        Icon(Icons.Outlined.Check, contentDescription = AppCopy.phrase("Picked"), tint = AccentText, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(Space.card))
+        Button(
+            onClick = { close {} },
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Space.card)
+        ) {
+            Text(AppCopy.phrase("Done"))
+        }
+        Spacer(modifier = Modifier.height(Space.card))
     }
 }
 
@@ -687,7 +802,7 @@ private fun SettingsNavRow(
             Text(
                 text = shownAction,
                 style = HomeType.body.script(shownAction),
-                color = if (actionEmphasis) Accent else Mute
+                color = if (actionEmphasis) AccentText else Mute
             )
         }
         if (showChevron) {
@@ -831,7 +946,7 @@ private fun SimChoices(
                                 Text(
                                     text = "Used for Send and Pay",
                                     style = HomeType.caption,
-                                    color = Accent
+                                    color = AccentText
                                 )
                             }
                         }

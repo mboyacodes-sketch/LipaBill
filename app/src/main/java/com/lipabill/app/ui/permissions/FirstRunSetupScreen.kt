@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.permissions
 
 import androidx.activity.compose.BackHandler
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -271,6 +272,7 @@ fun FirstRunSetupScreen(
         }
         if (!onIntro && firstRun && RecordingCapture.available && onDebugSkipToApp != null) {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = onDebugSkipToApp,
                 modifier = Modifier
                     .align(Alignment.End)

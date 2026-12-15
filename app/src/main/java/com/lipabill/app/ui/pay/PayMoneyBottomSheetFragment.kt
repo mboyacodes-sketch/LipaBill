@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.pay
 
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import com.lipabill.app.ussd.PaymentWallet
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Spacer
@@ -71,6 +72,7 @@ import com.lipabill.app.ui.sheet.runMoneySheetPrimaryCta
 import com.lipabill.app.ui.sheet.sheetName
 import com.lipabill.app.ui.sheet.themedComposeView
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Mute
@@ -498,13 +500,14 @@ fun PayMoneySheetContent(
                                         placeholder = "Name or phone number",
                                         trailingIcon = {
                                             TextButton(
+    colors = lipaTextButtonColors(),
                                                 onClick = {
                                                     dismissTextKeyboard()
                                                     fillNote = null
                                                     pickPhoneContact()
                                                 }
                                             ) {
-                                                Text("Contacts", style = HomeType.label, color = Accent)
+                                                Text("Contacts", style = HomeType.label, color = AccentText)
                                             }
                                         },
                                         onFocused = onFieldFocus(PayFocusedField.Pochi)
@@ -646,7 +649,7 @@ private fun MethodSegmentedRow(
                     text = method.shortLabel(),
                     style = HomeType.label,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (on) OnAccent else Accent
+                    color = if (on) OnAccent else AccentText
                 )
             }
         }
@@ -656,19 +659,19 @@ private fun MethodSegmentedRow(
 /** "Scan" inside the Till / Business number field. The code comes back into this form. */
 @Composable
 private fun PayScanButton(onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
+    TextButton(colors = lipaTextButtonColors(), onClick = onClick) {
         // Screen readers hear "Scan a QR code, button" rather than just "Scan".
         Icon(
             Icons.Outlined.QrCodeScanner,
             contentDescription = "Scan a QR code",
-            tint = Accent,
+            tint = AccentText,
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(6.dp))
         Text(
             "Scan",
             style = HomeType.label,
-            color = Accent,
+            color = AccentText,
             modifier = Modifier.clearAndSetSemantics {}
         )
     }
