@@ -40,6 +40,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** How many statement rows were new, and how many receipts were already in the ledger. */
+data class StatementInsertResult(val added: Int, val duplicates: Int)
+
 data class SendContact(
     val transactionId: Long,
     val name: String?,
@@ -264,6 +267,28 @@ class TransactionRepository(
         }
         false
     }
+
+    /** Receipts already stored for M-PESA, so a statement preview can say what would be new. */
+    suspend fun mpesaReceipts(): Set<String> = withContext(Dispatchers.IO) {
+        dao.allSourceCodes().mapNotNull { key ->
+            val split = key.split(':', limit = 2)
+            if (split.size == 2 && split[0] == MoneySource.MPESA.name) split[1] else null
+        }.toSet()
+    }
+
+    /**
+     * Adds statement rows that are not already in the ledger. Skips the SMS body check:
+     * a statement line is not a confirmation text. Does not notify for each old payment.
+     */
+    suspend fun insertStatementRows(rows: List<MpesaTransaction>): StatementInsertResult =
+        withContext(Dispatchers.IO) {
+            if (rows.isEmpty()) return@withContext StatementInsertResult(0, 0)
+            val entities = rows.map { TransactionEntity.fromDomain(it.copy(source = MoneySource.MPESA)) }
+            val ids = dao.insertIgnoreAll(entities)
+            val added = ids.count { it != -1L }
+            if (added > 0) afterInsert?.invoke()
+            StatementInsertResult(added = added, duplicates = ids.size - added)
+        }
 
     /**
      * How often the user has paid this till / paybill / phone before, for the Scan to Pay sheet.

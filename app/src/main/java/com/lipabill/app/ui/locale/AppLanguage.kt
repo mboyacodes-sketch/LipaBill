@@ -284,6 +284,63 @@ object AppCopy {
         "Your preferences" to "ምርጫዎችዎ",
         "Money sources" to "የገንዘብ ምንጮች",
         "Automatic import" to "ራስ-ሰር ማስገባት",
+        "M-PESA statement" to "የM-PESA መግለጫ",
+        "Import M-PESA statement" to "የM-PESA መግለጫ አስገባ",
+        "Import an M-PESA statement" to "የM-PESA መግለጫ አስገባ",
+        "Choose" to "ምረጥ",
+        "Bring in your M-Pesa history" to "የM-Pesa ታሪክዎን ያስገቡ",
+        "Texts only catch new messages. A Safaricom statement fills in everything before that — read on this phone, never uploaded." to
+            "ጽሑፎች አዲስ መልዕክቶችን ብቻ ይይዛሉ። የSafaricom መግለጫ ከዚያ በፊት ያለውን ሁሉ ይሞላል — በዚህ ስልክ ላይ ይነበባል፣ አይላክም።",
+        "Get your statement" to "መግለጫዎን ያግኙ",
+        "In the M-PESA app, open Statements and request a full statement for the dates you want." to
+            "በM-PESA መተግበሪያ ውስጥ መግለጫዎችን ከፍተው ለሚፈልጓቸው ቀናት ሙሉ መግለጫ ይጠይቁ።",
+        "Safaricom emails you a PDF. It’s locked with your ID number." to
+            "Safaricom PDF ይልክልዎታል። በመታወቂያ ቁጥርዎ ተቆልፏል።",
+        "Save the PDF, then choose it below." to "PDFውን ያስቀምጡ፣ ከዚያ ከታች ይምረጡት።",
+        "Transactions already in LipaBill — from texts or an earlier statement — are skipped, so you can import overlapping statements safely." to
+            "በLipaBill ውስጥ ያሉ ግብይቶች — ከጽሑፍ ወይም ከቀድሞ መግለጫ — ይዘላሉ፣ ስለዚህ የተደራረቡ መግለጫዎችን በደህና ማስገባት ይችላሉ።",
+        "Used once to open the file on this phone. LipaBill never saves it." to
+            "ፋይሉን በዚህ ስልክ ላይ ለመክፈት አንድ ጊዜ ይጠቅማል። LipaBill አያስቀምጠውም።",
+        "New to LipaBill" to "ለLipaBill አዲስ",
+        "Already in LipaBill" to "በLipaBill ውስጥ ያለ",
+        "Money in" to "ገንዘብ ገቢ",
+        "Money out" to "ገንዘብ ወጪ",
+        "Fees matched to payments" to "ከክፍያዎች ጋር የተያያዙ ኮሚሽኖች",
+        "Failed rows skipped" to "ያልተሳኩ ረድፎች ተዘልለዋል",
+        "Most recent" to "በጣም የቅርብ",
+        "Choose a different file" to "ሌላ ፋይል ይምረጡ",
+        "Nothing new to import" to "የሚገባ አዲስ ነገር የለም",
+        "transaction" to "ግብይት",
+        "transactions" to "ግብይቶች",
+        "Check the numbers look right before importing. Anything already in LipaBill is skipped." to
+            "ከማስገባትዎ በፊት ቁጥሮቹ ትክክል መሆናቸውን ያረጋግጡ። በLipaBill ውስጥ ያለ ሁሉ ይዘላል።",
+        "Added to your ledger" to "ወደ መዝገብዎ ታክሏል",
+        "were already in LipaBill and were skipped." to "በLipaBill ውስጥ ነበሩ እና ተዘልለዋል።",
+        "Bring in older M-PESA payments from a Safaricom statement. Payments already read from texts are skipped." to
+            "የቆዩ የM-PESA ክፍያዎችን ከSafaricom መግለጫ ያስገቡ። ከጽሑፍ የተነበቡ ክፍያዎች ይዘላሉ።",
+        "SMS already brings in new confirmations. A Safaricom statement fills in older M-PESA payments, including ones whose texts are gone. It’s read on this phone and never uploaded." to
+            "ኤስኤምኤስ አዲስ ማረጋገጫዎችን ያስገባል። የSafaricom መግለጫ ጽሑፋቸው የጠፋባቸውንም ጨምሮ የቆዩ የM-PESA ክፍያዎችን ይሞላል። በዚህ ስልክ ላይ ይነበባል፣ አይላክም።",
+        "In the M-PESA app, open Statements and request a full statement. Safaricom emails a PDF locked with your ID number. Save it, then choose it here." to
+            "በM-PESA መተግበሪያ ውስጥ መግለጫዎችን ከፍተው ሙሉ መግለጫ ይጠይቁ። Safaricom በመታወቂያ ቁጥር የተቆለፈ PDF ይልካል። ያስቀምጡት፣ ከዚያ እዚህ ይምረጡት።",
+        "Choose statement PDF" to "የመግለጫ PDF ይምረጡ",
+        "Opening…" to "እየተከፈተ ነው…",
+        "Unlock statement" to "መግለጫውን ክፈት",
+        "Unlock" to "ክፈት",
+        "ID or passport number" to "መታወቂያ ወይም ፓስፖርት ቁጥር",
+        "Safaricom locks this PDF with the ID or passport number on your M-PESA account." to
+            "Safaricom ይህን PDF በM-PESA መለያዎ ላይ ባለው መታወቂያ ወይም ፓስፖርት ቁጥር ይቆልፈዋል።",
+        "That didn’t work. Safaricom statements are usually locked with the ID number on your M-PESA account." to
+            "አልሰራም። የSafaricom መግለጫዎች ብዙውን ጊዜ በM-PESA መለያዎ ላይ ባለው መታወቂያ ቁጥር ይቆለፋሉ።",
+        "This statement couldn’t be opened. Save the PDF to Files and try again." to
+            "ይህ መግለጫ ሊከፈት አልቻለም። PDFውን ወደ ፋይሎች ያስቀምጡ እና እንደገና ይሞክሩ።",
+        "This doesn’t look like an M-PESA statement. Request a full statement from the M-PESA app and try again." to
+            "ይህ የM-PESA መግለጫ አይመስልም። ከM-PESA መተግበሪያ ሙሉ መግለጫ ጠይቀው እንደገና ይሞክሩ።",
+        "No completed transactions were found in this statement." to "በዚህ መግለጫ ውስጥ የተጠናቀቀ ግብይት አልተገኘም።",
+        "What’s in this statement" to "በዚህ መግለጫ ውስጥ ያለው",
+        "Import" to "አስገባ",
+        "Importing…" to "እየገባ ነው…",
+        "Nothing new. Every payment in this statement was already in LipaBill." to
+            "አዲስ ነገር የለም። በዚህ መግለጫ ውስጥ ያለው ክፍያ ሁሉ በLipaBill ውስጥ ነበር።",
         "Hide balance" to "ቀሪ ሂሳብ ደብቅ",
         "Require Face ID or passcode" to "Face ID ወይም የይለፍ ኮድ ጠይቅ",
         "Lock after" to "ከዚህ በኋላ ቆልፍ",

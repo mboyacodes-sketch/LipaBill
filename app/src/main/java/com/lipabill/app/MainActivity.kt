@@ -111,6 +111,7 @@ import com.lipabill.app.ui.repeat.ManualRepeatScreen
 import com.lipabill.app.ui.repeat.RepeatConfirmScreen
 import com.lipabill.app.ui.send.SendMoneyBottomSheetFragment
 import com.lipabill.app.ui.settings.SettingsScreen
+import com.lipabill.app.ui.settings.StatementImportScreen
 import com.lipabill.app.ui.adapt.AdaptiveFrame
 import com.lipabill.app.ui.adapt.ProvideWindowWidth
 import com.lipabill.app.ui.privacy.RecordingCapture
@@ -1709,6 +1710,12 @@ private fun AuthenticatedApp(
                 }
             ) }
         }
+        composable(Route.StatementImport.path) {
+            BackHandler { navController.popBackStack() }
+            AdaptiveFrame {
+                StatementImportScreen(onBack = { navController.popBackStack() })
+            }
+        }
         composable(Route.Settings.path) {
             BackHandler { navigateHome() }
             AdaptiveFrame {
@@ -1724,6 +1731,7 @@ private fun AuthenticatedApp(
                     onOptInFuliza = { runFulizaOptIn() },
                     onCheckForUpdate = { AppUpdates.check(activity, manual = true) },
                     onRequestSms = { openConsent(FirstRunPage.Sms) },
+                    onImportStatement = { navController.navigate(Route.StatementImport.path) },
                     onReplayFirstRun = {
                         app.securePreferences.debugSkipSetupWizard = false
                         app.securePreferences.replayFirstRunPending = true

@@ -6,6 +6,8 @@ sealed class Route(val path: String) {
     data object List : Route("list")
     data object Profile : Route("profile")
     data object Settings : Route("settings")
+    /** Safaricom statement PDF, beside SMS import. Kenya M-PESA only. */
+    data object StatementImport : Route("statement_import")
     data object FirstRunSetup : Route("first_run_setup")
     /** Later SMS / Phone / Accessibility consent — same pages as first-run. */
     data object Consent : Route("consent/{page}") {
