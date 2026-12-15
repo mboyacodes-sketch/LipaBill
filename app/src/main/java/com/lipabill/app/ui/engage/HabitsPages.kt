@@ -73,6 +73,7 @@ import com.lipabill.app.ui.LipaPillButton
 import com.lipabill.app.ui.LipaSoftChip
 import com.lipabill.app.ui.components.AccentGlyphBadge
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Hairline
@@ -269,7 +270,7 @@ internal fun SectionHeader(title: String, action: String? = null, onAction: () -
             Text(
                 action,
                 style = HomeType.body,
-                color = Accent,
+                color = AccentText,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -379,7 +380,7 @@ internal fun PatternCard(
                 Text(
                     stringResource(if (strong) R.string.habits_pattern_strong else R.string.habits_pattern_likely),
                     style = HomeType.caption,
-                    color = if (strong) OnPastel else Accent,
+                    color = if (strong) OnPastel else AccentText,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -784,7 +785,7 @@ private fun FeaturedChallengeCard(
         Text(
             stringResource(R.string.challenges_suggested),
             style = HomeType.caption,
-            color = Accent,
+            color = AccentText,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp
         )
@@ -895,7 +896,7 @@ private fun CompactChallengeCard(
                 )
             },
             style = HomeType.caption,
-            color = if (running) Accent else Mute,
+            color = if (running) AccentText else Mute,
             fontWeight = if (running) FontWeight.SemiBold else FontWeight.Normal
         )
     }
@@ -933,7 +934,7 @@ private fun DuoCard(onInvite: () -> Unit) {
                     Text(
                         stringResource(R.string.challenges_duo_you),
                         style = HomeType.caption,
-                        color = Accent,
+                        color = AccentText,
                         fontWeight = FontWeight.Bold
                     )
                 }

@@ -43,6 +43,7 @@ import com.lipabill.app.ui.sheet.MoneyFlowSheetHeader
 import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.Hairline
@@ -167,7 +168,7 @@ fun PayWalletPicker(
                 Text(
                     text = subtitle,
                     style = HomeType.caption,
-                    color = if (awaitingPick) Accent else Mute,
+                    color = if (awaitingPick) AccentText else Mute,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.recordingPrivacyCover()

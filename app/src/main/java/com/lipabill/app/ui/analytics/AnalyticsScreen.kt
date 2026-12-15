@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.analytics
 
 import androidx.compose.runtime.withFrameNanos
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
 import android.widget.Toast
@@ -591,6 +592,7 @@ private fun MetricsDateRangePicker(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = {
                     val startMs = state.selectedStartDateMillis ?: return@TextButton
                     val endMs = state.selectedEndDateMillis ?: state.selectedStartDateMillis
@@ -604,7 +606,7 @@ private fun MetricsDateRangePicker(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(com.lipabill.app.ui.locale.AppCopy.phrase("Cancel")) }
+            TextButton(colors = lipaTextButtonColors(), onClick = onDismiss) { Text(com.lipabill.app.ui.locale.AppCopy.phrase("Cancel")) }
         }
     ) {
         DateRangePicker(

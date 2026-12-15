@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.tickets
 
 import android.Manifest
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
@@ -361,6 +362,7 @@ fun TicketDetailScreen(
                     if (hasOriginal) {
                         Spacer(modifier = Modifier.height(16.dp))
                         TextButton(
+    colors = lipaTextButtonColors(),
                             onClick = { openOriginal() },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -373,6 +375,7 @@ fun TicketDetailScreen(
                             SgrPillButton("Add boarding pass", onClick = { launchAttachPicker(BoardingLeg.OUTBOUND) })
                             Spacer(modifier = Modifier.height(8.dp))
                             TextButton(
+    colors = lipaTextButtonColors(),
                                 onClick = { launchAttachScan(BoardingLeg.OUTBOUND) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -394,7 +397,7 @@ fun TicketDetailScreen(
                     titleContentColor = Color(0xFF14101F),
                     textContentColor = Color(0xFF14101F),
                     confirmButton = {
-                        TextButton(onClick = { showBoardingQrDialog = false }) {
+                        TextButton(colors = lipaTextButtonColors(), onClick = { showBoardingQrDialog = false }) {
                             Text("Close", color = Color(0xFF14101F), fontFamily = GeometricSansFamily)
                         }
                     },
@@ -495,7 +498,7 @@ fun TicketDetailScreen(
         AlertDialog(
             onDismissRequest = { error = null },
             confirmButton = {
-                TextButton(onClick = { error = null }) { Text("OK") }
+                TextButton(colors = lipaTextButtonColors(), onClick = { error = null }) { Text("OK") }
             },
             title = { Text("Boarding pass") },
             text = { Text(msg) }

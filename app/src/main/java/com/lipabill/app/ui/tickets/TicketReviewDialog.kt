@@ -64,6 +64,7 @@ import com.lipabill.app.ui.components.AccentGlyphBadge
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
@@ -365,7 +366,7 @@ private fun DateRow(startsAt: Long?, notes: String?, onPick: () -> Unit) {
         Icon(
             Icons.Outlined.Event,
             contentDescription = null,
-            tint = if (missing) Expense else Accent,
+            tint = if (missing) Expense else AccentText,
             modifier = Modifier.size(22.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -381,7 +382,7 @@ private fun DateRow(startsAt: Long?, notes: String?, onPick: () -> Unit) {
                 color = if (missing) Expense else Ink
             )
         }
-        Text("Change", style = HomeType.label, color = Accent)
+        Text("Change", style = HomeType.label, color = AccentText)
     }
 }
 

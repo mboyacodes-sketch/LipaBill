@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.sheet
 
 import androidx.compose.foundation.rememberScrollState
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -409,6 +410,7 @@ fun MoneySheetScaffold(
             }
             if (secondaryCtaLabel != null && onSecondaryCta != null) {
                 TextButton(
+    colors = lipaTextButtonColors(),
                     onClick = onSecondaryCta,
                     enabled = secondaryCtaEnabled,
                     modifier = Modifier.fillMaxWidth()

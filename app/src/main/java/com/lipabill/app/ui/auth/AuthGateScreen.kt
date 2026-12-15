@@ -53,6 +53,7 @@ import androidx.compose.ui.zIndex
 import com.lipabill.app.auth.AuthUiState
 import com.lipabill.app.ui.components.LipaBillMark
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.ActionPay
 import com.lipabill.app.ui.theme.ActionTickets
@@ -468,7 +469,7 @@ private fun NoLockScreenContent(onOpenSettings: () -> Unit) {
             Icon(
                 imageVector = Icons.Outlined.WarningAmber,
                 contentDescription = null,
-                tint = Accent,
+                tint = AccentText,
                 modifier = Modifier.size(48.dp)
             )
             Spacer(modifier = Modifier.height(Space.section))

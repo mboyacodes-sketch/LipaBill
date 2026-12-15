@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.list
 
 import androidx.compose.ui.text.style.TextOverflow
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.CircleShape
@@ -78,6 +79,7 @@ import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.locale.AppCopy
 import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.ActionPay
 import com.lipabill.app.ui.theme.ActionTickets
@@ -409,7 +411,7 @@ private fun WalletTrayRow(choice: WalletMenuChoice, onClick: () -> Unit) {
                 Icon(
                     Icons.Outlined.Check,
                     contentDescription = null,
-                    tint = Accent,
+                    tint = AccentText,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -621,7 +623,7 @@ private fun SafeToSpendLine(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = Accent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = AccentText, modifier = Modifier.size(20.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(AppCopy.phrase("Habits"), style = HomeType.label.script(AppCopy.phrase("Habits")), fontWeight = FontWeight.SemiBold, color = Ink)
                 Text(AppCopy.phrase("Weekly check-in"), style = HomeType.caption.script(AppCopy.phrase("Weekly check-in")), color = Mute)
@@ -692,7 +694,7 @@ private fun HabitsEntry(onClick: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(role = Role.Button, onClickLabel = "Habits", onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        Icon(Icons.Outlined.TaskAlt, contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp))
         Text(label, style = HomeType.label.script(label), fontWeight = FontWeight.SemiBold, color = Ink)
     }
 }
@@ -789,18 +791,20 @@ private fun HomeFocusCard(focus: HomeFocus, actions: HomeMiddleActions) {
         }
         if (focus is HomeFocus.Nudge) {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = { actions.onHabitNudge(focus.nudge, false) },
                 modifier = Modifier.padding(start = 6.dp)
             ) {
-                Text("Not now", style = HomeType.label, color = Accent)
+                Text("Not now", style = HomeType.label, color = AccentText)
             }
         }
         if (focus is HomeFocus.BillDue) {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = { actions.onNotABill(focus.bill) },
                 modifier = Modifier.padding(start = 6.dp)
             ) {
-                Text(AppCopy.phrase("Not a bill"), style = HomeType.label.script(AppCopy.phrase("Not a bill")), color = Accent)
+                Text(AppCopy.phrase("Not a bill"), style = HomeType.label.script(AppCopy.phrase("Not a bill")), color = AccentText)
             }
         }
     }

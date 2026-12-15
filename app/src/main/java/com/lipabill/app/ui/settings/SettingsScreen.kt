@@ -91,6 +91,7 @@ import com.lipabill.app.ui.permissions.rememberAccessibilityToggleCoach
 import com.lipabill.app.ui.privacy.RecordingCapture
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Expense
@@ -687,7 +688,7 @@ private fun SettingsNavRow(
             Text(
                 text = shownAction,
                 style = HomeType.body.script(shownAction),
-                color = if (actionEmphasis) Accent else Mute
+                color = if (actionEmphasis) AccentText else Mute
             )
         }
         if (showChevron) {
@@ -831,7 +832,7 @@ private fun SimChoices(
                                 Text(
                                     text = "Used for Send and Pay",
                                     style = HomeType.caption,
-                                    color = Accent
+                                    color = AccentText
                                 )
                             }
                         }

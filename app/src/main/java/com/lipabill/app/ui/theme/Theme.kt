@@ -52,7 +52,9 @@ data class LipaColors(
     val expense: Color,
     val accent: Color,
     val labelBlue: Color,
-    val onAccent: Color
+    val onAccent: Color,
+    /** [accent] for text and icons on a card or canvas. Lighter at night so it stays readable. */
+    val accentText: Color
 )
 
 object LipaPalette {
@@ -67,7 +69,8 @@ object LipaPalette {
         expense = Color(0xFFDC2626),
         accent = Color(0xFF2F4A6E),
         labelBlue = Color(0xFF9BB0C9),
-        onAccent = Color(0xFFFFFFFF)
+        onAccent = Color(0xFFFFFFFF),
+        accentText = Color(0xFF2F4A6E)
     )
 
     val Dark = LipaColors(
@@ -81,7 +84,9 @@ object LipaPalette {
         expense = Color(0xFFF07167),
         accent = Color(0xFF3D628C),
         labelBlue = Color(0xFF8FA4BE),
-        onAccent = Color(0xFFF7F8FA)
+        onAccent = Color(0xFFF7F8FA),
+        // Same as iOS accentForeground: 7:1 on the dark card, where accent is only ~3:1.
+        accentText = Color(0xFF8AB4E6)
     )
 }
 
@@ -109,6 +114,9 @@ val Debit: Color
 /** Travel-route navy, lifted in dark mode so filled buttons stay visible. */
 val Accent: Color
     @Composable @ReadOnlyComposable get() = LocalLipaColors.current.accent
+/** Accent-coloured text, links and icons on cards and canvas (not on an [Accent] fill). */
+val AccentText: Color
+    @Composable @ReadOnlyComposable get() = LocalLipaColors.current.accentText
 /** Text and icons that sit on [Accent]. */
 val OnAccent: Color
     @Composable @ReadOnlyComposable get() = LocalLipaColors.current.onAccent
@@ -401,3 +409,8 @@ fun LipaBillTheme(
         )
     }
 }
+
+/** Text buttons ("Allow", "Not now", dialog actions) in [AccentText], so they read at night. */
+@Composable
+fun lipaTextButtonColors(): androidx.compose.material3.ButtonColors =
+    androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = AccentText)
