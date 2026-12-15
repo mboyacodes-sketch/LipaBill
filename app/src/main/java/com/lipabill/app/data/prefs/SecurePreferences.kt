@@ -3,6 +3,7 @@ package com.lipabill.app.data.prefs
 import android.content.Context
 import android.content.SharedPreferences
 import com.lipabill.app.BuildConfig
+import com.lipabill.app.data.DemoLedger
 import com.lipabill.app.data.model.AppRegion
 import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.defaultLedgerSources
@@ -373,6 +374,29 @@ class SecurePreferences(context: Context) {
         get() = prefs.getStringSet(KEY_CATEGORY_BUDGETS, null)?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_CATEGORY_BUDGETS, HashSet(value)).apply()
 
+    /** Day of month the user named as payday when the ledger has no clean salary. 0 means unset. */
+    var incomeDay: Int
+        get() = prefs.getInt(KEY_INCOME_DAY, 0).takeIf { it in 1..31 } ?: 0
+        set(value) = prefs.edit().putInt(KEY_INCOME_DAY, value.coerceIn(0, 31)).apply()
+
+    var lastPulseDay: String?
+        get() = prefs.getString(KEY_LAST_PULSE_DAY, null)
+        set(value) = prefs.edit().putString(KEY_LAST_PULSE_DAY, value).apply()
+
+    var dismissedHabitNudges: Set<String>
+        get() = prefs.getStringSet(KEY_DISMISSED_HABIT_NUDGES, null)?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_DISMISSED_HABIT_NUDGES, HashSet(value)).apply()
+
+    /** Last-9 phone keys the user marked as their own number. */
+    var ownNumbers: Set<String>
+        get() = prefs.getStringSet(KEY_OWN_NUMBERS, null)?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_OWN_NUMBERS, HashSet(value)).apply()
+
+    /** Sweep intentions, `goalId|epochMillis|amount`. Not a ledger deposit. */
+    var sweepIntentions: Set<String>
+        get() = prefs.getStringSet(KEY_SWEEP_INTENTIONS, null)?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_SWEEP_INTENTIONS, HashSet(value)).apply()
+
     /** Savings goals as a JSON array. */
     var savingsGoals: String?
         get() = prefs.getString(KEY_SAVINGS_GOALS, null)
@@ -601,29 +625,51 @@ class SecurePreferences(context: Context) {
     }
 
     /**
-     * Debug / internal only: fill every Socials platform with a demo handle so
-     * Request → Socials can flip through QR badges without typing.
-     * Overwrites existing social handles once per install (keyed flag).
+     * When true, an empty ledger is not refilled on the next launch.
+     * Load sample data clears it. Remove sample data sets it.
      */
-    fun seedDemoSocialHandles() {
+    var sampleDataDismissed: Boolean
+        get() = prefs.getBoolean(KEY_SAMPLE_DATA_DISMISSED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SAMPLE_DATA_DISMISSED, value).apply()
+
+    /** `system`, `en`, or `am`. Independent of the country setting. */
+    var appLanguage: String
+        get() = prefs.getString(KEY_APP_LANGUAGE, "system") ?: "system"
+        set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
+    /**
+     * Debug / internal only: fill Socials with demo handles so Request can
+     * flip through QR badges without typing.
+     * The first launch fills three networks once. [force] writes every network
+     * and replaces whatever is already saved.
+     */
+    fun seedDemoSocialHandles(force: Boolean = false) {
         if (!BuildConfig.DEBUG && !BuildConfig.SIDELOAD_DISTRIBUTION) return
-        if (prefs.getBoolean(KEY_DEMO_SOCIAL_SEEDED, false)) return
-        // Only a few so Request → Socials still has room to exercise Add.
-        val demo = mapOf(
-            SocialLink.Platform.INSTAGRAM to "natgeo",
-            SocialLink.Platform.WHATSAPP to "254712345678",
-            SocialLink.Platform.X to "NASA"
-        )
+        if (!force && prefs.getBoolean(KEY_DEMO_SOCIAL_SEEDED, false)) return
         val edit = prefs.edit()
-        SocialLink.Platform.entries.forEach { platform ->
-            edit.remove(socialHandlePrefKey(platform.storageKey))
+        if (force) {
+            SocialLink.Platform.entries.forEach { platform ->
+                val handle = DemoLedger.requestSocialHandle(platform)
+                val clean = SocialLink.canonicalHandle(platform, handle) ?: handle
+                edit.putString(socialHandlePrefKey(platform.storageKey), clean)
+            }
+        } else {
+            // Only a few so Request → Socials still has room to exercise Add.
+            val demo = mapOf(
+                SocialLink.Platform.INSTAGRAM to "natgeo",
+                SocialLink.Platform.WHATSAPP to "254712345678",
+                SocialLink.Platform.X to "NASA"
+            )
+            SocialLink.Platform.entries.forEach { platform ->
+                edit.remove(socialHandlePrefKey(platform.storageKey))
+            }
+            demo.forEach { (platform, handle) ->
+                val clean = SocialLink.canonicalHandle(platform, handle) ?: handle
+                edit.putString(socialHandlePrefKey(platform.storageKey), clean)
+            }
+            edit.putString(KEY_SOCIAL_PLATFORM, SocialLink.Platform.WHATSAPP.storageKey)
+            edit.putString(KEY_REQUEST_QR_MODE, "socials")
         }
-        demo.forEach { (platform, handle) ->
-            val clean = SocialLink.canonicalHandle(platform, handle) ?: handle
-            edit.putString(socialHandlePrefKey(platform.storageKey), clean)
-        }
-        edit.putString(KEY_SOCIAL_PLATFORM, SocialLink.Platform.WHATSAPP.storageKey)
-        edit.putString(KEY_REQUEST_QR_MODE, "socials")
         edit.putBoolean(KEY_DEMO_SOCIAL_SEEDED, true)
         edit.apply()
     }
@@ -698,6 +744,11 @@ class SecurePreferences(context: Context) {
         private const val KEY_SPEND_CATEGORY_OVERRIDES = "spend_category_overrides_v1"
         private const val KEY_CATEGORY_BUDGETS = "category_budgets_v1"
         private const val KEY_SAVINGS_GOALS = "savings_goals_v1"
+        private const val KEY_INCOME_DAY = "income_day"
+        private const val KEY_LAST_PULSE_DAY = "last_pulse_day"
+        private const val KEY_DISMISSED_HABIT_NUDGES = "dismissed_habit_nudges"
+        private const val KEY_OWN_NUMBERS = "own_numbers"
+        private const val KEY_SWEEP_INTENTIONS = "sweep_intentions"
         private const val KEY_MONEY_MOMENTS_SENT = "money_moments_sent_v1"
         private const val KEY_PENDING_DUO_INVITE = "pending_duo_invite"
         private const val KEY_CUSTOM_DIY_CHALLENGES = "custom_diy_challenges"
@@ -744,6 +795,8 @@ class SecurePreferences(context: Context) {
         private const val KEY_SOCIAL_CONTACT_EMAIL = "social_contact_email"
         private const val KEY_SOCIAL_CONTACT_WEBSITE = "social_contact_website"
         private const val KEY_DEMO_SOCIAL_SEEDED = "demo_social_handles_seeded_v2"
+        private const val KEY_SAMPLE_DATA_DISMISSED = "sample_data_dismissed"
+        private const val KEY_APP_LANGUAGE = "app_language"
         private fun socialHandlePrefKey(platformKey: String) = "social_handle_$platformKey"
         private fun payDestKey(base: String, source: MoneySource) = "${base}_${source.name}"
         const val DEFAULT_TIMEOUT_MS = 2 * 60 * 1000L
