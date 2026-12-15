@@ -75,6 +75,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -731,7 +732,7 @@ fun PayProfileScreen(
                                     CodeRow(
                                         icon = { RowIcon(kindIcon(slide.kind)) },
                                         title = kindTitle(slide.kind),
-                                        detail = "•••• " + slide.link.identifier.takeLast(2)
+                                        detail = "Ends in " + slide.link.identifier.takeLast(2)
                                     ) {
                                         applyPaymentSlide(slide)
                                         requestMode = RequestQrMode.Payments
@@ -741,7 +742,8 @@ fun PayProfileScreen(
                                 }
                                 unsetPaymentKinds.forEachIndexed { index, kind ->
                                     AddRow(
-                                        title = "Add ${kindTitle(kind).lowercase()}",
+                                        icon = kindIcon(kind),
+                                        title = kindTitle(kind),
                                         detail = kindHint(kind, walletLabel)
                                     ) {
                                         requestMode = RequestQrMode.Payments
@@ -758,54 +760,83 @@ fun PayProfileScreen(
                                     prefs.requestQrMode = "socials"
                                     openCode = OpenCode.Social(key)
                                 }
+                                val canAddSocial = unsetSocialPlatforms.isNotEmpty() || contactUnset
                                 if (contactSaved) {
                                     CodeRow(
-                                        icon = { ContactBrandMark(size = 36.dp) },
+                                        icon = { ContactBrandMark(size = RowIconSize) },
                                         title = "Contact",
-                                        detail = "Card"
+                                        detail = "Your contact card"
                                     ) { openSocial(ContactCard.STORAGE_KEY) }
-                                    RowDivider()
+                                    if (socialSaved.isNotEmpty() || canAddSocial) RowDivider()
                                 }
-                                socialSaved.forEach { (platform, handle) ->
+                                socialSaved.forEachIndexed { index, (platform, handle) ->
                                     CodeRow(
-                                        icon = { SocialBrandMark(platform = platform, size = 36.dp) },
+                                        icon = { SocialBrandMark(platform = platform, size = RowIconSize) },
                                         title = platform.label,
-                                        detail = if (platform == SocialLink.Platform.entries.first()) {
-                                            "•••• " + handle.takeLast(2)
-                                        } else {
-                                            "@••••"
+                                        detail = when {
+                                            // WhatsApp is a phone number: last two digits, like payments.
+                                            platform == SocialLink.Platform.entries.first() ->
+                                                "Ends in " + handle.takeLast(2)
+                                            recordingPrivacy -> "@••••"
+                                            // First two letters: enough to tell accounts apart.
+                                            else -> "@" + handle.removePrefix("@").take(2) + "•••"
                                         }
                                     ) { openSocial(platform.storageKey) }
-                                    RowDivider()
+                                    if (index < socialSaved.lastIndex || canAddSocial) RowDivider()
                                 }
-                                if (unsetSocialPlatforms.isNotEmpty() || contactUnset) {
-                                    Box {
-                                        AddRow(
-                                            title = "Add a social",
-                                            detail = "WhatsApp, Instagram, or a contact card, so people can find you"
-                                        ) { addSocialOpen = true }
-                                        DropdownMenu(expanded = addSocialOpen, onDismissRequest = { addSocialOpen = false }) {
-                                            if (contactUnset) {
-                                                DropdownMenuItem(
-                                                    text = { Text("Contact") },
-                                                    onClick = {
-                                                        addSocialOpen = false
-                                                        pendingContactAdd = true
-                                                        openSocial(ContactCard.STORAGE_KEY)
+                                if (canAddSocial) {
+                                    AddRow(
+                                        icon = Icons.Outlined.PersonAdd,
+                                        title = "Add a social",
+                                        detail = "WhatsApp, Instagram and more"
+                                    ) { addSocialOpen = true }
+                                }
+                                if (addSocialOpen) {
+                                    // A sheet of logos, not a text menu: easier to find your app at a glance.
+                                    BottomUpSheet(onDismiss = { addSocialOpen = false }) { close ->
+                                        val choices = buildList {
+                                            if (contactUnset) add(null)
+                                            addAll(unsetSocialPlatforms)
+                                        }
+                                        Text(
+                                            "Add a social",
+                                            style = HomeType.section,
+                                            color = Ink,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Text(
+                                            "People scan it to find you there.",
+                                            style = HomeType.caption,
+                                            color = Mute,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 4.dp, bottom = 16.dp)
+                                        )
+                                        choices.chunked(3).forEach { row ->
+                                            Row(modifier = Modifier.fillMaxWidth()) {
+                                                row.forEach { platform ->
+                                                    SocialChoice(
+                                                        platform = platform,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        close {
+                                                            addSocialOpen = false
+                                                            if (platform == null) {
+                                                                pendingContactAdd = true
+                                                                openSocial(ContactCard.STORAGE_KEY)
+                                                            } else {
+                                                                pendingSocialAdd = platform
+                                                                openSocial(platform.storageKey)
+                                                            }
+                                                        }
                                                     }
-                                                )
-                                            }
-                                            unsetSocialPlatforms.forEach { platform ->
-                                                DropdownMenuItem(
-                                                    text = { Text(platform.label) },
-                                                    onClick = {
-                                                        addSocialOpen = false
-                                                        pendingSocialAdd = platform
-                                                        openSocial(platform.storageKey)
-                                                    }
-                                                )
+                                                }
+                                                repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                                             }
                                         }
+                                        Spacer(modifier = Modifier.height(8.dp))
                                     }
                                 }
                             }
@@ -1292,26 +1323,62 @@ private fun CodeSection(title: String, content: @Composable ColumnScope.() -> Un
     }
 }
 
-/** One saved code: icon, name, masked detail, chevron. Opens the code. */
+/*
+ * Every row in My codes has the same shape: a 40dp rounded-square tile, a title, a muted
+ * second line, then one trailing hint. The tile matches the social brand marks (28% corners),
+ * so payment, social and add rows line up in one column.
+ */
+private val RowIconSize = 40.dp
+private val RowTileShape = RoundedCornerShape(RowIconSize * 0.28f)
+private val RowStartInset = 16.dp + RowIconSize + 14.dp
+
 @Composable
-private fun CodeRow(icon: @Composable () -> Unit, title: String, detail: String, onClick: () -> Unit) {
+private fun CodeListRow(
+    onClick: () -> Unit,
+    onClickLabel: String,
+    tile: @Composable () -> Unit,
+    title: String,
+    titleColor: Color,
+    detail: String?,
+    trailing: @Composable () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .clickable(onClickLabel = "Open the code", onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 68.dp)
+            .clickable(onClickLabel = onClickLabel, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(modifier = Modifier.size(RowIconSize), contentAlignment = Alignment.Center) { tile() }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = HomeType.rowTitle, color = titleColor, fontWeight = FontWeight.SemiBold)
+            if (detail != null) {
+                Text(detail, style = HomeType.caption, color = Mute, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
         Spacer(modifier = Modifier.width(12.dp))
-        Text(title, style = HomeType.rowTitle, color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-        Text(detail, style = HomeType.body, color = Mute)
+        trailing()
+    }
+}
+
+/** One saved code: tile, name, masked detail, QR hint. Opens the code. */
+@Composable
+private fun CodeRow(icon: @Composable () -> Unit, title: String, detail: String, onClick: () -> Unit) {
+    CodeListRow(
+        onClick = onClick,
+        onClickLabel = "Show the code",
+        tile = icon,
+        title = title,
+        titleColor = Ink,
+        detail = detail
+    ) {
         Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            Icons.Outlined.QrCode2,
             contentDescription = null,
             tint = Mute,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(22.dp)
         )
     }
 }
@@ -1320,20 +1387,20 @@ private fun CodeRow(icon: @Composable () -> Unit, title: String, detail: String,
 private fun RowIcon(icon: ImageVector) {
     Box(
         modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
+            .size(RowIconSize)
+            .clip(RowTileShape)
             .background(SoftBlue),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = AccentText, modifier = Modifier.size(20.dp))
     }
 }
 
 /** One line under "Add …" so a first-time user knows which kind fits them. */
 private fun kindHint(kind: PayLink.Kind, walletLabel: String): String = when (kind) {
-    PayLink.Kind.PHONE -> "Your $walletLabel number. For friends and family"
-    PayLink.Kind.TILL -> "A Buy Goods till. For a shop or stall"
-    PayLink.Kind.PAYBILL -> "A business number and account"
+    PayLink.Kind.PHONE -> "Your own $walletLabel number"
+    PayLink.Kind.TILL -> "Buy Goods, for a shop or stall"
+    PayLink.Kind.PAYBILL -> "Business number and account"
 }
 
 /** Shown above the choices until the first payment code is saved. */
@@ -1379,38 +1446,70 @@ private fun GetPaidIntro(walletLabel: String) {
     }
 }
 
+/** One logo in the Add a social sheet; null is the contact card. */
 @Composable
-private fun AddRow(title: String, detail: String? = null, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun SocialChoice(platform: SocialLink.Platform?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val label = platform?.label ?: "Contact"
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = "Add $label", onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .border(1.dp, Accent.copy(alpha = 0.4f), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        if (platform == null) {
+            ContactBrandMark(size = 48.dp)
+        } else {
+            SocialBrandMark(platform = platform, size = 48.dp)
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = HomeType.rowTitle, color = AccentText, fontWeight = FontWeight.SemiBold)
-            if (detail != null) {
-                Text(detail, style = HomeType.caption, color = Mute, modifier = Modifier.padding(top = 2.dp))
+        Text(
+            label,
+            style = HomeType.caption,
+            color = Ink,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+/** Something not set up yet: outlined tile with what it is, a hint, and an "Add" pill. */
+@Composable
+private fun AddRow(icon: ImageVector, title: String, detail: String? = null, onClick: () -> Unit) {
+    CodeListRow(
+        onClick = onClick,
+        onClickLabel = "Add ${title.lowercase()}",
+        tile = {
+            Box(
+                modifier = Modifier
+                    .size(RowIconSize)
+                    .clip(RowTileShape)
+                    .border(1.dp, Hairline, RowTileShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = Mute, modifier = Modifier.size(20.dp))
             }
+        },
+        title = title,
+        titleColor = Ink,
+        detail = detail
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(SoftBlue)
+                .padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = AccentText, modifier = Modifier.size(16.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Add", style = HomeType.caption, color = AccentText, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
 @Composable
 private fun RowDivider() {
-    HorizontalDivider(color = Hairline, modifier = Modifier.padding(start = 64.dp))
+    HorizontalDivider(color = Hairline, modifier = Modifier.padding(start = RowStartInset))
 }
 
 private fun String.toPayKind(): PayLink.Kind = when (lowercase()) {
