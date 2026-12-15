@@ -84,6 +84,9 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PhoneIphone
+import androidx.compose.material.icons.outlined.ShoppingCart
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -1269,10 +1272,11 @@ private fun kindTitle(kind: PayLink.Kind): String = when (kind) {
     PayLink.Kind.PAYBILL -> "Paybill"
 }
 
+/** Same pictures as iOS (`iphone`, `cart`, `doc.text`) so both apps read alike. */
 private fun kindIcon(kind: PayLink.Kind): ImageVector = when (kind) {
-    PayLink.Kind.PHONE -> Icons.Outlined.PhoneAndroid
-    PayLink.Kind.TILL -> Icons.Outlined.Storefront
-    PayLink.Kind.PAYBILL -> Icons.Outlined.AccountBalance
+    PayLink.Kind.PHONE -> Icons.Outlined.PhoneIphone
+    PayLink.Kind.TILL -> Icons.Outlined.ShoppingCart
+    PayLink.Kind.PAYBILL -> Icons.Outlined.Description
 }
 
 /** Which code is open on its own screen; null shows the list. */
