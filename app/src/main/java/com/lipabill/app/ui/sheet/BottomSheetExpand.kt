@@ -1,8 +1,9 @@
 package com.lipabill.app.ui.sheet
 
+import android.app.Activity
 import android.app.Dialog
-import android.animation.ValueAnimator
 import android.content.Context
+import android.content.ContextWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.lipabill.app.LipaBillApp
+import com.lipabill.app.MainActivity
 import com.lipabill.app.ui.adapt.ProvideWindowWidth
 import com.lipabill.app.ui.adapt.moneySheetHeightFraction
 import com.lipabill.app.ui.privacy.RecordingCapture
@@ -68,8 +70,26 @@ fun newExpandedBottomSheetDialog(context: Context, themeResId: Int): BottomSheet
             expandForComposeContent()
             if (!blurAdded) {
                 blurAdded = true
-                blurAppBehindSheet()
+                holdSystemBlur()
             }
+        }
+
+        // Dialog.onStop runs on every dismiss (swipe, back, tap outside, dismiss()).
+        // Not setOnDismissListener: DialogFragment owns that listener, so one of the two
+        // would be dropped, leaving the blur on the home or skipping the fragment's reset.
+        override fun onStop() {
+            dropSystemBlur()
+            super.onStop()
+        }
+
+        private fun holdSystemBlur() {
+            (context.findActivity() as? MainActivity)?.backdropBlur?.acquire()
+        }
+
+        private fun dropSystemBlur() {
+            if (!blurAdded) return
+            blurAdded = false
+            (context.findActivity() as? MainActivity)?.backdropBlur?.release()
         }
     }
 }
@@ -145,26 +165,10 @@ fun BottomSheetDialog.expandForComposeContent() {
     }
 }
 
-/** Blur the app behind the sheet: fades in on open, clears as the sheet is dragged away. */
-private fun BottomSheetDialog.blurAppBehindSheet() {
-    val window = window ?: return
-    val blur = BlurBehind(window)
-    ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = BlurFadeMillis.toLong()
-        addUpdateListener { blur.set(it.animatedValue as Float) }
-        start()
-    }
-    val sheet = findViewById<View>(com.google.android.material.R.id.design_bottom_sheet) ?: return
-    BottomSheetBehavior.from(sheet).addBottomSheetCallback(
-        object : BottomSheetBehavior.BottomSheetCallback() {
-            override fun onStateChanged(bottomSheet: View, newState: Int) = Unit
-
-            // Below 0 means the sheet is on its way off screen (-1 = gone).
-            override fun onSlide(bottomSheet: View, slideOffset: Float) {
-                if (slideOffset < 0f) blur.set(1f + slideOffset)
-            }
-        }
-    )
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 private fun secureMoneyWindow(window: Window?, context: Context) {
