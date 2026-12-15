@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lipabill.app.LipaBillApp
 import com.lipabill.app.data.model.localDate
+import com.lipabill.app.data.sms.hasMpesaSmsPermission
 import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.data.model.AppRegion
@@ -128,6 +129,8 @@ data class AnalyticsSummary(
     val broughtForward: Double = 0.0,
     val dayCount: Long = 1L,
     val byType: List<TypeBreakdown> = emptyList(),
+    /** Categorized spend in the period, largest first. Unlabeled money is not in this list. */
+    val spendSlices: List<SpendSlice> = emptyList(),
     val topCounterparties: List<CounterpartySpend> = emptyList(),
     /** Top people (Send Money / person-like), separate from [topBusinesses]. */
     val topPeople: List<CounterpartySpend> = emptyList(),
@@ -257,8 +260,15 @@ data class TransactionListUiState(
     val showFuliza: Boolean = true,
     /** payeeKey → SpendCategory.id from secure prefs. */
     val spendCategoryOverrides: Map<String, String> = emptyMap(),
-    /** True until the first ledger emission — drives skeleton placeholders. */
-    val isLoading: Boolean = true
+    /**
+     * True until the SMS catch-up finishes. Insights still uses this.
+     * Home does not — the catch-up is slower than the first page of history.
+     */
+    val isLoading: Boolean = true,
+    /** False until [observeLatestBalances] has answered. An empty map before that is not "no balance". */
+    val balancesLoaded: Boolean = false,
+    /** False until the first Home history page has arrived from the database. */
+    val historyReady: Boolean = false
 ) {
     fun shownBalance(): Double? = account.displayedBalance(latestBalance, fulizaOutstanding)
 
@@ -266,8 +276,15 @@ data class TransactionListUiState(
     private val anyWalletBalance: Double?
         get() = latestBalance ?: walletBalances.entries.firstOrNull { it.key.isWallet }?.value
 
-    fun canFundPayment(): Boolean =
-        showSendPay && account.canFundPayment(anyWalletBalance, fulizaOutstanding)
+    /**
+     * Send and Pay stay tappable while the balance read is still in flight.
+     * They turn off only after that read finds no wallet balance and no Fuliza outstanding.
+     */
+    fun canFundPayment(): Boolean {
+        if (!showSendPay) return false
+        if (!balancesLoaded) return true
+        return account.canFundPayment(anyWalletBalance, fulizaOutstanding)
+    }
 
     fun unfundedPaymentMessage(): String =
         account.unfundedPaymentMessage(anyWalletBalance, fulizaOutstanding)
@@ -301,10 +318,10 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
 
     private val isScanning = MutableStateFlow(false)
     private val scanMessage = MutableStateFlow<String?>(null)
-    private val hasSmsPermission = MutableStateFlow(false)
+    private val hasSmsPermission = MutableStateFlow(application.hasMpesaSmsPermission())
     /**
      * False until the first SMS backfill attempt finishes (or SMS is denied).
-     * Drives [TransactionListUiState.isLoading] / HomeSkeleton — not "Room emitted once".
+     * Drives Insights' skeleton only. Home paints the stored ledger without waiting.
      */
     private val ledgerHydrated = MutableStateFlow(false)
     private var hydrateJob: Job? = null
@@ -363,12 +380,21 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         Rails(region, sources, balanceWalletChoices(region, sources, lines), active?.ledgerSource, lines)
     }
 
+    /**
+     * Newest balance per source. [BalanceRead.loaded] stays false on the initial empty map
+     * so Home does not treat "not read yet" as "no balance in your messages".
+     */
+    private val balanceRead: StateFlow<BalanceRead> = repo.observeLatestBalances()
+        .map { BalanceRead(it, loaded = true) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BalanceRead())
+
     /** Newest balance per source, read outside the Home row cap. */
-    val walletBalances: StateFlow<Map<MoneySource, Double>> = repo.observeLatestBalances()
+    val walletBalances: StateFlow<Map<MoneySource, Double>> = balanceRead
+        .map { it.balances }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
-    private val railsAndBalances = combine(rails, walletBalances, repo.observeSourceCounts()) { r, balances, counts ->
-        RailState(r, balances, counts)
+    private val railsAndBalances = combine(rails, balanceRead, repo.observeSourceCounts()) { r, read, counts ->
+        RailState(r, read.balances, counts, read.loaded)
     }
 
     @OptIn(FlowPreview::class)
@@ -479,7 +505,7 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         railsAndBalances: RailState,
         pillPick: MoneySource?
     ): WalletBase {
-        val (rails, balances, counts) = railsAndBalances
+        val (rails, balances, counts, balancesLoaded) = railsAndBalances
         val region = rails.region
         val sources = rails.sources
         val regional = mpesa.filter { it.source in sources }
@@ -530,7 +556,9 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             availableSources = availableSources,
             showSendPay = region.canSendPay && dialWalletOn,
             showScanPay = ScanPayGate.isAvailable(region, sources),
-            showFuliza = region.hasFuliza && MoneySource.MPESA in sources
+            showFuliza = region.hasFuliza && MoneySource.MPESA in sources,
+            balancesLoaded = balancesLoaded,
+            fromDatabase = true
         )
     }
 
@@ -617,7 +645,9 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             showSendPay = wallet.showSendPay,
             showScanPay = wallet.showScanPay,
             showFuliza = wallet.showFuliza,
-            isLoading = !hydrated
+            isLoading = !hydrated,
+            balancesLoaded = wallet.balancesLoaded,
+            historyReady = wallet.fromDatabase
         )
     }
         .flowOn(Dispatchers.Default)
@@ -667,6 +697,17 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
 
     fun setTypeFilter(type: TransactionType?) {
         typeFilter.value = type
+    }
+
+    /**
+     * Insights asked Home to show this type. [resetInsightsFilters] runs as Insights
+     * leaves the screen; this one handoff is kept so Home still has the filter.
+     */
+    private var handOffTypeFilter = false
+
+    fun handOffTypeToHome(type: TransactionType) {
+        typeFilter.value = type
+        handOffTypeFilter = true
     }
 
     fun setSourceFilter(source: MoneySource?) {
@@ -763,14 +804,21 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         setCustomDateRange(month.atDay(1), month.atEndOfMonth())
     }
 
-    /** Leaving Insights: clear period / type filters and return to the current month. */
+    /**
+     * Leaving Insights: clear period filters and return to the current month.
+     * A type filter is cleared too, unless Insights just handed one to Home.
+     */
     fun resetInsightsFilters() {
         insightsRailsFlow.value = emptySet()
         analyticsRange.value = AnalyticsRange.THIS_MONTH
         analyticsYear.value = null
         customStart.value = null
         customEnd.value = null
-        typeFilter.value = null
+        if (handOffTypeFilter) {
+            handOffTypeFilter = false
+        } else {
+            typeFilter.value = null
+        }
     }
 
     fun setSmsPermission(granted: Boolean) {
@@ -837,8 +885,11 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     /** Capped, body-free ledger the plan and Wrapped share (one DB subscription). */
     private val planLedger = combine(
         repo.observeWalletList(fuliza = false, limit = PLAN_WINDOW),
+        repo.observeWalletList(fuliza = true, limit = 40),
         reversedCodes
-    ) { rows, undone -> reconcileCrossRail(withoutReversedOriginals(rows, undone)) }
+    ) { rows, fuliza, undone ->
+        reconcileCrossRail(withoutReversedOriginals(rows + fuliza, undone))
+    }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     /** Last month told as story cards; null when there is no history for it. */
@@ -892,13 +943,18 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             val banksOnly = picked.isNotEmpty() && picked.none { it.isWallet }
             Triple(balances, r.copy(balanceWallets = wallets), banksOnly)
         },
-        combine(app.budgets, app.goals) { budgets, goals -> budgets to goals },
+        combine(app.budgets, app.goals, app.habitCover) { budgets, goals, cover ->
+            Triple(budgets, goals, cover)
+        },
         app.spendCategoryOverrides,
         insightMarks
     ) { ledger, balancesRails, budgetsGoals, overrides, marks ->
         val (balances, r, banksOnly) = balancesRails
-        val (budgets, goals) = budgetsGoals
-        val plan = buildMoneyPlan(ledger, balances, r.balanceWallets, r.region.primaryWallet, budgets, goals, overrides, marks)
+        val (budgets, goals, cover) = budgetsGoals
+        val plan = buildMoneyPlan(
+            ledger, balances, r.balanceWallets, r.region.primaryWallet,
+            budgets, goals, overrides, marks, cover = cover
+        )
         if (banksOnly) plan.copy(safe = null) else plan
     }
         .flowOn(Dispatchers.Default)
@@ -907,6 +963,25 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     fun setBudget(category: SpendCategory, monthlyLimit: Double?) = app.setBudget(category, monthlyLimit)
 
     fun saveGoal(goal: SavingsGoal) = app.saveGoal(goal)
+
+    fun setIncomeDay(day: Int?) = app.setIncomeDay(day)
+
+    fun acknowledgeHabitNudge(id: String, moved: Boolean, goalId: String? = null, amount: Double = 0.0) =
+        app.acknowledgeHabitNudge(id, moved, goalId, amount)
+
+    fun markOwnNumber(phone: String) = app.markOwnNumber(phone)
+
+    fun hasSpendOverride(tx: MpesaTransaction): Boolean {
+        val key = payeeKey(tx) ?: return false
+        return app.spendCategoryOverrides.value.containsKey(key)
+    }
+
+    fun goalImpactLine(tx: MpesaTransaction): String? {
+        if (tx.type == TransactionType.REVERSED || tx.ownTransfer || !tx.type.isOutgoing()) return null
+        val amount = tx.amount ?: return null
+        val pair = goalDayImpact(amount, moneyPlan.value.goals, emptyList(), java.time.LocalDate.now(), java.time.ZoneId.systemDefault())
+        return pair?.let { (name, days) -> "About $days days on $name" }
+    }
 
     fun deleteGoal(id: String) = app.deleteGoal(id)
 
@@ -1109,10 +1184,16 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         val chip: MoneySource? = null
     )
 
+    private data class BalanceRead(
+        val balances: Map<MoneySource, Double> = emptyMap(),
+        val loaded: Boolean = false
+    )
+
     private data class RailState(
         val rails: Rails,
         val balances: Map<MoneySource, Double>,
-        val counts: Map<MoneySource, Int>
+        val counts: Map<MoneySource, Int>,
+        val balancesLoaded: Boolean
     )
 
     private data class Rails(
@@ -1139,7 +1220,10 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         val availableSources: List<MoneySource> = emptyList(),
         val showSendPay: Boolean = true,
         val showScanPay: Boolean = false,
-        val showFuliza: Boolean = true
+        val showFuliza: Boolean = true,
+        val balancesLoaded: Boolean = false,
+        /** False only on the placeholder [homeWalletBase] emits before Room answers. */
+        val fromDatabase: Boolean = false
     )
 
 }
