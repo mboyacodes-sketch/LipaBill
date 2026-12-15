@@ -33,6 +33,7 @@ class HabitProgressTest {
         assertEquals(80, HabitPoints.forTemplate(ChallengeTemplates.quietDays7.id))
         assertEquals(120, HabitPoints.forTemplate(ChallengeTemplates.zeroFee7Days.id))
         assertEquals(100, HabitPoints.forTemplate(ChallengeTemplates.paydayPause2Days.id))
+        assertEquals(100, HabitPoints.forTemplate(ChallengeTemplates.cashOutFree7Days.id))
         assertEquals(150, HabitPoints.forTemplate(ChallengeTemplates.fulizaUntilPayday(12).id))
         assertEquals(90, HabitPoints.forTemplate(ChallengeTemplates.diy(CategoryRules.discretionary.categoryId, 5, 10_000).id))
     }
@@ -42,6 +43,7 @@ class HabitProgressTest {
         assertEquals(ChallengeTemplates.quietDays7, ChallengeTemplates.byId("quiet_days_7d"))
         assertEquals(ChallengeTemplates.zeroFee7Days, ChallengeTemplates.byId("zero_fee_7d"))
         assertEquals(ChallengeTemplates.paydayPause2Days, ChallengeTemplates.byId("payday_pause_2d"))
+        assertEquals(ChallengeTemplates.cashOutFree7Days, ChallengeTemplates.byId("cash_out_free_7d"))
         assertEquals(12, ChallengeTemplates.byId("fuliza_until_payday:12")!!.durationDays)
         val diy = ChallengeTemplates.byId("diy:food_delivery:4:50000")
         assertNotNull(diy)
