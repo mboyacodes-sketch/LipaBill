@@ -80,9 +80,15 @@ fun BalanceAmountRow(
     centerHero: Boolean = false,
     caption: String? = null,
     /** Text colour on a coloured surface (wallet card); null keeps Ink / Expense. */
-    contentColor: Color? = null
+    contentColor: Color? = null,
+    /** Told when the amount shows or hides (the balance card waves its flag on reveal). */
+    onRevealChange: ((Boolean) -> Unit)? = null
 ) {
     var revealed by remember { mutableStateOf(false) }
+
+    LaunchedEffect(revealed) {
+        onRevealChange?.invoke(revealed)
+    }
 
     LaunchedEffect(revealed) {
         if (revealed) {
@@ -137,18 +143,21 @@ fun BalanceAmountRow(
                 }
                 if (!noData) EyeToggle(revealed = revealed, onClick = toggle)
             }
+            val heroStyle = remember(amountStyle, major, revealed) {
+                if (!revealed) amountStyle else fitBalanceStyle(amountStyle, major)
+            }
             if (noData) {
                 HeroAmount(
                     major = "--",
                     cents = ".--",
-                    style = fittedStyle,
+                    style = heroStyle,
                     color = Mute
                 )
             } else {
                 HeroAmount(
                     major = major,
                     cents = cents,
-                    style = fittedStyle,
+                    style = heroStyle,
                     color = amountColor,
                     modifier = tapToToggle
                 )
@@ -225,6 +234,8 @@ private fun HeroAmount(
             trim = LineHeightStyle.Trim.Both
         )
     )
+    val tailSize = style.fontSize * 0.42f
+    val tail = tight.copy(fontSize = tailSize, lineHeight = tailSize)
     if (cents == null) {
         Text(
             text = major,
@@ -238,7 +249,6 @@ private fun HeroAmount(
         )
         return
     }
-    val centsSize = style.fontSize * 0.42f
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.Top,
@@ -251,14 +261,16 @@ private fun HeroAmount(
             maxLines = 1,
             softWrap = false
         )
-        Text(
-            text = cents,
-            style = tight.copy(fontSize = centsSize, lineHeight = centsSize),
-            color = color,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(start = 1.dp, top = 4.dp)
-        )
+        if (cents != null) {
+            Text(
+                text = cents,
+                style = tail,
+                color = color,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 1.dp, top = 4.dp)
+            )
+        }
     }
 }
 
