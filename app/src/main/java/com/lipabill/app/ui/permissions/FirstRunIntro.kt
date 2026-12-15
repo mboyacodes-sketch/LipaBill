@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.permissions
 
 import androidx.compose.animation.animateColorAsState
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
@@ -137,6 +138,7 @@ internal fun FirstRunIntro(
     Column(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxWidth()) {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = onSkip,
                 modifier = Modifier
                     .align(Alignment.TopEnd)

@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.permissions
 
 import androidx.compose.material3.AlertDialog
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +35,7 @@ fun AccessibilityToggleCoachDialog(
         },
         confirmButton = {
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = {
                     onDismiss()
                     onConfirmOpen()
@@ -43,7 +45,7 @@ fun AccessibilityToggleCoachDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(colors = lipaTextButtonColors(), onClick = onDismiss) {
                 Text(dismissLabel)
             }
         }

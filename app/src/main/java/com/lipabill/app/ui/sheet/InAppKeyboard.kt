@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.lipabill.app.ui.adapt.LocalWindowForm
 import com.lipabill.app.ui.adapt.WindowHeight
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Ink
@@ -163,7 +164,7 @@ fun InAppKeyboard(
                             Icon(
                                 Icons.Outlined.KeyboardCapslock,
                                 contentDescription = "Shift",
-                                tint = if (shift) Accent else Ink,
+                                tint = if (shift) AccentText else Ink,
                                 modifier = Modifier.size(KeyIconSize)
                             )
                         }
@@ -227,14 +228,14 @@ fun InAppKeyboard(
                     Text(
                         text = if (digitsMode) "ABC" else "123",
                         style = labelStyle,
-                        color = Accent
+                        color = AccentText
                     )
                 }
                 InAppKey(weight = 4f, keyHeight = keyHeight, onClick = { onChar(" ") }) {
                     Text("space", style = labelStyle, color = Mute)
                 }
                 InAppKey(weight = 1.6f, keyHeight = keyHeight, accent = true, onClick = onDone) {
-                    Text("Done", style = labelStyle, color = Accent)
+                    Text("Done", style = labelStyle, color = AccentText)
                 }
             }
         }

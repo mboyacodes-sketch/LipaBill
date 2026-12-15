@@ -90,6 +90,7 @@ import com.lipabill.app.ui.sheet.InAppKeyboard
 import com.lipabill.app.ui.sheet.SheetTextEditor
 import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Debit
@@ -1062,7 +1063,7 @@ private fun SocialProfileHeader(
                 Icon(
                     Icons.Outlined.PersonAdd,
                     contentDescription = null,
-                    tint = Accent,
+                    tint = AccentText,
                     modifier = Modifier.size(36.dp)
                 )
             }
@@ -1388,7 +1389,7 @@ private fun SocialEmptyOrbit(
                     Icon(
                         Icons.Outlined.PersonAdd,
                         contentDescription = null,
-                        tint = Accent,
+                        tint = AccentText,
                         modifier = Modifier.size(28.dp)
                     )
                 }

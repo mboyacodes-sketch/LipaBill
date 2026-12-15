@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.detail
 
 import com.lipabill.app.data.model.PaidVia
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -70,6 +71,7 @@ import com.lipabill.app.engage.needsCategoryReview
 import com.lipabill.app.ui.components.txAmountColor
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.OnAccent
 import com.lipabill.app.ui.theme.Hairline
@@ -165,7 +167,7 @@ fun TransactionReceiptPopup(
                     Icon(
                         Icons.Outlined.ContentCopy,
                         contentDescription = null,
-                        tint = Accent,
+                        tint = AccentText,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -209,7 +211,7 @@ fun TransactionReceiptPopup(
             Text(
                 text = phone,
                 style = HomeType.caption,
-                color = if (callable) Accent else Mute,
+                color = if (callable) AccentText else Mute,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -298,13 +300,13 @@ fun TransactionReceiptPopup(
                 Text(
                     text = if (needsReview) "What was this?" else spendCategory.label,
                     style = HomeType.label,
-                    color = if (needsReview) Accent else Ink,
+                    color = if (needsReview) AccentText else Ink,
                     maxLines = 1
                 )
                 Icon(
                     Icons.Outlined.Edit,
                     contentDescription = null,
-                    tint = Accent,
+                    tint = AccentText,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -322,8 +324,8 @@ fun TransactionReceiptPopup(
         if (onMarkOwnNumber != null && ownPhone != null &&
             (tx.type == TransactionType.SENT || tx.type == TransactionType.RECEIVED || tx.type == TransactionType.POCHI)
         ) {
-            TextButton(onClick = { onMarkOwnNumber(ownPhone) }) {
-                Text("This number is me", style = HomeType.label, color = Accent)
+            TextButton(colors = lipaTextButtonColors(), onClick = { onMarkOwnNumber(ownPhone) }) {
+                Text("This number is me", style = HomeType.label, color = AccentText)
             }
         }
 
@@ -450,7 +452,7 @@ internal fun ReceiptIconButton(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = Accent,
+            tint = AccentText,
             modifier = Modifier.size(20.dp)
         )
     }
@@ -477,7 +479,7 @@ private fun ReceiptToolButton(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Accent,
+            tint = AccentText,
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.size(8.dp))

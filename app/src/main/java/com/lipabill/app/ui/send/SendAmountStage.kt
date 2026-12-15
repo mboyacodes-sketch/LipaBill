@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.send
 
 import androidx.compose.foundation.background
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.ui.zIndex
 import com.lipabill.app.ui.adapt.moneySheetSearchOverlayMaxHeight
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Hairline
 import com.lipabill.app.ui.theme.HomeType
@@ -81,7 +83,7 @@ internal fun SendPartyCard(
                 name?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
                 style = HomeType.rowTitle,
                 fontWeight = FontWeight.Bold,
-                color = Accent
+                color = AccentText
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -106,8 +108,8 @@ internal fun SendPartyCard(
             }
         }
         if (onChange != null) {
-            TextButton(onClick = onChange) {
-                Text("Change", style = HomeType.label, color = Accent)
+            TextButton(colors = lipaTextButtonColors(), onClick = onChange) {
+                Text("Change", style = HomeType.label, color = AccentText)
             }
         }
     }
@@ -163,7 +165,7 @@ internal fun SendSearchResultsOverlay(
                         match.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "?",
                         style = HomeType.rowTitle,
                         fontWeight = FontWeight.Bold,
-                        color = Accent
+                        color = AccentText
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))

@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.paylink
 
 import com.lipabill.app.ui.theme.Ink
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import com.lipabill.app.ui.theme.CardWhite
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.heightIn
@@ -107,13 +108,13 @@ internal fun CodeActionRow(
             title = { Text("Remove $name?") },
             text = { Text("People with the old code can no longer use it.") },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(colors = lipaTextButtonColors(), onClick = {
                     confirmRemove = false
                     onRemove()
                 }) { Text("Remove", color = Expense) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRemove = false }) { Text("Cancel") }
+                TextButton(colors = lipaTextButtonColors(), onClick = { confirmRemove = false }) { Text("Cancel") }
             }
         )
     }

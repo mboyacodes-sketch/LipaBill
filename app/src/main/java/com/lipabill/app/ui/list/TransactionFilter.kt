@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.list
 
 import androidx.compose.foundation.background
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.ui.LipaChoiceChip
 import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.locale.AppCopy
 import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
@@ -86,13 +88,13 @@ internal fun TransactionFilterSheet(
         }
         if (source != null || type != null) {
             Spacer(Modifier.height(Space.block))
-            TextButton(onClick = {
+            TextButton(colors = lipaTextButtonColors(), onClick = {
                 pick {
                     onSource(null)
                     onType(null)
                 }
             }) {
-                Text(AppCopy.phrase("Clear all"), style = HomeType.label.script(AppCopy.phrase("Clear all")), color = Accent)
+                Text(AppCopy.phrase("Clear all"), style = HomeType.label.script(AppCopy.phrase("Clear all")), color = AccentText)
             }
         }
     }
@@ -134,11 +136,11 @@ private fun RemoveFilterChip(label: String, onRemove: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(label, style = HomeType.label, color = Accent)
+        Text(label, style = HomeType.label, color = AccentText)
         Icon(
             Icons.Outlined.Close,
             contentDescription = null,
-            tint = Accent,
+            tint = AccentText,
             modifier = Modifier.size(16.dp)
         )
     }

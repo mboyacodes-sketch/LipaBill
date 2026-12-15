@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.receipt
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import com.lipabill.app.ui.sheet.copyTransactionId
 import com.lipabill.app.ui.sheet.receiptCodeStyle
 import androidx.compose.foundation.clickable
@@ -63,6 +64,7 @@ import com.lipabill.app.ui.AccentWideButton
 import com.lipabill.app.ui.sheet.MoneyDashedDivider
 import com.lipabill.app.ui.sheet.MoneyDetailRow
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Expense
 import com.lipabill.app.ui.theme.HomeType
@@ -263,7 +265,7 @@ fun ProcessingReceiptScreen(
                 Icon(
                     Icons.Outlined.ContentCopy,
                     contentDescription = null,
-                    tint = Accent,
+                    tint = AccentText,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -300,7 +302,7 @@ fun ProcessingReceiptScreen(
             )
         }
         if (canRetry) {
-            TextButton(onClick = { slideDown { close(onBack) } }) {
+            TextButton(colors = lipaTextButtonColors(), onClick = { slideDown { close(onBack) } }) {
                 Text("Close", style = HomeType.label, color = Mute)
             }
         }

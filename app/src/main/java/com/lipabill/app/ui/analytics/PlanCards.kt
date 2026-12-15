@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.analytics
 
 import androidx.compose.foundation.background
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -399,14 +400,15 @@ private fun BudgetDialog(
         },
         confirmButton = {
             TextButton(
+    colors = lipaTextButtonColors(),
                 enabled = category != null && limit != null,
                 onClick = { onSave(category!!, limit!!) }
             ) { Text("Save") }
         },
         dismissButton = {
             Row {
-                if (onRemove != null) TextButton(onClick = onRemove) { Text("Remove", color = Expense) }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (onRemove != null) TextButton(colors = lipaTextButtonColors(), onClick = onRemove) { Text("Remove", color = Expense) }
+                TextButton(colors = lipaTextButtonColors(), onClick = onDismiss) { Text("Cancel") }
             }
         }
     )
@@ -465,6 +467,7 @@ private fun GoalDialog(
         },
         confirmButton = {
             TextButton(
+    colors = lipaTextButtonColors(),
                 enabled = name.isNotBlank() && target != null,
                 onClick = {
                     val deadline = when (months) {
@@ -491,8 +494,8 @@ private fun GoalDialog(
         },
         dismissButton = {
             Row {
-                if (onDelete != null) TextButton(onClick = onDelete) { Text("Delete", color = Expense) }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                if (onDelete != null) TextButton(colors = lipaTextButtonColors(), onClick = onDelete) { Text("Delete", color = Expense) }
+                TextButton(colors = lipaTextButtonColors(), onClick = onDismiss) { Text("Cancel") }
             }
         }
     )
@@ -530,10 +533,10 @@ internal fun WatchingCard(
                     color = Mute
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
-                    TextButton(onClick = { onRecurringChoice(pattern.key, true) }) {
+                    TextButton(colors = lipaTextButtonColors(), onClick = { onRecurringChoice(pattern.key, true) }) {
                         Text(AppCopy.phrase("Yes, it repeats"))
                     }
-                    TextButton(onClick = { onRecurringChoice(pattern.key, false) }) {
+                    TextButton(colors = lipaTextButtonColors(), onClick = { onRecurringChoice(pattern.key, false) }) {
                         Text(AppCopy.phrase("Not a bill"))
                     }
                 }

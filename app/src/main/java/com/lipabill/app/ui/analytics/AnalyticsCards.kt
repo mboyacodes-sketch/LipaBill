@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.analytics
 
 import androidx.compose.ui.unit.isSpecified
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.AnimatedContent
@@ -104,6 +105,7 @@ import com.lipabill.app.ui.components.CounterpartyAvatar
 import com.lipabill.app.ui.components.txAmountColor
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.ActionMetrics
 import com.lipabill.app.ui.theme.ActionPay
 import com.lipabill.app.ui.theme.ActionTickets
@@ -227,7 +229,7 @@ internal fun HeroCard(
             Text(
                 text = (if (mpesa) "Fuliza outstanding " else "Outstanding ") + formatKsh(fulizaOutstanding) + due,
                 style = HomeType.label,
-                color = Accent,
+                color = AccentText,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
                     .background(OnAccent)
@@ -400,11 +402,11 @@ internal fun CostingYouCard(
                 }
                 if (shown.size > REGULARS_SHOWN) {
                     HorizontalDivider(color = Hairline, thickness = 1.dp)
-                    TextButton(onClick = { showAllRegulars = !showAllRegulars }) {
+                    TextButton(colors = lipaTextButtonColors(), onClick = { showAllRegulars = !showAllRegulars }) {
                         Text(
                             if (showAllRegulars) "Show top $REGULARS_SHOWN" else "Show all ${shown.size} regulars",
                             style = HomeType.label,
-                            color = Accent
+                            color = AccentText
                         )
                     }
                 }
@@ -428,7 +430,7 @@ internal fun CostingYouCard(
                                 .weight(1f, fill = false)
                                 .recordingPrivacyCover()
                         )
-                        Text(if (showEssential) "hide" else "show", style = HomeType.caption, color = Accent)
+                        Text(if (showEssential) "hide" else "show", style = HomeType.caption, color = AccentText)
                     }
                     if (showEssential) {
                         essential.forEach { regular ->
@@ -510,7 +512,7 @@ internal fun CostTile(
         Text(
             title.uppercase(currentJavaLocale()),
             style = HomeType.caption,
-            color = if (selected) Accent else Mute,
+            color = if (selected) AccentText else Mute,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.4.sp,
             maxLines = 1
@@ -574,7 +576,7 @@ internal fun RegularRow(
                     else -> Text(
                         "Watch it",
                         style = HomeType.caption,
-                        color = Accent,
+                        color = AccentText,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -608,7 +610,7 @@ internal fun Pill(text: String) {
     Text(
         text = text,
         style = HomeType.caption,
-        color = Accent,
+        color = AccentText,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -772,7 +774,7 @@ internal fun ChallengeCard(
             Text(
                 label.uppercase(currentJavaLocale()),
                 style = HomeType.caption,
-                color = Accent,
+                color = AccentText,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
                 modifier = Modifier.weight(1f)
@@ -831,7 +833,7 @@ internal fun ChallengeCard(
                         date.dayOfWeek.getDisplayName(TextStyle.NARROW, currentJavaLocale()),
                         style = HomeType.caption,
                         fontWeight = FontWeight.Bold,
-                        color = if (done) OnAccent else if (today) Accent else Mute
+                        color = if (done) OnAccent else if (today) AccentText else Mute
                     )
                 }
             }
@@ -1288,7 +1290,7 @@ private fun CalendarDayTxnPanel(
                 "Due: ${regular.name} · ~${formatKsh(regular.typicalAmount)} " +
                     regular.cadence.label.lowercase(Locale.UK),
                 style = HomeType.body,
-                color = Accent,
+                color = AccentText,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.recordingPrivacyCover()
             )
@@ -1465,7 +1467,7 @@ internal fun PulseDayCell(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = HomeType.caption.fontSize * if (selected) (10f / 11f) else (9f / 11f)
                             ),
-                            color = Accent,
+                            color = AccentText,
                             maxLines = 1
                         )
                     }
@@ -1477,7 +1479,7 @@ internal fun PulseDayCell(
                         fontWeight = FontWeight.SemiBold,
                         fontSize = HomeType.caption.fontSize * if (selected) (10f / 11f) else (9f / 11f)
                     ),
-                    color = Accent.copy(alpha = 0.7f),
+                    color = AccentText.copy(alpha = 0.7f),
                     maxLines = 1
                 )
             }
@@ -2380,7 +2382,7 @@ internal fun RecapCard(
             Text(
                 "WEEKLY RECAP",
                 style = HomeType.caption,
-                color = Accent,
+                color = AccentText,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp
             )
@@ -2396,8 +2398,8 @@ internal fun RecapCard(
                 modifier = Modifier.recordingPrivacyCover(checkInDone && findingNamesPayee)
             )
             if (!checkInDone) {
-                TextButton(onClick = onCheckIn) {
-                    Text("Check in now", style = HomeType.label, color = Accent)
+                TextButton(colors = lipaTextButtonColors(), onClick = onCheckIn) {
+                    Text("Check in now", style = HomeType.label, color = AccentText)
                 }
             }
         }
@@ -2462,14 +2464,14 @@ internal fun ExportBlock(rangeLabel: String, onExport: () -> Unit) {
             Icon(
                 Icons.Outlined.FileDownload,
                 contentDescription = null,
-                tint = Accent,
+                tint = AccentText,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 "Save ${rangeLabel.replaceFirstChar { it.lowercase() }} as PDF",
                 style = HomeType.label.asPillLabel(),
-                color = Accent,
+                color = AccentText,
                 maxLines = 1
             )
         }

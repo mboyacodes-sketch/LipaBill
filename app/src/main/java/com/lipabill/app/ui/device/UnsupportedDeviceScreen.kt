@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.GeometricSansFamily
 import com.lipabill.app.ui.theme.Ink
@@ -59,7 +60,7 @@ fun UnsupportedDeviceScreen() {
                     letterSpacing = (-0.8).sp,
                     lineHeight = 46.sp
                 ),
-                color = Accent,
+                color = AccentText,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(36.dp))
@@ -67,7 +68,7 @@ fun UnsupportedDeviceScreen() {
             Icon(
                 imageVector = Icons.Outlined.Smartphone,
                 contentDescription = null,
-                tint = Accent,
+                tint = AccentText,
                 modifier = Modifier.size(48.dp)
             )
 
