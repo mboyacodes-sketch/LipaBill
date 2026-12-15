@@ -23,6 +23,10 @@ interface ChallengeDao {
     @Query("SELECT * FROM challenges WHERE status = 'ACTIVE' ORDER BY id DESC")
     suspend fun listActive(): List<ChallengeEntity>
 
+    /** Past challenges (kept, ended or stopped), newest first. Read-only; no schema change. */
+    @Query("SELECT * FROM challenges WHERE status != 'ACTIVE' ORDER BY id DESC LIMIT 50")
+    fun observeFinished(): Flow<List<ChallengeEntity>>
+
     @Query(
         """
         SELECT * FROM challenges
