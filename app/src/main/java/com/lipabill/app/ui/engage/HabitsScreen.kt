@@ -53,7 +53,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lipabill.app.R
 import com.lipabill.app.engage.HabitPattern
@@ -158,7 +157,7 @@ fun HabitsScreen(
                                     else -> R.string.habits_title
                                 }
                             ),
-                            style = HomeType.greeting.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            style = HomeType.greeting
                         )
                     },
                     navigationIcon = {
@@ -274,6 +273,7 @@ private val GENERIC_SUBJECTS = setOf(
     ChallengeSubject.QUIET,
     ChallengeSubject.FEE,
     ChallengeSubject.PAYDAY,
+    ChallengeSubject.CASH_OUT,
     ChallengeSubject.DIY,
     ChallengeSubject.OTHER
 )
@@ -300,7 +300,7 @@ private fun HabitsHome(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 stringResource(R.string.habits_title),
-                style = HomeType.greeting.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                style = HomeType.greeting,
                 color = Ink
             )
             Text(stringResource(R.string.habits_subtitle), style = HomeType.body, color = Mute)
@@ -320,106 +320,113 @@ private fun HabitsHome(
             )
         }
     }
+    // One page, same order as iOS: level → tiles → weekly review → your challenges → badges →
+    // what we noticed → try a challenge → past challenges. Check-in game, Badges page,
+    // settings and celebrations stay as their own screens.
+    val atCap = activeTemplateIds.size >= 3
     Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
-    LevelCard(
-        habits = habits,
-        streak = state.streakCount,
-        quietDays = state.summary?.quietDays ?: 0,
-        feesDodgedCents = habits.feesDodgedCents,
-        onClick = { onOpen(HabitsPage.BADGES) }
+    LevelProgressCard(points = habits.points, level = habits.level)
+    if (habits.paymentsRead > 0) {
+        Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
+        HabitTiles(
+            quietStreak = habits.quietStreak,
+            history = habits.history,
+            moneyKeptCents = habits.moneyKeptCents,
+            feesDodgedCents = habits.feesDodgedCents
+        )
+    }
+    Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
+    WeeklyReviewCard(
+        summary = state.summary,
+        checkInDone = state.checkInDone,
+        streak = maxOf(state.streakCount, if (state.checkInDone) state.nextStreakCount else 0),
+        onPlay = { onOpen(HabitsPage.CHECK_IN) }
     )
+
     Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
+    SectionHeader(
+        title = stringResource(R.string.habits_your_challenges),
+        action = stringResource(R.string.habits_challenges_count, activeTemplateIds.size, 3)
+    )
+    Spacer(modifier = Modifier.height(12.dp))
     val card = state.card
-    if (card != null) {
-        SectionHeader(
-            title = stringResource(R.string.habits_now_playing),
-            action = stringResource(R.string.habits_all_challenges),
-            onAction = { onOpen(HabitsPage.CHALLENGES) }
+    when {
+        card == null -> HabitsCard {
+            Text(stringResource(R.string.habits_no_challenge), style = HomeType.body, color = Mute)
+        }
+        card.kind == ChallengeCardKind.ACTIVE -> ActiveNowPlaying(
+            card = card,
+            tipDay = habits.patterns.filterIsInstance<HabitPattern.FoodPeakDay>().firstOrNull(),
+            usualCents = stayedEstimateCents(habits)
         )
-        Spacer(modifier = Modifier.height(12.dp))
-        when (card.kind) {
-            ChallengeCardKind.ACTIVE -> ActiveNowPlaying(
-                card = card,
-                tipDay = habits.patterns.filterIsInstance<HabitPattern.FoodPeakDay>().firstOrNull(),
-                usualCents = stayedEstimateCents(habits)
-            )
-            ChallengeCardKind.COMPLETED -> CompletedTeaser(
-                card = card,
-                onOpen = { onOpen(HabitsPage.COMPLETE) }
-            )
-            else -> ChallengeStage(
-                kind = card.kind,
-                day = card.day,
-                totalDays = card.totalDays,
-                payee = card.payee,
-                fuliza = card.subject == ChallengeSubject.FULIZA,
-                generic = card.subject in GENERIC_SUBJECTS,
-                onStart = {
-                    val suggested = habits.options.firstOrNull { it.suggested }?.templateId
-                    viewModel.startChallenge(suggested ?: card.templateId)
-                },
-                onRestart = viewModel::restartChallenge
-            )
-        }
-        if (state.otherActive.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                stringResource(R.string.habits_also_running),
-                style = HomeType.caption,
-                color = Mute,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            state.otherActive.forEach { other ->
-                AlsoRunningRow(other)
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-        Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
-    }
-    habits.patterns.firstOrNull()?.let { pattern ->
-        val more = (habits.patterns.size - 1).coerceAtLeast(0) +
-            (if (habits.catchUp != null) 1 else 0) +
-            (if (habits.teachCandidate != null) 1 else 0)
-        SectionHeader(
-            title = stringResource(R.string.habits_noticed),
-            action = if (more > 0) {
-                stringResource(R.string.habits_see_more, more.coerceAtLeast(1))
-            } else {
-                stringResource(R.string.habits_see_all)
+        card.kind == ChallengeCardKind.COMPLETED -> CompletedTeaser(
+            card = card,
+            onOpen = { onOpen(HabitsPage.COMPLETE) }
+        )
+        else -> ChallengeStage(
+            kind = card.kind,
+            day = card.day,
+            totalDays = card.totalDays,
+            payee = card.payee,
+            fuliza = card.subject == ChallengeSubject.FULIZA,
+            generic = card.subject in GENERIC_SUBJECTS,
+            onStart = {
+                val suggested = habits.options.firstOrNull { it.suggested }?.templateId
+                viewModel.startChallenge(suggested ?: card.templateId)
             },
-            onAction = { onOpen(HabitsPage.NOTICED) }
+            onRestart = viewModel::restartChallenge
         )
+    }
+    if (state.otherActive.isNotEmpty()) {
         Spacer(modifier = Modifier.height(12.dp))
-        PatternCard(
-            pattern = pattern,
-            activeTemplateIds = activeTemplateIds,
-            atCap = activeTemplateIds.size >= 3,
-            onStart = { viewModel.startChallenge(it) },
-            onNotMe = { viewModel.dismissPattern(pattern.id) },
-            foodBars = habits.foodDayBars,
-            compact = true
+        Text(
+            stringResource(R.string.habits_also_running),
+            style = HomeType.caption,
+            color = Mute,
+            fontWeight = FontWeight.SemiBold
         )
-        Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
+        Spacer(modifier = Modifier.height(8.dp))
+        state.otherActive.forEach { other ->
+            AlsoRunningRow(other)
+            Spacer(modifier = Modifier.height(8.dp))
+        }
     }
-    if (state.checkInDone) {
-        CheckInDoneStrip(streakCount = maxOf(state.streakCount, state.nextStreakCount))
-    } else {
-        CheckInRow(onPlay = { onOpen(HabitsPage.CHECK_IN) })
-    }
+
     if (habits.badges.isNotEmpty()) {
         Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
-        SectionHeader(
-            title = stringResource(R.string.habits_badges),
-            action = stringResource(
-                R.string.habits_badges_count,
-                habits.badges.count { it.earned },
-                habits.badges.size
-            ),
-            onAction = { onOpen(HabitsPage.BADGES) }
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        BadgeStrip(habits.badges, onClick = { onOpen(HabitsPage.BADGES) })
+        BadgesInline(badges = habits.badges, onOpenAll = { onOpen(HabitsPage.BADGES) })
+    }
+
+    Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
+    SectionHeader(title = stringResource(R.string.habits_what_we_noticed))
+    Spacer(modifier = Modifier.height(12.dp))
+    NoticedPage(
+        habits = habits,
+        activeTemplateIds = activeTemplateIds,
+        atCap = atCap,
+        onStart = { viewModel.startChallenge(it) },
+        onNotMe = viewModel::dismissPattern,
+        onDismissCatchUp = viewModel::dismissCatchUp,
+        onTeach = viewModel::teachPayee,
+        onRecurringChoice = viewModel::setRecurringChoice
+    )
+
+    Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
+    SectionHeader(title = stringResource(R.string.habits_try_challenge))
+    Spacer(modifier = Modifier.height(12.dp))
+    ChallengesPage(
+        habits = habits,
+        activeTemplateIds = activeTemplateIds,
+        atCap = atCap,
+        onStart = { viewModel.startChallenge(it) },
+        onStartDiy = { categoryId, days, capCents -> viewModel.startDiy(categoryId, days, capCents) { } },
+        // Share-only until duo tracking ships; do not write hollow prefs.
+        onDuoInvite = { }
+    )
+
+    if (habits.history.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(HabitsTokens.sectionGap))
+        PastChallengesSection(history = habits.history)
     }
 }
 
@@ -471,7 +478,7 @@ private fun ActiveNowPlaying(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     challengePlayingName(card.subject, card.payee, card.totalDays),
-                    style = HomeType.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                    style = HomeType.rowTitle,
                     color = Ink
                 )
                 if (usualCents > 0L) {
@@ -583,7 +590,7 @@ private fun CompletedTeaser(card: ChallengeCardState, onOpen: () -> Unit) {
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             challengePlayingName(card.subject, card.payee, card.totalDays),
-            style = HomeType.rowTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            style = HomeType.rowTitle,
             color = Ink
         )
         if (card.points > 0) {
@@ -643,61 +650,6 @@ private fun ChallengeStage(
                 if (kind == ChallengeCardKind.OFFER) onStart() else onRestart()
             },
             modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun CheckInDoneStrip(streakCount: Int) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(HabitsTokens.CardShape)
-            .background(CardWhite)
-            .border(1.dp, Hairline, HabitsTokens.CardShape)
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        WeekGlyph(modifier = Modifier.width(96.dp).height(22.dp))
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            stringResource(R.string.checkin_done_strip, streakCount),
-            style = HomeType.rowTitle,
-            color = Ink,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun CheckInRow(onPlay: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(HabitsTokens.CardShape)
-            .background(CardWhite)
-            .border(1.dp, Hairline, HabitsTokens.CardShape)
-            .padding(18.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(SoftBlue),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(Icons.Outlined.Quiz, contentDescription = null, tint = Ink)
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.checkin_offer_title), style = HomeType.rowTitle, color = Ink)
-            Text(stringResource(R.string.checkin_offer_body), style = HomeType.body, color = Mute)
-        }
-        LipaPillButton(
-            label = stringResource(R.string.checkin_play),
-            onClick = onPlay,
-            maxLines = 1
         )
     }
 }
