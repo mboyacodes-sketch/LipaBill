@@ -35,16 +35,34 @@ import androidx.compose.ui.window.DialogWindowProvider
  */
 @Stable
 class BackdropBlurController {
+    /** Each open sheet, keyed by itself, with a check that it is really still on screen. */
+    private val holders = linkedMapOf<Any, () -> Boolean>()
+
     var requests by mutableIntStateOf(0)
         private set
 
-    fun acquire() {
-        requests++
-        com.lipabill.app.metrics.AppLog.d(LOG_TAG, "blur requests=$requests")
+    /** Same holder twice counts once, so an extra acquire can never leave the blur stuck. */
+    fun acquire(holder: Any, isShowing: () -> Boolean = { true }) {
+        holders[holder] = isShowing
+        sync()
     }
 
-    fun release() {
-        if (requests > 0) requests--
+    fun release(holder: Any) {
+        holders.remove(holder)
+        sync()
+    }
+
+    /**
+     * Safety net: drops any holder whose window is gone without telling us (a dialog
+     * killed with the process, a callback that never ran). Called when the app resumes.
+     */
+    fun prune() {
+        holders.entries.removeAll { (_, showing) -> !runCatching(showing).getOrDefault(false) }
+        sync()
+    }
+
+    private fun sync() {
+        requests = holders.size
         com.lipabill.app.metrics.AppLog.d(LOG_TAG, "blur requests=$requests")
     }
 
@@ -107,9 +125,10 @@ private fun platformBlur(radiusPx: Float) =
 @Composable
 internal fun BlurAppBehind() {
     val controller = LocalBackdropBlur.current
-    DisposableEffect(controller) {
-        controller?.acquire()
-        onDispose { controller?.release() }
+    val holder = remember { Any() }
+    DisposableEffect(controller, holder) {
+        controller?.acquire(holder)
+        onDispose { controller?.release(holder) }
     }
     val view = LocalView.current
     DisposableEffect(view) {
