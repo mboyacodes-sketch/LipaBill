@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.send
 
 import android.os.Bundle
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -45,6 +46,7 @@ import com.lipabill.app.ui.sheet.runMoneySheetPrimaryCta
 import com.lipabill.app.ui.sheet.sheetName
 import com.lipabill.app.ui.sheet.themedComposeView
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.util.InterceptSystemIme
@@ -277,13 +279,14 @@ fun SendMoneySheetContent(
                                 },
                                 trailingIcon = {
                                     TextButton(
+    colors = lipaTextButtonColors(),
                                         onClick = {
                                             dismissTextKeyboard()
                                             amountFocused = false
                                             pickPhoneContact()
                                         }
                                     ) {
-                                        Text("Contacts", style = HomeType.label, color = Accent)
+                                        Text("Contacts", style = HomeType.label, color = AccentText)
                                     }
                                 },
                                 modifier = Modifier
