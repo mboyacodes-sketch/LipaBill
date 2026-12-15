@@ -41,6 +41,7 @@ fun challengePlayingName(
     }
     ChallengeSubject.QUIET -> stringResource(R.string.challenge_playing_quiet)
     ChallengeSubject.FEE -> stringResource(R.string.challenge_playing_fee)
+    ChallengeSubject.CASH_OUT -> stringResource(R.string.challenge_playing_cash_out)
     ChallengeSubject.PAYDAY -> stringResource(R.string.challenge_playing_payday)
     ChallengeSubject.DIY, ChallengeSubject.OTHER -> stringResource(R.string.challenge_playing_diy)
 }
