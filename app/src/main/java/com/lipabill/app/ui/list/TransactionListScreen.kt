@@ -1,5 +1,6 @@
 package com.lipabill.app.ui.list
 
+import com.lipabill.app.viewmodel.HabitNudge
 import com.lipabill.app.viewmodel.homeFocus
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarDuration
@@ -78,9 +79,10 @@ import com.lipabill.app.LipaBillApp
 import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.sms.ReceiptOpenRequest
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.adapt.LocalWindowForm
 import com.lipabill.app.ui.adapt.WindowWidth
-import com.lipabill.app.ui.components.HomeSkeleton
 import com.lipabill.app.ui.components.ConsumeSnackbarMessage
 import com.lipabill.app.ui.detail.TransactionReceiptPopup
 import com.lipabill.app.ui.sheet.InAppKeyboard
@@ -89,6 +91,7 @@ import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Canvas as CreamCanvas
 import com.lipabill.app.ui.theme.HomeType
+import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
@@ -101,6 +104,7 @@ import com.lipabill.app.ussd.PendingPaymentReceipt
 import com.lipabill.app.viewmodel.DayGroup
 import com.lipabill.app.viewmodel.activityEngagementViewModel
 import com.lipabill.app.viewmodel.TransactionListViewModel
+import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.viewmodel.WalletAccount
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -119,6 +123,8 @@ internal object HomeMock {
     /** Aligns with Space.page * ~1.6 at default font; kept fixed for mock parity. */
     val Margin = 20.dp
     val HeaderIcon = 40.dp
+    /** Corner of the Home ledger card; matches the balance card. */
+    val LedgerCorner = 28.dp
     val HeaderIconGap = 10.dp
     /** Breathing room under status bar (inset applied on the list container). */
     val HeaderTop = 8.dp
@@ -149,18 +155,16 @@ fun TransactionListScreen(
     onScanPay: () -> Unit = {},
     onExchange: () -> Unit = {},
     onTickets: () -> Unit = {},
+    onOpenTicket: (Long) -> Unit = {},
     onRequestSms: () -> Unit = {},
     onRescan: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
-    onOpenHabits: () -> Unit = {}
+    onOpenHabits: () -> Unit = {},
+    onOpenCheckIn: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val typedQuery by viewModel.typedSearchQuery.collectAsStateWithLifecycle()
-    if (state.isLoading) {
-        HomeSkeleton(modifier = modifier)
-        return
-    }
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val app = context.applicationContext as LipaBillApp
@@ -231,7 +235,8 @@ fun TransactionListScreen(
             tickets = tickets,
             budgets = plan.budgets,
             checkInReady = !engage.checkInDone && engage.card != null,
-            nowMillis = nowMillis
+            nowMillis = nowMillis,
+            habitNudge = plan.nudge
         )
     }
     val middle = HomeMiddleState(
@@ -242,12 +247,31 @@ fun TransactionListScreen(
         disabledReason = sendPayDisabledReason
     )
     val snackScope = rememberCoroutineScope()
+    var showFulizaPlan by remember { mutableStateOf(false) }
     val middleActions = HomeMiddleActions(
         onSend = onSend,
         onPay = onReceive,
         onInsights = onExchange,
         onPasses = onTickets,
+        onOpenPass = onOpenTicket,
         onHabits = onOpenHabits,
+        onCheckIn = onOpenCheckIn,
+        onHabitNudge = { nudge, moved ->
+            val goalId = when (nudge) {
+                is HabitNudge.PayYourself -> plan.goals.firstOrNull { it.goal.name == nudge.goalName }?.goal?.id
+                is HabitNudge.Windfall -> plan.goals.firstOrNull { it.goal.name == nudge.goalName }?.goal?.id
+                is HabitNudge.Surplus -> plan.goals.firstOrNull { it.goal.name == nudge.goalName }?.goal?.id
+                else -> null
+            }
+            val amount = when (nudge) {
+                is HabitNudge.PayYourself -> nudge.suggested
+                is HabitNudge.Windfall -> nudge.suggested
+                is HabitNudge.Surplus -> nudge.gap
+                else -> 0.0
+            }
+            viewModel.acknowledgeHabitNudge(nudge.id, moved && goalId != null, goalId, amount)
+            if (nudge is HabitNudge.Pace || nudge is HabitNudge.Fees) onExchange()
+        },
         onNotABill = { bill ->
             viewModel.setRecurringChoice(bill.key, confirmed = false)
             snackScope.launch {
@@ -260,7 +284,8 @@ fun TransactionListScreen(
                     viewModel.undoNotABill(bill.key, bill.watched)
                 }
             }
-        }
+        },
+        onOpenFuliza = { showFulizaPlan = true }
     )
     // Full row (incl. rawBody) so share can send truncated original SMS.
     val receiptTx by remember(receiptTxId) {
@@ -469,6 +494,7 @@ fun TransactionListScreen(
                 onRequest = if (state.showSendPay) onOpenProfile else null,
                 grouped = state.grouped,
                 hasSmsPermission = state.hasSmsPermission,
+                historyReady = state.historyReady,
                 searchQuery = typedQuery,
                 typeFilter = state.typeFilter,
                 availableTypes = state.availableTypes,
@@ -517,8 +543,9 @@ fun TransactionListScreen(
                     .fillMaxWidth()
                     .safeDrawingTopPadding()
             ) {
-                val homeSheet = CreamCanvas
-                val homeLedgerShape = MaterialTheme.shapes.extraLarge
+                // Ledger card: white (card) on the cream page, rounded top here and bottom in the tail.
+                val homeSheet = CardWhite
+                val homeLedgerShape = RoundedCornerShape(topStart = HomeMock.LedgerCorner, topEnd = HomeMock.LedgerCorner)
                 val listBottom = if (searchFocused) {
                     Space.gap
                 } else {
@@ -558,6 +585,7 @@ fun TransactionListScreen(
                     sectionTitle = if (state.account == WalletAccount.FULIZA) "Fuliza" else "Recent Activity",
                     grouped = state.grouped,
                     hasSmsPermission = state.hasSmsPermission,
+                    historyReady = state.historyReady,
                     searchQuery = typedQuery,
                     typeFilter = state.typeFilter,
                     availableTypes = state.availableTypes,
@@ -589,9 +617,14 @@ fun TransactionListScreen(
                     Spacer(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .background(CreamCanvas)
+                            .padding(horizontal = pageMargin)
+                            .height(16.dp)
+                            .background(
+                                homeSheet,
+                                RoundedCornerShape(bottomStart = HomeMock.LedgerCorner, bottomEnd = HomeMock.LedgerCorner)
+                            )
                     )
+                    Spacer(modifier = Modifier.height(32.dp))
                 }
                 }
             }
@@ -620,6 +653,23 @@ fun TransactionListScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
         )
+        if (showFulizaPlan) {
+            val owed = state.fulizaOutstanding
+            BottomUpSheet(onDismiss = { showFulizaPlan = false }) { close ->
+                if (owed != null) {
+                    FulizaPlanSheet(
+                        outstanding = owed,
+                        due = state.fulizaDue,
+                        onShowMessages = {
+                            close {
+                                showFulizaPlan = false
+                                viewModel.setWalletAccount(WalletAccount.FULIZA)
+                            }
+                        }
+                    )
+                }
+            }
+        }
         if (showFilter) {
             TransactionFilterSheet(
                 sources = filterSources,
@@ -635,6 +685,9 @@ fun TransactionListScreen(
             TransactionReceiptPopup(
                 tx = tx,
                 spendCategory = viewModel.spendCategoryFor(tx),
+                categoryConfirmed = viewModel.hasSpendOverride(tx),
+                goalImpact = viewModel.goalImpactLine(tx),
+                onMarkOwnNumber = { phone -> viewModel.markOwnNumber(phone) },
                 onDismiss = { receiptTxId = null },
                 onRepeat = { id ->
                     receiptTxId = null
@@ -662,6 +715,7 @@ private fun HomeExpandedPane(
     onRequest: (() -> Unit)?,
     grouped: List<DayGroup>,
     hasSmsPermission: Boolean,
+    historyReady: Boolean,
     searchQuery: String,
     typeFilter: TransactionType?,
     availableTypes: List<TransactionType>,
@@ -729,6 +783,7 @@ private fun HomeExpandedPane(
                         sectionTitle = if (account == WalletAccount.FULIZA) "Fuliza" else "Recent Activity",
                         grouped = grouped,
                         hasSmsPermission = hasSmsPermission,
+                        historyReady = historyReady,
                         searchQuery = searchQuery,
                         typeFilter = typeFilter,
                         availableTypes = availableTypes,
@@ -800,7 +855,7 @@ private fun HomeBrandHeader(
                     .height(HomeMock.HeaderIcon)
                     .clip(RoundedCornerShape(20.dp))
                     .background(SoftBlue)
-                    .clickable(role = Role.Button, onClickLabel = "Me", onClick = onRequest)
+                    .clickable(role = Role.Button, onClickLabel = AppCopy.phrase("Me"), onClick = onRequest)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -812,8 +867,8 @@ private fun HomeBrandHeader(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    "Me",
-                    style = HomeType.rowTitle,
+                    AppCopy.phrase("Me"),
+                    style = HomeType.rowTitle.script(AppCopy.phrase("Me")),
                     fontWeight = FontWeight.SemiBold,
                     color = Ink
                 )
@@ -852,6 +907,8 @@ private fun HeaderIconButton(
         modifier = Modifier
             .size(HomeMock.HeaderIcon)
             .clip(CircleShape)
+            // Same soft pill as "Me", so the header reads as one row of buttons.
+            .background(SoftBlue)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -859,7 +916,7 @@ private fun HeaderIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = Ink,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(20.dp)
         )
     }
 }
