@@ -119,12 +119,19 @@ class TicketRepository(
 
     /** Debug captures only — sample SGR booking so Passes isn’t empty for Maestro. */
     suspend fun seedDemoPassIfEmpty() {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.DEBUG && !BuildConfig.SIDELOAD_DISTRIBUTION) return
         withContext(Dispatchers.IO) {
             if (dao.getByOrderId("KRCX1Y2Z3") != null) return@withContext
             val draft = BookingConfirmationParser.parse(DemoLedger.SGR_BOOKING_SMS)
             addImport(draft)
         }
+    }
+
+    /** Developer action. Removes the sample SGR booking, leaving other passes. */
+    suspend fun deleteSamplePass() {
+        if (!BuildConfig.DEBUG && !BuildConfig.SIDELOAD_DISTRIBUTION) return
+        val id = withContext(Dispatchers.IO) { dao.getByOrderId("KRCX1Y2Z3")?.id } ?: return
+        delete(id)
     }
 
     /**
