@@ -87,6 +87,13 @@ object AppMetrics {
 
     fun checkInCompleted() = log("checkin_completed")
 
+    /** A habit badge newly earned (id only; never amounts). */
+    fun badgeEarned(badgeId: String) =
+        log("badge_earned", bundleOf("badge" to badgeId.take(32)))
+
+    /** Current habit level as a user property, so return rates can be read per level. */
+    fun habitLevel(level: Int) = setUserProperty("habit_level", level.toString())
+
     fun smsPermission(granted: Boolean) {
         permissionResult(PermissionKind.Sms, granted)
         if (!granted) setupBlocked(SetupBlocker.NoSms)
