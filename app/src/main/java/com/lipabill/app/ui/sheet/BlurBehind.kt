@@ -40,10 +40,17 @@ class BackdropBlurController {
 
     fun acquire() {
         requests++
+        com.lipabill.app.metrics.AppLog.d(LOG_TAG, "blur requests=$requests")
     }
 
     fun release() {
         if (requests > 0) requests--
+        com.lipabill.app.metrics.AppLog.d(LOG_TAG, "blur requests=$requests")
+    }
+
+    private companion object {
+        /** Debug builds only (AppLog): a leaked request leaves the home blurred. */
+        const val LOG_TAG = "LipaBlur"
     }
 }
 
