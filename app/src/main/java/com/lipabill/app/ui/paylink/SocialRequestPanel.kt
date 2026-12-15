@@ -86,7 +86,11 @@ import com.lipabill.app.social.SocialDialCountry
 import com.lipabill.app.social.SocialLink
 import com.lipabill.app.ui.privacy.LocalRecordingPrivacy
 import com.lipabill.app.ui.sheet.EditableSheetField
-import com.lipabill.app.ui.sheet.InAppKeyboard
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import com.lipabill.app.ui.sheet.SheetTextEditor
 import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.theme.Accent
@@ -102,7 +106,6 @@ import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.OnAccent
 import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
-import com.lipabill.app.ui.util.InterceptSystemIme
 import com.lipabill.app.ui.util.copyPlainText
 import com.lipabill.app.ui.util.sanitizeDigits
 import com.lipabill.app.ui.util.sharePlainText
@@ -835,13 +838,6 @@ fun SocialRequestPanel(
                         onNotice("Couldn’t share right now")
                     }
                 },
-                onKeyboardChar = { ch ->
-                    draft = editor.insert(ch) { raw -> sanitizeSocialDraft(platform, raw) }
-                    fieldError = null
-                },
-                onKeyboardBackspace = {
-                    draft = editor.backspace { raw -> sanitizeSocialDraft(platform, raw) }
-                },
                 onKeyboardDone = {
                     fieldFocused = false
                     focusManager.clearFocus(force = true)
@@ -902,8 +898,6 @@ private fun SocialNetworkSheet(
     onShare: () -> Unit,
     onEdit: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
-    onKeyboardChar: (String) -> Unit,
-    onKeyboardBackspace: () -> Unit,
     onKeyboardDone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -942,39 +936,50 @@ private fun SocialNetworkSheet(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     DialCountryChip(dialCountry = dialCountry, onClick = onOpenDialPicker)
-                    InterceptSystemIme {
-                        EditableSheetField(
-                            editor = editor,
-                            onText = onDraft,
-                            placeholder = "7XX XXX XXX",
-                            sanitize = { sanitizeSocialDraft(platform, it) },
-                            onFocused = onFocused,
-                            modifier = Modifier
-                                .weight(1f)
-                                .focusRequester(focusRequester)
-                        )
-                    }
-                }
-            } else {
-                InterceptSystemIme {
+                    // The phone's own keyboard (My codes doesn't use the in-app one).
                     EditableSheetField(
                         editor = editor,
                         onText = onDraft,
-                        placeholder = if (platform.prefixHint.isNotEmpty()) {
-                            "${platform.prefixHint}${platform.placeholder}"
-                        } else {
-                            platform.placeholder
-                        },
+                        placeholder = "7XX XXX XXX",
                         sanitize = { sanitizeSocialDraft(platform, it) },
                         onFocused = onFocused,
-                        leadingIcon = {
-                            SocialBrandMark(platform = platform, size = 22.dp)
-                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Phone,
+                            imeAction = ImeAction.Done,
+                            autoCorrectEnabled = false
+                        ),
+                        keyboardActions = KeyboardActions(onDone = { onKeyboardDone() }),
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .focusRequester(focusRequester)
                     )
                 }
+            } else {
+                EditableSheetField(
+                    editor = editor,
+                    onText = onDraft,
+                    placeholder = if (platform.prefixHint.isNotEmpty()) {
+                        "${platform.prefixHint}${platform.placeholder}"
+                    } else {
+                        platform.placeholder
+                    },
+                    sanitize = { sanitizeSocialDraft(platform, it) },
+                    onFocused = onFocused,
+                    // Usernames: no capitals or autocorrect from the phone's keyboard.
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Uri,
+                        capitalization = KeyboardCapitalization.None,
+                        imeAction = ImeAction.Done,
+                        autoCorrectEnabled = false
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { onKeyboardDone() }),
+                    leadingIcon = {
+                        SocialBrandMark(platform = platform, size = 22.dp)
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                )
             }
             Text(
                 text = fieldError ?: if (platform.usesPhone) {
@@ -1003,14 +1008,6 @@ private fun SocialNetworkSheet(
                     .padding(top = 8.dp)
                     .clickable(onClick = onCancelEdit)
                     .padding(vertical = 10.dp)
-            )
-            Spacer(modifier = Modifier.height(Space.gap))
-            InAppKeyboard(
-                startOnDigits = platform.usesPhone,
-                onChar = onKeyboardChar,
-                onBackspace = onKeyboardBackspace,
-                onDone = onKeyboardDone,
-                modifier = Modifier.fillMaxWidth()
             )
         } else if (target != null) {
             Text(
