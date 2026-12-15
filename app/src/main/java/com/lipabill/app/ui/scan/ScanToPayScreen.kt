@@ -83,6 +83,7 @@ import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.sheet.SheetTitleBar
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Canvas
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
@@ -109,7 +110,13 @@ fun ScanToPayScreen(
     onPay: () -> Unit,
     /** A QR image shared from another app ("Scan to Pay" in the share sheet). */
     sharedImage: Uri? = null,
-    onSharedImageRead: () -> Unit = {}
+    onSharedImageRead: () -> Unit = {},
+    /**
+     * Scan started from the Till / Paybill field. A till, paybill or phone code
+     * goes back into that form instead of paying from this screen.
+     */
+    fillPayForm: Boolean = false,
+    onUseInPay: (ScanPayViewModel.UiState) -> Unit = {}
 ) {
     val context = LocalContext.current
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -124,6 +131,20 @@ fun ScanToPayScreen(
         viewModel.refreshGates()
     }
     LaunchedEffect(Unit) { viewModel.clear() }
+    // A sealed LipaBill code that didn't open locked the camera; start it again.
+    LaunchedEffect(ui.scanEpoch) {
+        if (ui.scanEpoch > 0) scanKey = ui.scanEpoch
+    }
+    var handedToPay by remember { mutableStateOf(false) }
+    LaunchedEffect(fillPayForm, ui.qr, ui.type, ui.chosenType) {
+        if (handedToPay || !fillPayForm) return@LaunchedEffect
+        if (ui.qr == null) return@LaunchedEffect
+        if (ui.type != PayType.TILL && ui.type != PayType.PAYBILL && ui.type != PayType.SEND_MONEY) {
+            return@LaunchedEffect
+        }
+        handedToPay = true
+        onUseInPay(ui)
+    }
     BackHandler(onBack = onBack)
 
     val askCamera = rememberCameraAccessOffer { cameraGranted = true }
@@ -242,7 +263,7 @@ private fun NoCameraPanel(
             modifier = Modifier.align(Alignment.Center).padding(Space.page),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Scan to pay", style = HomeType.section, fontWeight = FontWeight.SemiBold, color = Ink)
+            Text(com.lipabill.app.ui.locale.AppCopy.phrase("Scan to pay"), style = HomeType.section.script(com.lipabill.app.ui.locale.AppCopy.phrase("Scan to pay")), fontWeight = FontWeight.SemiBold, color = Ink)
             Spacer(Modifier.height(Space.gap))
             Text(
                 message ?: "LipaBill uses the camera only to read the pay code. " +
@@ -253,11 +274,11 @@ private fun NoCameraPanel(
             )
             Spacer(Modifier.height(Space.section))
             AccentWideButton(onClick = onAllowCamera, modifier = Modifier.fillMaxWidth()) {
-                Text("Allow camera", style = HomeType.rowTitle)
+                Text(com.lipabill.app.ui.locale.AppCopy.phrase("Allow camera"), style = HomeType.rowTitle.script(com.lipabill.app.ui.locale.AppCopy.phrase("Allow camera")))
             }
             Spacer(Modifier.height(Space.gap))
             TextButton(onClick = onPickImage) {
-                Text("Pick a screenshot instead", style = HomeType.rowTitle, color = Ink)
+                Text(com.lipabill.app.ui.locale.AppCopy.phrase("Pick a screenshot instead"), style = HomeType.rowTitle.script(com.lipabill.app.ui.locale.AppCopy.phrase("Pick a screenshot instead")), color = Ink)
             }
         }
     }
