@@ -1721,6 +1721,7 @@ private fun AuthenticatedApp(
                 },
                     onOptInFuliza = { runFulizaOptIn() },
                     onCheckForUpdate = { AppUpdates.check(activity, manual = true) },
+                    onRequestSms = { openConsent(FirstRunPage.Sms) },
                     onReplayFirstRun = {
                         app.securePreferences.debugSkipSetupWizard = false
                         app.securePreferences.replayFirstRunPending = true

@@ -417,6 +417,19 @@ class SecurePreferences(context: Context) {
         get() = prefs.getStringSet(KEY_CUSTOM_DIY_CHALLENGES, null)?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_CUSTOM_DIY_CHALLENGES, HashSet(value)).apply()
 
+    /**
+     * "system", "light" or "dark", same choices as iOS. Before this existed the app had a
+     * dark on/off switch: whoever set it keeps their choice; everyone else follows the phone.
+     */
+    var themeMode: String
+        get() = prefs.getString(KEY_THEME_MODE, null)
+            ?: if (prefs.contains(KEY_DARK_MODE)) {
+                if (prefs.getBoolean(KEY_DARK_MODE, false)) THEME_DARK else THEME_LIGHT
+            } else {
+                THEME_SYSTEM
+            }
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value).apply()
+
     /** When true, screens use the navy night palette. Passes stay paper white. */
     var darkMode: Boolean
         get() = prefs.getBoolean(KEY_DARK_MODE, false)
@@ -729,6 +742,10 @@ class SecurePreferences(context: Context) {
         private const val KEY_FULIZA_CLASSIFY_REPAIR_DONE = "fuliza_classify_repair_v1"
         private const val KEY_BANK_WALLET_MIRROR_PURGE_DONE = "bank_wallet_mirror_purge_v2"
         private const val KEY_DARK_MODE = "dark_mode"
+        private const val KEY_THEME_MODE = "theme_mode"
+        const val THEME_SYSTEM = "system"
+        const val THEME_LIGHT = "light"
+        const val THEME_DARK = "dark"
         private const val KEY_PASS_REMINDER_DAY_BEFORE_HOUR = "pass_reminder_day_before_hour"
         private const val KEY_PASS_REMINDER_HOURS_BEFORE = "pass_reminder_hours_before"
         private const val KEY_PASS_REMINDER_MORNING_HOUR = "pass_reminder_morning_hour"

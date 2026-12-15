@@ -47,7 +47,7 @@ class DataAccessRationaleActivity : ComponentActivity() {
         setContent {
             LipaBillTheme(
                 fontSizeSp = app.securePreferences.uiFontSizeSp,
-                darkTheme = app.securePreferences.darkMode
+                darkTheme = night
             ) {
                 DataAccessRationaleScreen(copy = copy, onClose = { finish() })
             }
