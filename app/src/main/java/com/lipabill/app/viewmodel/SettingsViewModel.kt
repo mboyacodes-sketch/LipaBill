@@ -3,6 +3,11 @@ package com.lipabill.app.viewmodel
 import com.lipabill.app.BuildConfig
 
 import android.app.Application
+import com.lipabill.app.data.DemoLedger
+import com.lipabill.app.ui.locale.AppLanguage
+import com.lipabill.app.ui.locale.AppLanguageController
+import com.lipabill.app.ui.privacy.RecordingCapture
+import kotlinx.coroutines.launch
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.lipabill.app.LipaBillApp
@@ -56,7 +61,8 @@ data class SettingsUiState(
     /** Countries with a SIM on this phone; empty means the picker is not gated. */
     val simRegions: Set<AppRegion> = emptySet(),
     /** Regions the Country picker may select (SIM-backed + current). */
-    val selectableRegions: Set<AppRegion> = AppRegion.entries.toSet()
+    val selectableRegions: Set<AppRegion> = AppRegion.entries.toSet(),
+    val appLanguage: AppLanguage = AppLanguage.SYSTEM
 )
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
@@ -77,6 +83,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             AccessibilityPreferred.markUserTurningOn(app.securePreferences)
         }
         _ui.value = state
+    }
+
+    fun setAppLanguage(language: AppLanguage) {
+        app.securePreferences.appLanguage = language.storage
+        AppLanguageController.set(language)
+        refresh()
     }
 
     fun setRegion(region: AppRegion) {
@@ -147,6 +159,55 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             app.ensureDemoLedger()
         }
         refresh()
+    }
+
+    /**
+     * Debug / sideload. Inserts the sample ledger, Request codes, and socials.
+     * Real transactions stay. Screen recording turns off so the sample is readable.
+     */
+    fun loadSamplePack(onDone: (String) -> Unit) {
+        if (!RecordingCapture.available) return
+        viewModelScope.launch {
+            val message = runCatching {
+                val added = app.repository.insertSampleRows()
+                app.ticketRepository.seedDemoPassIfEmpty()
+                val prefs = app.securePreferences
+                prefs.setPayPhone(MoneySource.MPESA, DemoLedger.REQUEST_PHONE)
+                prefs.setPayTill(MoneySource.MPESA, DemoLedger.REQUEST_TILL)
+                prefs.setPayBillBusiness(MoneySource.MPESA, DemoLedger.REQUEST_PAYBILL)
+                prefs.setPayBillAccount(MoneySource.MPESA, DemoLedger.REQUEST_ACCOUNT)
+                prefs.setSocialContactCard(DemoLedger.requestContactCard)
+                prefs.seedDemoSocialHandles(force = true)
+                prefs.sampleDataDismissed = false
+                app.setEnabledSources(
+                    app.enabledSources.value + setOf(
+                        MoneySource.MPESA,
+                        MoneySource.AIRTEL_MONEY,
+                        MoneySource.KCB
+                    ),
+                    rescan = false
+                )
+                app.setRecordingPrivacy(false)
+                refresh()
+                "Loaded sample data. $added new transactions. Request codes and socials are the samples. Screen recording is off so you can read them."
+            }.getOrElse { "Could not load sample data." }
+            onDone(message)
+        }
+    }
+
+    /** Debug / sideload. Deletes DEMO transactions and the sample pass. Request codes stay. */
+    fun removeSamplePack(onDone: (String) -> Unit) {
+        if (!RecordingCapture.available) return
+        viewModelScope.launch {
+            val message = runCatching {
+                val removed = app.repository.deleteSampleRows()
+                app.ticketRepository.deleteSamplePass()
+                app.securePreferences.sampleDataDismissed = true
+                refresh()
+                "Removed $removed sample transactions. Request codes were left as they are."
+            }.getOrElse { "Could not remove sample data." }
+            onDone(message)
+        }
     }
 
     fun setRepeatEnabled(enabled: Boolean) {
@@ -255,7 +316,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 AppRegion.entries.toSet()
             } else {
                 selectableAppRegions(simRegions, region)
-            }
+            },
+            appLanguage = AppLanguage.from(app.securePreferences.appLanguage)
         )
     }
 }
