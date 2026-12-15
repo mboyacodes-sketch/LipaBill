@@ -152,9 +152,9 @@ private fun relativeDayLabel(
     includeTomorrow: Boolean,
     farFormat: (LocalDate) -> String
 ): String = when {
-    date == today -> "Today"
-    includeTomorrow && date == today.plusDays(1) -> "Tomorrow"
-    date == today.minusDays(1) -> "Yesterday"
+    date == today -> com.lipabill.app.ui.locale.AppCopy.lookup("Today")
+    includeTomorrow && date == today.plusDays(1) -> com.lipabill.app.ui.locale.AppCopy.lookup("Tomorrow")
+    date == today.minusDays(1) -> com.lipabill.app.ui.locale.AppCopy.lookup("Yesterday")
     else -> farFormat(date)
 }
 
