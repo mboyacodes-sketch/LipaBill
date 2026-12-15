@@ -1,5 +1,6 @@
 package com.lipabill.app.ui.paylink
 
+import com.lipabill.app.ui.sheet.BottomUpSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,7 +78,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lipabill.app.data.DemoLedger
 import com.lipabill.app.data.prefs.SecurePreferences
 import com.lipabill.app.social.ContactCard
@@ -138,7 +138,11 @@ fun SocialRequestPanel(
     forceAdd: Boolean = false,
     onForceAddConsumed: () -> Unit = {},
     onEditingChange: (Boolean) -> Unit = {},
-    onKeyboardChange: (SocialKeyboardBinding?) -> Unit = {}
+    onKeyboardChange: (SocialKeyboardBinding?) -> Unit = {},
+    /** Opened from a My codes row: show that code's sheet straight away, no hub list. */
+    directOpen: Boolean = false,
+    /** Called when the sheet closes in [directOpen] mode (back to My codes). */
+    onDirectClose: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -283,6 +287,7 @@ fun SocialRequestPanel(
 
     fun dismissSheet() {
         sheetOpen = false
+        if (directOpen) onDirectClose()
         sheetEditing = false
         fieldFocused = false
         fieldError = null
@@ -643,7 +648,19 @@ fun SocialRequestPanel(
         }
     }
 
-    if (hubEmpty) {
+    // From My codes: open the tapped code (or the add form) at once.
+    LaunchedEffect(directOpen) {
+        if (!directOpen || pendingAddContact || pendingAddPlatform != null) return@LaunchedEffect
+        if (selectedPlatformKey == ContactCard.STORAGE_KEY) {
+            openViewContact()
+        } else {
+            openView(SocialLink.fromStorageKey(selectedPlatformKey))
+        }
+    }
+
+    if (directOpen) {
+        // Only the code sheet below; the list lives on My codes.
+    } else if (hubEmpty) {
         SocialEmptyOrbit(modifier = modifier)
     } else {
     Column(
@@ -694,12 +711,8 @@ fun SocialRequestPanel(
     }
 
     if (sheetOpen) {
-        ModalBottomSheet(
-            onDismissRequest = { dismissSheet() },
-            sheetState = sheetState,
-            containerColor = Canvas,
-            contentWindowInsets = { WindowInsets(0, 0, 0, 0) }
-        ) {
+        // Same floating card as a receipt.
+        BottomUpSheet(onDismiss = { dismissSheet() }) { _ ->
             if (focusContact) {
                 ContactNetworkSheet(
                     card = displayContact,
@@ -759,11 +772,12 @@ fun SocialRequestPanel(
                             onNotice("Couldn’t share right now")
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp)
-                        .padding(bottom = 16.dp)
+                    onEdit = { openEditContact() },
+                    onRemove = {
+                        deleteContact()
+                        dismissSheet()
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 )
             } else {
             SocialNetworkSheet(
@@ -831,11 +845,13 @@ fun SocialRequestPanel(
                     fieldFocused = false
                     focusManager.clearFocus(force = true)
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 16.dp)
+                onEdit = { openEditFor(platform) },
+                onRemove = {
+                    val gone = platform
+                    deletePlatform(gone)
+                    dismissSheet()
+                },
+                modifier = Modifier.fillMaxWidth()
             )
             }
         }
@@ -883,6 +899,8 @@ private fun SocialNetworkSheet(
     onCancelEdit: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null,
     onKeyboardChar: (String) -> Unit,
     onKeyboardBackspace: () -> Unit,
     onKeyboardDone: () -> Unit,
@@ -892,18 +910,17 @@ private fun SocialNetworkSheet(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        SocialBrandMark(platform = platform, size = 40.dp)
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = when {
-                editing && editingExisting -> "Edit ${platform.label}"
-                editing -> "Add ${platform.label}"
-                else -> platform.label
-            },
-            style = HomeType.section.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
-            color = Ink,
-            textAlign = TextAlign.Center
-        )
+        // The name only on the form; an open code doesn't repeat what was just tapped.
+        if (editing) {
+            SocialBrandMark(platform = platform, size = 40.dp)
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = if (editingExisting) "Edit ${platform.label}" else "Add ${platform.label}",
+                style = HomeType.greeting,
+                color = Ink,
+                textAlign = TextAlign.Center
+            )
+        }
         if (editing) {
             Text(
                 text = if (platform.usesPhone) {
@@ -1008,22 +1025,8 @@ private fun SocialNetworkSheet(
                 mark = mark,
                 onCopy = onCopy
             )
-            Text(
-                text = "Tap the code to copy the link",
-                style = HomeType.caption,
-                color = Mute,
-                modifier = Modifier.padding(top = 12.dp)
-            )
-            Spacer(modifier = Modifier.height(24.dp))
-            AccentWideButton(onClick = onShare) {
-                Text("Share", style = HomeType.rowTitle)
-                Spacer(modifier = Modifier.size(8.dp))
-                Icon(
-                    Icons.Outlined.IosShare,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Spacer(modifier = Modifier.height(Space.block))
+            CodeActionRow(name = platform.label, onShare = onShare, onCopy = onCopy, onEdit = onEdit, onRemove = onRemove)
         }
     }
 }
@@ -1067,7 +1070,7 @@ private fun SocialProfileHeader(
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "Your socials",
-            style = HomeType.section.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            style = HomeType.greeting,
             color = Ink,
             textAlign = TextAlign.Center
         )
@@ -1354,7 +1357,7 @@ private fun SocialEmptyOrbit(
         ) {
             Text(
                 text = "Share your socials",
-                style = HomeType.section.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                style = HomeType.greeting,
                 color = Ink,
                 textAlign = TextAlign.Center
             )
@@ -1438,7 +1441,7 @@ internal fun RequestEmptyState(
         Spacer(modifier = Modifier.height(20.dp))
         Text(
             text = title,
-            style = HomeType.section.copy(fontSize = 22.sp, fontWeight = FontWeight.Bold),
+            style = HomeType.greeting,
             color = Ink,
             textAlign = TextAlign.Center
         )
@@ -1482,7 +1485,7 @@ private fun SocialDialCountryPicker(
     Column(modifier = modifier) {
         Text(
             text = "Country code",
-            style = HomeType.section.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            style = HomeType.section,
             color = Ink
         )
         Text(
@@ -1517,7 +1520,7 @@ private fun SocialDialCountryPicker(
                 ) {
                     Text(
                         text = country.flagEmoji,
-                        fontSize = 22.sp,
+                        style = HomeType.greeting,
                         modifier = Modifier.width(36.dp)
                     )
                     Column(modifier = Modifier.weight(1f)) {
