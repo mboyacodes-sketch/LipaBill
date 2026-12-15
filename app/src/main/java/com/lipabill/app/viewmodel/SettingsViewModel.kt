@@ -4,6 +4,7 @@ import com.lipabill.app.BuildConfig
 
 import android.app.Application
 import com.lipabill.app.data.DemoLedger
+import com.lipabill.app.data.sms.hasMpesaSmsPermission
 import com.lipabill.app.ui.locale.AppLanguage
 import com.lipabill.app.ui.locale.AppLanguageController
 import com.lipabill.app.ui.privacy.RecordingCapture
@@ -47,7 +48,11 @@ data class SettingsUiState(
     val interopTillQr: Boolean = false,
     /** Debug / sideload: bypass first-run and open Home. */
     val skipSetupWizard: Boolean = false,
-    val darkMode: Boolean = false,
+    /** "system", "light" or "dark". */
+    val themeMode: String = "system",
+    val lockOn: Boolean = true,
+    /** READ_SMS + RECEIVE_SMS granted: payments come in on their own. */
+    val smsGranted: Boolean = false,
     val repeatEnabled: Boolean = true,
     val passReminderLeadTimes: PassReminderLeadTimes = PassReminderLeadTimes.DEFAULT,
     val lipaBillA11yEnabled: Boolean = false,
@@ -125,8 +130,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
 
-    fun setDarkMode(enabled: Boolean) {
-        app.setDarkMode(enabled)
+    fun setThemeMode(mode: String) {
+        app.setThemeMode(mode)
+        refresh()
+    }
+
+    fun setLockOn(on: Boolean) {
+        auth.setLockOn(on)
         refresh()
     }
 
@@ -301,7 +311,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             sharpDemoDetails = app.securePreferences.sharpDemoDetails,
             interopTillQr = app.securePreferences.interopTillQr,
             skipSetupWizard = app.securePreferences.debugSkipSetupWizard,
-            darkMode = app.securePreferences.darkMode,
+            themeMode = app.securePreferences.themeMode,
+            lockOn = auth.isLockOn(),
+            smsGranted = ctx.hasMpesaSmsPermission(),
             repeatEnabled = app.securePreferences.repeatFeatureEnabled,
             passReminderLeadTimes = app.securePreferences.passReminderLeadTimes,
             lipaBillA11yEnabled = AccessibilityHelper.isLipaBillServiceEnabled(ctx),
