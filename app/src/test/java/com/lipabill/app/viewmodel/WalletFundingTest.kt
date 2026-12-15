@@ -22,4 +22,22 @@ class WalletFundingTest {
         assertFalse(WalletAccount.MPESA.canFundPayment(null, null))
         assertFalse(WalletAccount.FULIZA.canFundPayment(null, null))
     }
+
+    @Test
+    fun send_pay_stays_active_until_the_balance_read_finishes() {
+        val loading = TransactionListUiState(showSendPay = true, balancesLoaded = false)
+        assertTrue(loading.canFundPayment())
+    }
+
+    @Test
+    fun send_pay_turns_off_only_after_a_finished_read_finds_nothing() {
+        val empty = TransactionListUiState(showSendPay = true, balancesLoaded = true)
+        assertFalse(empty.canFundPayment())
+        val funded = TransactionListUiState(
+            showSendPay = true,
+            balancesLoaded = true,
+            latestBalance = 10.0
+        )
+        assertTrue(funded.canFundPayment())
+    }
 }
