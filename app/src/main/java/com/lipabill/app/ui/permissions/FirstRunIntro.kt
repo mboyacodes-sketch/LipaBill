@@ -93,6 +93,8 @@ import com.lipabill.app.ui.theme.AvatarPastels
 import com.lipabill.app.ui.theme.BrandNavy
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Hairline
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.Space
@@ -121,7 +123,7 @@ internal fun FirstRunIntro(
     modifier: Modifier = Modifier
 ) {
     val chrome = disclosureChrome()
-    val slides = FirstRunWizard.INTRO_SLIDES
+    val slides = AppCopy.introSlides()
     val last = pager.currentPage == slides.lastIndex
     // The phone's region leads the orbit; every other country follows in order.
     val orbit = remember(region) { listOf(region) + AppRegion.entries.filter { it != region } }
@@ -140,7 +142,7 @@ internal fun FirstRunIntro(
                     .align(Alignment.TopEnd)
                     .padding(end = (chrome.side - 16.dp).coerceAtLeast(8.dp))
             ) {
-                Text(skipLabel, color = Mute)
+                Text(AppCopy.phrase(skipLabel), color = Mute, style = MaterialTheme.typography.labelLarge.script(AppCopy.phrase(skipLabel)))
             }
         }
         HorizontalPager(
@@ -184,26 +186,26 @@ internal fun FirstRunIntro(
             val slide = slides[pager.currentPage]
             Text(
                 text = slide.title,
-                style = introHeadline(),
+                style = introHeadline().script(slide.title),
                 color = Ink
             )
             Spacer(modifier = Modifier.height(Space.block * 2))
             Text(
                 text = slide.body,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.script(slide.body),
                 color = Mute,
                 // Two lines held so the CTA does not jump between slides.
                 minLines = 2
             )
             Spacer(modifier = Modifier.height(Space.section * 2))
             WizardPrimaryButton(
-                text = if (last) "Get started" else "Continue",
+                text = AppCopy.phrase(if (last) "Get started" else "Continue"),
                 onClick = onContinue
             )
             Spacer(modifier = Modifier.height(Space.section))
             Text(
-                text = FirstRunWizard.INTRO_FOOTER,
-                style = MaterialTheme.typography.labelMedium,
+                text = AppCopy.introFooter(),
+                style = MaterialTheme.typography.labelMedium.script(AppCopy.introFooter()),
                 color = Mute,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
