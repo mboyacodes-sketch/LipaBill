@@ -126,6 +126,7 @@ fun SettingsScreen(
     onOptInFuliza: () -> Unit = {},
     onCheckForUpdate: () -> Unit = {},
     onRequestSms: () -> Unit = {},
+    onImportStatement: () -> Unit = {},
     onReplayFirstRun: () -> Unit = {},
     onSkipSetupWizard: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -274,6 +275,15 @@ fun SettingsScreen(
                         if (state.smsGranted) openAppDetails(context) else onRequestSms()
                     }
                 )
+                if (state.region == AppRegion.KENYA) {
+                    SettingsDivider()
+                    SettingsNavRow(
+                        title = "Import an M-PESA statement",
+                        subtitle = "Bring in older M-PESA payments from a Safaricom statement. Payments already read from texts are skipped.",
+                        action = "Choose",
+                        onClick = onImportStatement
+                    )
+                }
             }
 
             if (state.region.canSendPay) {
