@@ -91,7 +91,11 @@ fun BottomUpSheet(
         shape = RectangleShape,
         dragHandle = null
     ) {
-        BlurAppBehind()
+        // Blur only while the sheet is on its way in or showing. A sheet slid away with
+        // close {} can stay composed until its caller removes it; it must not keep the blur.
+        if (state.targetValue != SheetValue.Hidden) {
+            BlurAppBehind()
+        }
         val edge = if (LocalLipaColors.current.ink == LipaPalette.Dark.ink) {
             SheetEdgeDark
         } else {
