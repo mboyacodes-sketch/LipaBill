@@ -223,6 +223,9 @@ interface TransactionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnoreAll(entities: List<TransactionEntity>): List<Long>
 
+    @Query("DELETE FROM transactions WHERE code LIKE 'DEMO%'")
+    suspend fun deleteDemoRows(): Int
+
     @Query("SELECT source || ':' || code FROM transactions")
     suspend fun allSourceCodes(): List<String>
 
@@ -359,15 +362,20 @@ interface TransactionDao {
     )
     suspend fun ledgerSince(sinceMillis: Long): List<TransactionEntity>
 
-    /** Newest balance per source, outside the Home row cap (a quiet second SIM still has one). */
+    /**
+     * Newest balance per source, outside the Home row cap (a quiet second SIM still has one).
+     * One grouped max. SQLite takes [balance] from the row that holds MAX(timestampMillis).
+     * A correlated "max per outer row" scan made Send/Pay wait on boot.
+     */
     @Query(
         """
-        SELECT source, balance FROM transactions t
-        WHERE type != 'FULIZA' AND balance IS NOT NULL
-          AND timestampMillis = (
-              SELECT MAX(timestampMillis) FROM transactions
-              WHERE source = t.source AND type != 'FULIZA' AND balance IS NOT NULL
-          )
+        SELECT latest.source AS source, latest.balance AS balance
+        FROM (
+            SELECT source, balance, MAX(timestampMillis) AS latestAt
+            FROM transactions
+            WHERE type != 'FULIZA' AND balance IS NOT NULL
+            GROUP BY source
+        ) AS latest
         """
     )
     fun observeLatestBalances(): Flow<List<SourceBalance>>
