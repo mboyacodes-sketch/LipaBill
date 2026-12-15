@@ -39,6 +39,8 @@ import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.Expense
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Income
 import com.lipabill.app.ui.theme.Ink
@@ -68,17 +70,45 @@ private val Watch = Color(0xFFB45309)
 /** Categories a budget can be set on (money in and the catch-all are not budgets). */
 private val BudgetCategories = SpendCategory.entries.filter { it != SpendCategory.INCOME }
 
-/** One line for the home screen and the plan card: "until Tue 25 Nov · 1 bill held back". */
-fun safeToSpendDetail(safe: SafeToSpend): String = buildString {
-    append("until ")
-    append(safe.until.format(DayMonth))
-    if (safe.paydayEstimated) append(" (payday)")
-    if (safe.billsDue > 0) {
-        append(" · ")
-        append(formatKsh(safe.reservedForBills))
-        append(if (safe.billsDue == 1) " held for 1 bill" else " held for ${safe.billsDue} bills")
+/**
+ * How that leftover is spread, and which date the window ends on.
+ * Payday and month-end are named. A chosen income day is just the date.
+ */
+fun safeSpendWindow(safe: SafeToSpend): String {
+    val note = when {
+        safe.paydayEstimated -> " (payday)"
+        safe.usingMonthEnd -> " (end of the month)"
+        else -> ""
     }
+    if (safe.daysLeft <= 1) return "${formatKsh(safe.perDay)} for today$note"
+    return "${formatKsh(safe.perDay)} a day for ${safe.daysLeft} days, until ${safe.until.format(DayMonth)}$note"
 }
+
+/** The balance the holds come out of. Absent when nothing was held back, because left is the balance. */
+fun safeSpendFrom(safe: SafeToSpend): String? {
+    if (!safeHasHold(safe)) return null
+    return "Out of ${formatKsh(safe.balance)}"
+}
+
+/** One line per hold that is actually non-zero. Empty holds become a single "nothing held back". */
+fun safeSpendHolds(safe: SafeToSpend): List<String> {
+    val lines = mutableListOf<String>()
+    if (safe.billsDue > 0) {
+        val word = if (safe.billsDue == 1) "1 bill" else "${safe.billsDue} bills"
+        lines += "${formatKsh(safe.reservedForBills)} held for $word"
+    }
+    if (safe.reservedForGoals >= 1.0) lines += "${formatKsh(safe.reservedForGoals)} held for savings"
+    if (safe.reservedForFuliza >= 1.0) lines += "${formatKsh(safe.reservedForFuliza)} still on Fuliza"
+    if (lines.isEmpty()) lines += "Nothing held back"
+    return lines
+}
+
+private fun safeHasHold(safe: SafeToSpend): Boolean =
+    safe.billsDue > 0 || safe.reservedForGoals >= 1.0 || safe.reservedForFuliza >= 1.0
+
+/** One sentence for surfaces that only have a single line, such as the home-screen widget. */
+fun safeToSpendDetail(safe: SafeToSpend): String =
+    (listOfNotNull(safeSpendWindow(safe), safeSpendFrom(safe)) + safeSpendHolds(safe)).joinToString(" · ")
 
 /** Safe to spend, budgets and savings goals in one card near the top of Insights. */
 @Composable
@@ -86,16 +116,23 @@ internal fun PlanCard(
     plan: MoneyPlanUi,
     onSetBudget: (SpendCategory, Double?) -> Unit,
     onSaveGoal: (SavingsGoal) -> Unit,
-    onDeleteGoal: (String) -> Unit
+    onDeleteGoal: (String) -> Unit,
+    onIncomeDay: (Int?) -> Unit = {}
 ) {
     var budgetEdit by remember { mutableStateOf<BudgetEdit?>(null) }
     var goalEdit by remember { mutableStateOf<GoalEdit?>(null) }
 
     InsightCard(title = "Your plan", caption = "What you can spend, where it is going, and what you are saving for") {
         SafeToSpendBlock(plan.safe, ready = plan.isReady)
+        plan.monthReset?.let { reset ->
+            Text(reset.win, style = HomeType.caption, color = Ink)
+            Text(reset.leak, style = HomeType.caption, color = Mute)
+            Text(reset.suggestion, style = HomeType.body, color = Ink)
+        }
+        IncomeDayRow(plan.incomeDay, onIncomeDay)
         HorizontalDivider(color = Canvas)
 
-        Text("Budgets this month", style = HomeType.label, fontWeight = FontWeight.Bold, color = Ink)
+        Text(AppCopy.phrase("Budgets this month"), style = HomeType.label.script(AppCopy.phrase("Budgets this month")), fontWeight = FontWeight.Bold, color = Ink)
         if (plan.budgets.isEmpty()) {
             Text(
                 "Set a monthly limit for a category and LipaBill tracks the pace as payments arrive.",
@@ -113,7 +150,7 @@ internal fun PlanCard(
         )
         HorizontalDivider(color = Canvas)
 
-        Text("Savings goals", style = HomeType.label, fontWeight = FontWeight.Bold, color = Ink)
+        Text(AppCopy.phrase("Savings goals"), style = HomeType.label.script(AppCopy.phrase("Savings goals")), fontWeight = FontWeight.Bold, color = Ink)
         if (plan.goals.isEmpty()) {
             Text(
                 "Name what you are saving for. Your M-Shwari and lock-savings transfers fill it in.",
@@ -156,10 +193,23 @@ internal fun PlanCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IncomeDayRow(selected: Int?, onPick: (Int?) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Payday, if the ledger cannot see one", style = HomeType.caption, color = Mute)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(null to "None", 25 to "25", 28 to "28", 30 to "30").forEach { (day, label) ->
+                LipaChoiceChip(label = label, selected = selected == day, onClick = { onPick(day) })
+            }
+        }
+    }
+}
+
 @Composable
 private fun SafeToSpendBlock(safe: SafeToSpend?, ready: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Safe to spend", style = HomeType.caption, color = Mute)
+        Text(AppCopy.phrase("Safe to spend"), style = HomeType.caption.script(AppCopy.phrase("Safe to spend")), color = Mute)
         if (safe == null) {
             Text(
                 // Until the plan has read the ledger, say so instead of implying no balance.
@@ -169,14 +219,14 @@ private fun SafeToSpendBlock(safe: SafeToSpend?, ready: Boolean) {
             )
             return
         }
+        val perDay = AppCopy.perDay(formatKsh(safe.perDay))
         Text(
-            "${formatKsh(safe.perDay)} a day",
-            style = HomeType.section,
+            perDay,
+            style = HomeType.section.script(perDay),
             fontWeight = FontWeight.Bold,
             color = Ink,
             modifier = Modifier.recordingPrivacyCover()
         )
-        Text(safeToSpendDetail(safe), style = HomeType.caption, color = Mute, modifier = Modifier.recordingPrivacyCover())
     }
 }
 
@@ -240,6 +290,7 @@ private fun BudgetRow(status: BudgetStatus, onEdit: () -> Unit) {
 @Composable
 private fun GoalRow(progress: GoalProgress, onEdit: () -> Unit) {
     val note = when {
+        progress.awaitingSweep -> "Waiting for the savings transfer. The promise is not counted yet."
         progress.done -> "Reached. Well done."
         progress.perWeekNeeded != null && progress.goal.deadline != null ->
             "${formatKsh(progress.perWeekNeeded)} a week to reach it by ${progress.goal.deadline.format(ShortDate)}"
@@ -375,6 +426,7 @@ private fun GoalDialog(
     // Deadline as a choice of horizons; editing keeps the existing date.
     var months by remember { mutableStateOf<Long?>(if (initial == null) 6L else null) }
     var keepDeadline by remember { mutableStateOf(initial?.deadline) }
+    var holdBack by remember { mutableStateOf(initial?.reserveInSafeToSpend ?: (initial?.deadline != null)) }
     val target = parseAmount(amount)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -405,6 +457,10 @@ private fun GoalDialog(
                         LipaChoiceChip(label = label, selected = months == m, onClick = { months = m })
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(checked = holdBack, onCheckedChange = { holdBack = it })
+                    Text("Hold this back from safe to spend", style = HomeType.caption, color = Ink)
+                }
             }
         },
         confirmButton = {
@@ -422,7 +478,12 @@ private fun GoalDialog(
                             name = name.trim(),
                             target = target!!,
                             createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis(),
-                            deadline = deadline
+                            deadline = deadline,
+                            reserveInSafeToSpend = holdBack,
+                            reservedPerCycle = initial?.reservedPerCycle,
+                            paydaySweep = initial?.paydaySweep ?: "off",
+                            sweepAmount = initial?.sweepAmount,
+                            sweepPercent = initial?.sweepPercent
                         )
                     )
                 }
@@ -470,10 +531,10 @@ internal fun WatchingCard(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Space.gap)) {
                     TextButton(onClick = { onRecurringChoice(pattern.key, true) }) {
-                        Text("Yes, it repeats")
+                        Text(AppCopy.phrase("Yes, it repeats"))
                     }
                     TextButton(onClick = { onRecurringChoice(pattern.key, false) }) {
-                        Text("Not a bill")
+                        Text(AppCopy.phrase("Not a bill"))
                     }
                 }
             }
