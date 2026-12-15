@@ -31,6 +31,8 @@ import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.ui.LipaChoiceChip
 import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.locale.AppCopy
+import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.HomeType
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.Mute
@@ -55,7 +57,7 @@ internal fun TransactionFilterSheet(
             apply()
             close(onDismiss)
         }
-        Text("Filter payments", style = HomeType.greeting, color = Ink)
+        Text(AppCopy.phrase("Filter payments"), style = HomeType.greeting.script(AppCopy.phrase("Filter payments")), color = Ink)
         if (sources.size > 1) {
             FilterTitle("Wallet or bank")
             FlowRow(
@@ -90,7 +92,7 @@ internal fun TransactionFilterSheet(
                     onType(null)
                 }
             }) {
-                Text("Clear all", style = HomeType.label, color = Accent)
+                Text(AppCopy.phrase("Clear all"), style = HomeType.label.script(AppCopy.phrase("Clear all")), color = Accent)
             }
         }
     }
