@@ -8,9 +8,10 @@ package com.lipabill.app.payments.qr
  *  - Tag 83 sub 01 "02" = Buy Goods (till). Seen on one real static till QR. INFERRED.
  *  - Paybill, Send Money, and agent codes for tag 83 sub 01: UNKNOWN. Add them to [MPESA_TYPE_CODES]
  *    only once seen on a real code. Until then those QRs resolve to UNKNOWN and the user picks.
- *  - Where the paybill account number lives: probably tag 62 sub 01 (bill number) or sub 05
- *    (reference label). [ACCOUNT_REF_SUBTAGS] is the order we try. Note 62/05 = "01" on the till
- *    QR, so we only read an account for PAYBILL.
+ *  - Paybill account is tag 62 sub 01 (bill number). Tag 62 sub 05 is a type marker on real
+ *    M-Pesa codes ("01" till, "04" mobile), not an account — a till QR carries "01" there.
+ *  - With no type code: that marker, or a bill number, says till or paybill. An explicit type
+ *    code we have not seen stays UNKNOWN so we don't guess over Safaricom's own field.
  *  - A credit party that is a Kenyan mobile number is treated as SEND_MONEY (INFERRED).
  */
 object PayTypeResolver {
@@ -42,6 +43,10 @@ object PayTypeResolver {
 
     val ACCOUNT_REF_SUBTAGS = listOf("01", "05")
     const val ADDITIONAL_DATA_TAG = "62"
+    /** Tag 62 sub 05. On real M-Pesa codes these are type markers, not account numbers. */
+    const val REFERENCE_SUBTAG = "05"
+    const val REFERENCE_TILL = "01"
+    const val REFERENCE_PHONE = "04"
 
     private val KENYAN_MOBILE = Regex("^(?:254|0)(?:7|1)\\d{8}$")
 
@@ -62,18 +67,26 @@ object PayTypeResolver {
         }
         val code = EmvTlv.text(mpesa, MPESA_TYPE_SUBTAG)
         val mapped = code?.let { MPESA_TYPE_CODES[it] }
+        val reference = referenceLabel(tags)
+        val bill = billNumber(tags)
 
         val (type, confidence) = when {
             mapped != null -> mapped to TypeConfidence.INFERRED
+            // A type code we have not seen on a real QR stays unknown. Don't guess over it.
+            !code.isNullOrEmpty() -> PayType.UNKNOWN to TypeConfidence.NONE
             creditParty != null && KENYAN_MOBILE.matches(creditParty) ->
                 PayType.SEND_MONEY to TypeConfidence.INFERRED
+            reference == REFERENCE_TILL -> PayType.TILL to TypeConfidence.INFERRED
+            bill != null -> PayType.PAYBILL to TypeConfidence.INFERRED
             else -> PayType.UNKNOWN to TypeConfidence.NONE
         }
         return Resolution(
             type = type,
             confidence = confidence,
             creditParty = creditParty,
-            accountRef = if (type == PayType.PAYBILL) accountRef(tags) else null
+            // Keep a bill number even when the type is still unknown, so choosing Paybill
+            // (or the Pay form) can show the account instead of a blank field.
+            accountRef = if (type == PayType.PAYBILL || type == PayType.UNKNOWN) bill else null
         )
     }
 
@@ -85,12 +98,18 @@ object PayTypeResolver {
         return raw.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
     }
 
-    fun accountRef(tags: Map<String, Any>): String? {
+    /** Tag 62 sub 01, the EMV bill number. Sub 05 is a type marker on M-Pesa codes, not this. */
+    fun billNumber(tags: Map<String, Any>): String? {
         val extra = EmvTlv.sub(tags, ADDITIONAL_DATA_TAG) ?: return null
-        return ACCOUNT_REF_SUBTAGS.firstNotNullOfOrNull { sub ->
-            EmvTlv.text(extra, sub)?.trim()?.takeIf { it.isNotEmpty() }
-        }
+        return EmvTlv.text(extra, ACCOUNT_SUBTAG)?.trim()?.takeIf { it.isNotEmpty() }
     }
+
+    fun referenceLabel(tags: Map<String, Any>): String? {
+        val extra = EmvTlv.sub(tags, ADDITIONAL_DATA_TAG) ?: return null
+        return EmvTlv.text(extra, REFERENCE_SUBTAG)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun accountRef(tags: Map<String, Any>): String? = billNumber(tags)
 
     /** Tag 83 labelled `m-pesa.com`. An unlabelled tag 83 doesn't count. */
     private fun mpesaTemplate(tags: Map<String, Any>): Map<String, Any>? {
