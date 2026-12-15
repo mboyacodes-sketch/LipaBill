@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.SoftBlue
 
 /** Soft circular badge with a centered accent glyph (settings rows, pass cards). */
@@ -22,7 +23,7 @@ fun AccentGlyphBadge(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     fill: Color = SoftBlue,
-    tint: Color = Accent,
+    tint: Color = AccentText,
     size: Dp = 32.dp,
     iconSize: Dp = size * 0.5f
 ) {
