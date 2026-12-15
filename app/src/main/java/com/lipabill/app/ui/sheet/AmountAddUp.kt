@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.sheet
 
 import androidx.compose.foundation.background
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -312,6 +313,7 @@ fun AmountAddUpDialog(
                 Text("Use total", style = HomeType.rowTitle)
             }
             TextButton(
+    colors = lipaTextButtonColors(),
                 onClick = onDismiss,
                 modifier = Modifier.padding(top = 2.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)

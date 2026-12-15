@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.list
 
 import androidx.compose.runtime.remember
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import com.lipabill.app.ui.locale.AppCopy
 import com.lipabill.app.ui.locale.script
 import com.lipabill.app.ui.theme.Hairline
@@ -65,6 +66,7 @@ import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.SheetTextEditor
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.HomeType
@@ -351,6 +353,7 @@ internal fun LazyListScope.transactionFeed(
                 )
                 if (searchQuery.isNotBlank() && onClearSearch != null) {
                     TextButton(
+    colors = lipaTextButtonColors(),
                         onClick = onClearSearch,
                         modifier = Modifier.padding(top = 2.dp)
                     ) {
@@ -523,12 +526,12 @@ internal fun EmptyState(
         )
         if (onClearSearch != null) {
             Spacer(modifier = Modifier.height(Space.block))
-            TextButton(onClick = onClearSearch) {
+            TextButton(colors = lipaTextButtonColors(), onClick = onClearSearch) {
                 Text(AppCopy.phrase("Show all history"))
             }
         } else if (onClearFilter != null) {
             Spacer(modifier = Modifier.height(Space.block))
-            TextButton(onClick = onClearFilter) {
+            TextButton(colors = lipaTextButtonColors(), onClick = onClearFilter) {
                 Text(AppCopy.phrase("Clear filter"))
             }
         } else if (!hasPermission && !searching) {
@@ -556,7 +559,7 @@ internal fun SmsAccessPrompt(
                 style = HomeType.body,
                 color = Mute
             )
-        TextButton(onClick = onAllow) {
+        TextButton(colors = lipaTextButtonColors(), onClick = onAllow) {
             Text(AppCopy.phrase("Allow SMS to see your transactions"))
         }
     }
@@ -604,7 +607,7 @@ private fun NoPaymentsYetCard(
                 CircularProgressIndicator(
                     modifier = Modifier.size(28.dp),
                     strokeWidth = 3.dp,
-                    color = Accent
+                    color = AccentText
                 )
                 Spacer(Modifier.height(Space.gap))
                 Text(AppCopy.phrase("Reading your messages…"), style = HomeType.rowTitle.script(AppCopy.phrase("Reading your messages…")), textAlign = TextAlign.Center)
@@ -642,7 +645,7 @@ private fun NoPaymentsYetCard(
                 AccentWideButton(onClick = onRescan, height = 48.dp) {
                     Text(AppCopy.phrase("Check my messages now"))
                 }
-                TextButton(onClick = onOpenSettings) {
+                TextButton(colors = lipaTextButtonColors(), onClick = onOpenSettings) {
                     Text(if (sources.isEmpty()) "Choose wallets and banks" else "Add a wallet or bank")
                 }
             }
