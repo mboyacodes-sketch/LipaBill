@@ -445,6 +445,7 @@ class TransactionRepository(
      */
     suspend fun seedDemoLedgerIfEmpty() {
         if (!BuildConfig.DEBUG) return
+        if (securePreferences.sampleDataDismissed) return
         if (!securePreferences.firstRunSetupDone) return
         if (inboxReader.hasSmsPermission()) return
         if (securePreferences.payPhone.isNullOrBlank()) {
@@ -464,6 +465,23 @@ class TransactionRepository(
                 }
             }
         }
+    }
+
+    /**
+     * Developer action. Inserts any missing sample rows even when the ledger
+     * already has real transactions. Real rows are left in place.
+     */
+    suspend fun insertSampleRows(): Int {
+        if (!BuildConfig.DEBUG && !BuildConfig.SIDELOAD_DISTRIBUTION) return 0
+        return withContext(Dispatchers.IO) {
+            dao.insertIgnoreAll(DemoLedger.rows(System.currentTimeMillis())).count { it != -1L }
+        }
+    }
+
+    /** Developer action. Deletes rows whose receipt code starts with DEMO. */
+    suspend fun deleteSampleRows(): Int {
+        if (!BuildConfig.DEBUG && !BuildConfig.SIDELOAD_DISTRIBUTION) return 0
+        return withContext(Dispatchers.IO) { dao.deleteDemoRows() }
     }
 
     /** One-shot purge/repair/reclassify — prefs flags make repeats free after the first pass. */
