@@ -88,7 +88,14 @@ object CategoryRules {
         breaksOnFee = true
     )
 
-    val all = listOf(foodDelivery, fuliza, anyOutgoing, discretionary, feeLike)
+    /** Agent cash-outs (withdrawals). Same rule as iOS `ChallengeCategory.cashOut`. */
+    val cashOut = CategoryRule(
+        categoryId = "cash_out",
+        nameContains = emptyList(),
+        types = setOf(TransactionType.WITHDRAW)
+    )
+
+    val all = listOf(foodDelivery, fuliza, anyOutgoing, discretionary, feeLike, cashOut)
 
     /** A one-payee rule: `payee:Java House` matches that name only. */
     const val PAYEE_PREFIX = "payee:"
