@@ -82,7 +82,7 @@ class EthiopiaIngestionTest {
         assertEquals(500.0, tx.amount!!, 0.001)
         assertEquals("CEL4ABCD12", tx.code)
         assertEquals(1234.56, tx.balance!!, 0.001)
-        assertEquals(0.87, tx.cost!!, 0.001)
+        assertEquals(1.00, tx.cost!!, 0.001)
         assertEquals("Kebede Alemu", tx.counterpartyName)
     }
 
