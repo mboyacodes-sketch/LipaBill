@@ -74,6 +74,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -721,7 +722,11 @@ fun PayProfileScreen(
                                 .verticalScroll(scroll),
                             verticalArrangement = Arrangement.spacedBy(22.dp)
                         ) {
-                            CodeSection("Payments") {
+                            if (paymentSlides.isEmpty()) {
+                                // First visit: say what a code is, then offer the three kinds as choices.
+                                GetPaidIntro(walletLabel)
+                            }
+                            CodeSection(if (paymentSlides.isEmpty()) "Where money goes" else "Payments") {
                                 paymentSlides.forEachIndexed { index, slide ->
                                     CodeRow(
                                         icon = { RowIcon(kindIcon(slide.kind)) },
@@ -735,7 +740,10 @@ fun PayProfileScreen(
                                     if (index < paymentSlides.lastIndex || unsetPaymentKinds.isNotEmpty()) RowDivider()
                                 }
                                 unsetPaymentKinds.forEachIndexed { index, kind ->
-                                    AddRow("Add ${kindTitle(kind).lowercase()}") {
+                                    AddRow(
+                                        title = "Add ${kindTitle(kind).lowercase()}",
+                                        detail = kindHint(kind, walletLabel)
+                                    ) {
                                         requestMode = RequestQrMode.Payments
                                         startAddPayment(kind)
                                     }
@@ -772,7 +780,10 @@ fun PayProfileScreen(
                                 }
                                 if (unsetSocialPlatforms.isNotEmpty() || contactUnset) {
                                     Box {
-                                        AddRow("Add a social") { addSocialOpen = true }
+                                        AddRow(
+                                            title = "Add a social",
+                                            detail = "WhatsApp, Instagram, or a contact card, so people can find you"
+                                        ) { addSocialOpen = true }
                                         DropdownMenu(expanded = addSocialOpen, onDismissRequest = { addSocialOpen = false }) {
                                             if (contactUnset) {
                                                 DropdownMenuItem(
@@ -1318,8 +1329,58 @@ private fun RowIcon(icon: ImageVector) {
     }
 }
 
+/** One line under "Add …" so a first-time user knows which kind fits them. */
+private fun kindHint(kind: PayLink.Kind, walletLabel: String): String = when (kind) {
+    PayLink.Kind.PHONE -> "Your $walletLabel number. For friends and family"
+    PayLink.Kind.TILL -> "A Buy Goods till. For a shop or stall"
+    PayLink.Kind.PAYBILL -> "A business number and account"
+}
+
+/** Shown above the choices until the first payment code is saved. */
 @Composable
-private fun AddRow(title: String, onClick: () -> Unit) {
+private fun GetPaidIntro(walletLabel: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(CardWhite)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(SoftBlue),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                Icons.Outlined.QrCode2,
+                contentDescription = null,
+                tint = AccentText,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Get paid by QR",
+                style = HomeType.rowTitle,
+                color = Ink,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                "People scan your code to send you money on $walletLabel. Nobody has to type your number.",
+                style = HomeType.caption,
+                color = Mute,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AddRow(title: String, detail: String? = null, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1338,7 +1399,12 @@ private fun AddRow(title: String, onClick: () -> Unit) {
             Icon(Icons.Filled.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Text(title, style = HomeType.rowTitle, color = AccentText, fontWeight = FontWeight.SemiBold)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = HomeType.rowTitle, color = AccentText, fontWeight = FontWeight.SemiBold)
+            if (detail != null) {
+                Text(detail, style = HomeType.caption, color = Mute, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
     }
 }
 
