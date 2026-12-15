@@ -29,7 +29,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.lipabill.app.social.ContactCard
 import com.lipabill.app.social.SocialDialCountry
 import com.lipabill.app.ui.sheet.EditableSheetField
@@ -63,13 +62,13 @@ internal fun ContactNetworkSheet(
     onCancelEdit: () -> Unit,
     onCopy: () -> Unit,
     onShare: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onEdit: (() -> Unit)? = null,
+    onRemove: (() -> Unit)? = null
 ) {
     // System IME on purpose — Contact needs letters/@/. ; do not wrap in InterceptSystemIme.
     Column(
-        modifier = modifier
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ContactBrandMark(size = 40.dp)
@@ -80,7 +79,7 @@ internal fun ContactNetworkSheet(
                 editing -> "Add Contact"
                 else -> "Contact"
             },
-            style = HomeType.section.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            style = HomeType.greeting,
             color = Ink,
             textAlign = TextAlign.Center
         )
@@ -204,22 +203,14 @@ internal fun ContactNetworkSheet(
                 onCopy = onCopy
             )
             Text(
-                text = "Friends scan with their camera to Add contact. Tap the code to copy the card.",
+                text = "Friends scan with their camera to add you.",
                 style = HomeType.caption,
                 color = Mute,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 12.dp)
             )
-            Spacer(modifier = Modifier.height(24.dp))
-            AccentWideButton(onClick = onShare) {
-                Text("Share", style = HomeType.rowTitle)
-                Spacer(modifier = Modifier.size(8.dp))
-                Icon(
-                    Icons.Outlined.IosShare,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Spacer(modifier = Modifier.height(Space.block))
+            CodeActionRow(name = "Contact", onShare = onShare, onCopy = onCopy, onEdit = onEdit, onRemove = onRemove)
         }
     }
 }
