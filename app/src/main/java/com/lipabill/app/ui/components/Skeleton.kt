@@ -109,62 +109,6 @@ fun SkeletonScreen(
 }
 
 @Composable
-fun HomeSkeleton(modifier: Modifier = Modifier) {
-    SkeletonScreen(modifier = modifier) { brush ->
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SkeletonBone(
-                modifier = Modifier
-                    .width(120.dp)
-                    .height(28.dp),
-                brush = brush
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            SkeletonCircle(size = 36.dp, brush = brush)
-            Spacer(modifier = Modifier.width(10.dp))
-            SkeletonCircle(size = 36.dp, brush = brush)
-        }
-        Spacer(modifier = Modifier.height(Space.section))
-        SkeletonBone(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(132.dp),
-            shape = RoundedCornerShape(28.dp),
-            brush = brush
-        )
-        Spacer(modifier = Modifier.height(Space.block))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            repeat(5) {
-                SkeletonBone(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(72.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    brush = brush
-                )
-            }
-        }
-        Spacer(modifier = Modifier.height(Space.section))
-        SkeletonBone(
-            modifier = Modifier
-                .width(140.dp)
-                .height(18.dp),
-            brush = brush
-        )
-        Spacer(modifier = Modifier.height(Space.block))
-        repeat(6) {
-            SkeletonListRow(brush = brush)
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-    }
-}
-
-@Composable
 fun InsightsSkeleton(modifier: Modifier = Modifier) {
     SkeletonScreen(modifier = modifier) { brush ->
         SkeletonBone(
