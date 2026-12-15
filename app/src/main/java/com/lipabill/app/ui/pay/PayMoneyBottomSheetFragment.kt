@@ -653,7 +653,7 @@ private fun MethodSegmentedRow(
     }
 }
 
-/** "Scan" inside the Till / Business number field; opens Scan to Pay. */
+/** "Scan" inside the Till / Business number field. The code comes back into this form. */
 @Composable
 private fun PayScanButton(onClick: () -> Unit) {
     TextButton(onClick = onClick) {
