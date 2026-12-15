@@ -13,7 +13,9 @@ import com.lipabill.app.data.model.TransactionType
         Index(value = ["source", "code"], unique = true),
         Index(value = ["timestampMillis"]),
         Index(value = ["source"]),
-        Index(value = ["type", "timestampMillis"])
+        Index(value = ["type", "timestampMillis"]),
+        // Newest balance per wallet: GROUP BY source, MAX(timestampMillis).
+        Index(value = ["source", "timestampMillis"])
     ]
 )
 /** One money confirmation from any enabled wallet or bank. */
