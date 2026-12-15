@@ -1,6 +1,7 @@
 package com.lipabill.app.ui.paylink
 
 import androidx.compose.ui.draw.scale
+import com.lipabill.app.ui.theme.lipaTextButtonColors
 import com.lipabill.app.ui.sheet.BottomUpSheet
 import com.lipabill.app.ui.detail.ReceiptIconButton
 import androidx.compose.material3.Button
@@ -125,6 +126,7 @@ import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.InAppKeyboard
 import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.theme.Accent
+import com.lipabill.app.ui.theme.AccentText
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
 import com.lipabill.app.ui.theme.Debit
@@ -691,14 +693,14 @@ fun PayProfileScreen(
                             title = { Text("Delete this ${kindTitle(kind).lowercase()} code?") },
                             text = { Text("People with the old code can no longer use it.") },
                             confirmButton = {
-                                TextButton(onClick = {
+                                TextButton(colors = lipaTextButtonColors(), onClick = {
                                     confirmDeleteKind = null
                                     openCode = null
                                     deletePaymentDestination(kind)
                                 }) { Text("Delete", color = Expense) }
                             },
                             dismissButton = {
-                                TextButton(onClick = { confirmDeleteKind = null }) { Text("Cancel") }
+                                TextButton(colors = lipaTextButtonColors(), onClick = { confirmDeleteKind = null }) { Text("Cancel") }
                             }
                         )
                     }
@@ -846,7 +848,7 @@ fun PayProfileScreen(
                                             Icon(
                                                 if (revealDetails) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                                                 contentDescription = if (revealDetails) "Hide details" else "Show details",
-                                                tint = Accent,
+                                                tint = AccentText,
                                                 modifier = Modifier.size(20.dp)
                                             )
                                         }
@@ -1111,7 +1113,7 @@ fun PayProfileScreen(
                                         Icon(
                                             Icons.Outlined.Payments,
                                             contentDescription = null,
-                                            tint = Accent,
+                                            tint = AccentText,
                                             modifier = Modifier.size(28.dp)
                                         )
                                     },
@@ -1312,7 +1314,7 @@ private fun RowIcon(icon: ImageVector) {
             .background(SoftBlue),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = AccentText, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1336,7 +1338,7 @@ private fun AddRow(title: String, onClick: () -> Unit) {
             Icon(Icons.Filled.Add, contentDescription = null, tint = Accent, modifier = Modifier.size(18.dp))
         }
         Spacer(modifier = Modifier.width(12.dp))
-        Text(title, style = HomeType.rowTitle, color = Accent, fontWeight = FontWeight.SemiBold)
+        Text(title, style = HomeType.rowTitle, color = AccentText, fontWeight = FontWeight.SemiBold)
     }
 }
 
