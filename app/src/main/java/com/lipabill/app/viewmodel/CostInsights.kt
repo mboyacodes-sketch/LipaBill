@@ -10,6 +10,7 @@ import com.lipabill.app.engage.CategoryRules
 import com.lipabill.app.ui.util.formatKsh
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -74,24 +75,46 @@ fun countsAsSpendOutflow(type: TransactionType, counterpartyName: String?, amoun
 data class FeeSummary(
     val total: Double = 0.0,
     val withdrawCount: Int = 0,
-    val withdrawFees: Double = 0.0
-)
+    val withdrawFees: Double = 0.0,
+    /** Fuliza access fees. The draw itself is not spend. */
+    val fulizaFees: Double = 0.0,
+    /** Payments whose message named no fee, so [total] is a floor. */
+    val unknownCount: Int = 0
+) {
+    val frictionTotal: Double get() = total + fulizaFees
+}
 
-/** Transaction costs on money that went out. Fuliza access fees live on the Fuliza ledger. */
+/**
+ * Transaction costs on money that went out, plus Fuliza access fees.
+ * A missing fee is counted in [FeeSummary.unknownCount], never treated as zero.
+ * An explicit zero is a waiver.
+ */
 fun feeSummary(txs: Iterable<MpesaTransaction>): FeeSummary {
     var total = 0.0
     var withdrawCount = 0
     var withdrawFees = 0.0
+    var fulizaFees = 0.0
+    var unknownCount = 0
     for (tx in txs) {
-        if (!tx.type.isOutgoing()) continue
-        val cost = tx.cost?.takeIf { it > 0.0 } ?: 0.0
-        total += cost
-        if (tx.type == TransactionType.WITHDRAW) {
-            withdrawCount++
-            withdrawFees += cost
+        val state = feeState(tx) ?: continue
+        when (state) {
+            FeeState.UNKNOWN -> unknownCount++
+            FeeState.WAIVED -> Unit
+            FeeState.PARSED -> {
+                val cost = tx.cost ?: 0.0
+                if (tx.type == TransactionType.FULIZA) {
+                    fulizaFees += cost
+                } else {
+                    total += cost
+                    if (tx.type == TransactionType.WITHDRAW) {
+                        withdrawCount++
+                        withdrawFees += cost
+                    }
+                }
+            }
         }
     }
-    return FeeSummary(total, withdrawCount, withdrawFees)
+    return FeeSummary(total, withdrawCount, withdrawFees, fulizaFees, unknownCount)
 }
 
 /**
@@ -191,7 +214,9 @@ data class RegularPayee(
     val nextDue: LocalDate,
     val payments: Int,
     val essential: Boolean = false,
-    val watched: Boolean = false
+    val watched: Boolean = false,
+    /** Day totals, oldest first. Confirmed bills reserve the max of the last three. */
+    val recentAmounts: List<Double> = emptyList()
 )
 
 /** Payees that can be regular bills. Airtime is habit noise, not a bill. */
@@ -363,7 +388,8 @@ fun detectRegulars(
             nextDue = lastPaid.plusDays(typicalGap),
             payments = dates.size,
             essential = marked(markKeys, essentials),
-            watched = marked(markKeys, watched)
+            watched = marked(markKeys, watched),
+            recentAmounts = amounts.takeLast(3)
         )
     }
     return regulars.sortedByDescending { it.monthlyCost }
@@ -530,6 +556,28 @@ fun periodBars(
             )
         }
         .toList()
+}
+
+/**
+ * The last [count] calendar months of money out, ending on [end]'s month.
+ * The last bar is the month being looked at. Short stretches still get this
+ * chart; [periodBars] stays empty until the selected range itself is longer than a month.
+ */
+fun recentSpendMonths(
+    outflowByDate: Map<LocalDate, Double>,
+    end: LocalDate,
+    count: Int = 6
+): List<PeriodBar> {
+    val last = YearMonth.from(end)
+    val months = count.coerceIn(1, 12)
+    return (months - 1 downTo 0).map { back ->
+        val month = last.minusMonths(back.toLong())
+        PeriodBar(
+            label = month.month.getDisplayName(TextStyle.SHORT, Locale.US),
+            inflow = 0.0,
+            outflow = outflowByDate.filterKeys { YearMonth.from(it) == month }.values.sum()
+        )
+    }
 }
 
 /** Average money out per day to payees [matches] picks, over the [days] before [beforeMillis]. */
