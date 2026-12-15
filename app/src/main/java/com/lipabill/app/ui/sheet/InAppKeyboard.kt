@@ -42,7 +42,6 @@ import com.lipabill.app.ui.adapt.WindowHeight
 import com.lipabill.app.ui.theme.Accent
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
-import com.lipabill.app.ui.theme.GeometricSansFamily
 import com.lipabill.app.ui.theme.Ink
 import com.lipabill.app.ui.theme.LocalAppType
 import com.lipabill.app.ui.theme.Mute
@@ -77,11 +76,11 @@ private const val BackspaceRepeatMs = 55L
 
 @Composable
 private fun keyLetterStyle(): TextStyle {
-    val scale = LocalAppType.current.scale
+    val type = LocalAppType.current
     return TextStyle(
-        fontFamily = GeometricSansFamily,
-        fontSize = (24f * scale).sp,
-        lineHeight = (28f * scale).sp,
+        fontFamily = type.greeting.fontFamily,
+        fontSize = (24f * type.scale).sp,
+        lineHeight = (28f * type.scale).sp,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center
     )
@@ -89,11 +88,11 @@ private fun keyLetterStyle(): TextStyle {
 
 @Composable
 private fun keyLabelStyle(): TextStyle {
-    val scale = LocalAppType.current.scale
+    val type = LocalAppType.current
     return TextStyle(
-        fontFamily = GeometricSansFamily,
-        fontSize = (18f * scale).sp,
-        lineHeight = (22f * scale).sp,
+        fontFamily = type.greeting.fontFamily,
+        fontSize = (18f * type.scale).sp,
+        lineHeight = (22f * type.scale).sp,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center
     )
