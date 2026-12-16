@@ -59,33 +59,44 @@ class MpesaReverseTest {
     }
 
     @Test
-    fun share_stops_after_the_balance() {
-        val raw = "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM. " +
-            "New M-PESA balance is Ksh1,234.56. Transaction cost, Ksh7.00. " +
-            "Amount you can transact within the day is 499,950.00. Download new M-PESA app"
+    fun share_is_the_transaction_without_the_balance() {
+        val raw = "UKNR735IGK Confirmed.You have received Ksh20,000.00 from CO-OPBANK CORPORATE M-PESA " +
+            "PAYMENTS 5186899 on 23/11/26 at 3:14 PM New M-PESA balance is Ksh21,250.00. " +
+            "Separate personal and business funds through Pochi la Biashara on *334#."
         assertEquals(
-            "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM. " +
-                "New M-PESA balance is Ksh1,234.56.",
+            "UKNR735IGK Confirmed.You have received Ksh20,000.00 from CO-OPBANK CORPORATE M-PESA " +
+                "PAYMENTS 5186899 on 23/11/26 at 3:14 PM",
             shareTextFor(tx(rawBody = raw))
         )
     }
 
     @Test
-    fun share_handles_balance_without_spaces_or_cents() {
+    fun share_drops_the_full_stop_before_the_balance() {
+        val raw = "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM. " +
+            "New M-PESA balance is Ksh1,234.56. Transaction cost, Ksh7.00. " +
+            "Amount you can transact within the day is 499,950.00."
         assertEquals(
-            "X1 Confirmed. Ksh5 paid to SHOP. New M-PESA balance is Ksh 900.",
-            trimAfterBalance("X1 Confirmed. Ksh5 paid to SHOP. New M-PESA balance is Ksh 900.Transaction cost, Ksh0.00.")
+            "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM",
+            shareTextFor(tx(rawBody = raw))
         )
         assertEquals(
-            "Paid KES 200.00 to SHOP. Avail. Bal: KES 3,100.00.",
-            trimAfterBalance("Paid KES 200.00 to SHOP. Avail. Bal: KES 3,100.00. Ref 123. Call 0700000000")
+            "Paid KES 200.00 to SHOP",
+            trimBeforeBalance("Paid KES 200.00 to SHOP. Avail. Bal: KES 3,100.00. Ref 123.")
+        )
+    }
+
+    @Test
+    fun share_stops_at_the_cost_when_there_is_no_balance() {
+        assertEquals(
+            "X1 Confirmed. Ksh5 paid to SHOP on 1/1/26 at 9:00 AM",
+            trimBeforeBalance("X1 Confirmed. Ksh5 paid to SHOP on 1/1/26 at 9:00 AM. Transaction cost, Ksh0.00.")
         )
     }
 
     @Test
     fun share_keeps_messages_with_no_balance_whole() {
-        val raw = "ABC1 Confirmed. Fuliza M-PESA amount is Ksh 100.00. Interest charged Ksh1.00."
-        assertEquals(raw, shareTextFor(tx(rawBody = "  $raw  ")))
+        val raw = "ABC1 Confirmed. Fuliza M-PESA amount is Ksh 100.00. Interest charged Ksh1.00"
+        assertEquals(raw, shareTextFor(tx(rawBody = "  $raw.  ")))
     }
 
     @Test
