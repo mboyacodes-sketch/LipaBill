@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cache shares: decrypted pass originals (read grant only). -->
+<paths>
+    <cache-path name="pass_previews" path="pass_previews/" />
+</paths>

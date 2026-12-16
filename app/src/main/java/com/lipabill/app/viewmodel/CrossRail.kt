@@ -15,7 +15,7 @@ import kotlin.math.abs
  *   The user's own money moved; neither leg is spend or income.
  *
  * Save-time rules in ConfirmationIngestion already drop the common bank mirrors. This
- * read-time pass catches what they miss so Insights, Habits, Wrapped, and Home **All**
+ * read-time pass catches what they miss so Insights, Habits, and Home **All**
  * agree on one row per payment. A single Home History chip still shows that rail raw
  * (see [homeHistoryLedger]) so bank statements stay visible when you filter to a bank.
  */

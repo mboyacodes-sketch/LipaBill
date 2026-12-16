@@ -882,7 +882,7 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
      * Safe to spend, budget pace and goals, for Home and Insights. Reads a capped window of
      * the ledger without SMS bodies (months of history, enough for bills and payday).
      */
-    /** Capped, body-free ledger the plan and Wrapped share (one DB subscription). */
+    /** Capped, body-free ledger the plan reads (one DB subscription). */
     private val planLedger = combine(
         repo.observeWalletList(fuliza = false, limit = PLAN_WINDOW),
         repo.observeWalletList(fuliza = true, limit = 40),
@@ -892,47 +892,10 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    /** Last month told as story cards; null when there is no history for it. */
     /** The plan's ledger narrowed to the Insights rails (all when none are picked). */
     private val planLedgerForRails = combine(planLedger, insightsRailsFlow) { ledger, rails ->
         if (rails.isEmpty()) ledger else ledger.filter { it.source in rails }
     }
-
-    /** Fuliza draws for the Wrapped Fuliza card (a month holds far fewer than this). */
-    private val wrapFuliza = repo.observeWalletList(fuliza = true, limit = WRAP_FULIZA_WINDOW)
-
-    /**
-     * Last month as story cards; null when there is no history for it. Limited to the
-     * Settings-enabled rails (or the one picked in Insights), with Fuliza draws mixed in
-     * only when M-Pesa is in scope.
-     */
-    val wrapped: StateFlow<WrapCards?> = combine(
-        planLedger,
-        wrapFuliza,
-        combine(rails, insightsRailsFlow) { r, picked -> picked.ifEmpty { r.sources } },
-        app.spendCategoryOverrides
-    ) { ledger, fuliza, scope, overrides ->
-        val withFuliza = if (MoneySource.MPESA in scope) ledger + fuliza else ledger
-        buildMonthWrap(wrappedMonth(java.time.LocalDate.now()), withFuliza.filter { it.source in scope }, overrides)
-    }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    /**
-     * The year as story cards (see [yearWrapWindow]). Reads the full ledgers, not the
-     * capped plan window, so heavy years are not cut short. Same rail scope as [wrapped].
-     */
-    val yearWrap: StateFlow<WrapCards?> = combine(
-        mpesaLedger,
-        fulizaLedger,
-        combine(rails, insightsRailsFlow) { r, picked -> picked.ifEmpty { r.sources } },
-        app.spendCategoryOverrides
-    ) { ledger, fuliza, scope, overrides ->
-        val withFuliza = if (MoneySource.MPESA in scope) ledger + fuliza else ledger
-        buildYearWrap(java.time.LocalDate.now(), withFuliza.filter { it.source in scope }, overrides)
-    }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val moneyPlan: StateFlow<MoneyPlanUi> = combine(
         planLedgerForRails,
@@ -1160,8 +1123,6 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         private const val SEARCH_MIN_CHARS = 2
         /** Ledger rows the money plan reads: months of history for bills and payday. */
         internal const val PLAN_WINDOW = 3000
-        /** Fuliza rows Wrapped reads for a month (a month holds far fewer). */
-        internal const val WRAP_FULIZA_WINDOW = 500
         private const val HOME_PAGE_SIZE = 80
         /** Max Home search hits — enough to scroll, small enough to stay snappy. */
         private const val SEARCH_RESULT_LIMIT = 80

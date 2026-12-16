@@ -268,14 +268,4 @@
     <string name="widget_safe_label">ዛሬ መውጣት የሚቻል</string>
     <string name="widget_reveal">መጠኖችን አሳይ</string>
     <string name="widget_hide">መጠኖችን ደብቅ</string>
-    <string name="wrap_personality_fuliza_frequent">ተደጋጋሚ የፉሊዛ ተጠቃሚ</string>
-    <string name="wrap_personality_fuliza_frequent_body">ፉሊዛን %1$d ጊዜ ተጠቅመዋል። የወሩ መጨረሻ ስምዎን ያውቃል።</string>
-    <string name="wrap_personality_family_anchor">የቤተሰብ መልህቅ</string>
-    <string name="wrap_personality_family_anchor_body">አንድ ሰው ከላኩት ትልቁን ድርሻ አግኝቷል። ማንን መደወል እንዳለብዎ ሁሉም ያውቃል።</string>
-    <string name="wrap_personality_fee_heavy">የክፍያ ለጋሽ</string>
-    <string name="wrap_personality_fee_heavy_body">ክፍያዎች ከወጣው እያንዳንዱ 100 ሳንቲም ከ1 በላይ በጸጥታ ወስደዋል። ትልቅ እና ጥቂት እንቅስቃሴ የበለጠ ይጠብቃል።</string>
-    <string name="wrap_personality_quiet_operator">ጸጥተኛ አስኪያጅ</string>
-    <string name="wrap_personality_quiet_operator_body">አብዛኛዎቹ ቀናት ገንዘብዎ ቆሞ ነበር። ሲያስፈልግ ይንቀሳቀሳሉ።</string>
-    <string name="wrap_personality_everyday_mover">የዕለት ተዕለት አንቀሳቃሽ</string>
-    <string name="wrap_personality_everyday_mover_body">ገንዘብ ገቢ፣ ገንዘብ ወጪ፣ ከሞላ ጎደል በየቀኑ። ስልክዎ ቦርሳዎ ነው።</string>
 </resources>

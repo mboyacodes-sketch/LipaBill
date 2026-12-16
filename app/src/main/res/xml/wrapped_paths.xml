@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Cache shares: Wrapped cards and decrypted pass originals (read grant only). -->
-<paths>
-    <cache-path name="wrapped" path="wrapped/" />
-    <cache-path name="pass_previews" path="pass_previews/" />
-</paths>
