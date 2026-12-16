@@ -59,18 +59,38 @@ class MpesaReverseTest {
     }
 
     @Test
-    fun share_is_the_receipt_code_only() {
-        val raw =
-            "REF99 Confirmed. Ksh50.00 sent to ANN on 2/2/24 at 8:00 PM. New M-PESA balance is Ksh9.00."
-        val share = shareTextFor(tx(rawBody = raw))
-        assertEquals("ABC123", share)
-        assertFalse(share.contains("balance", ignoreCase = true))
-        assertFalse(share.contains("Ksh", ignoreCase = true))
+    fun share_stops_after_the_balance() {
+        val raw = "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM. " +
+            "New M-PESA balance is Ksh1,234.56. Transaction cost, Ksh7.00. " +
+            "Amount you can transact within the day is 499,950.00. Download new M-PESA app"
+        assertEquals(
+            "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM. " +
+                "New M-PESA balance is Ksh1,234.56.",
+            shareTextFor(tx(rawBody = raw))
+        )
     }
 
     @Test
-    fun share_stays_the_code_when_the_body_is_empty() {
+    fun share_handles_balance_without_spaces_or_cents() {
+        assertEquals(
+            "X1 Confirmed. Ksh5 paid to SHOP. New M-PESA balance is Ksh 900.",
+            trimAfterBalance("X1 Confirmed. Ksh5 paid to SHOP. New M-PESA balance is Ksh 900.Transaction cost, Ksh0.00.")
+        )
+        assertEquals(
+            "Paid KES 200.00 to SHOP. Avail. Bal: KES 3,100.00.",
+            trimAfterBalance("Paid KES 200.00 to SHOP. Avail. Bal: KES 3,100.00. Ref 123. Call 0700000000")
+        )
+    }
+
+    @Test
+    fun share_keeps_messages_with_no_balance_whole() {
+        val raw = "ABC1 Confirmed. Fuliza M-PESA amount is Ksh 100.00. Interest charged Ksh1.00."
+        assertEquals(raw, shareTextFor(tx(rawBody = "  $raw  ")))
+    }
+
+    @Test
+    fun share_falls_back_to_the_code_when_the_body_is_empty() {
         assertEquals("ABC123", shareTextFor(tx(rawBody = "")))
-        assertEquals("ABC123", shareTextFor(tx(rawBody = "No date here and balance Ksh1")))
+        assertEquals("ABC123", shareTextFor(tx(rawBody = "   ")))
     }
 }

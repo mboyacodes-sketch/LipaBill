@@ -56,5 +56,25 @@ fun openMpesaReverseSms(context: android.content.Context, tx: MpesaTransaction) 
     }
 }
 
-/** Receipt code only. The SMS body can include the balance. */
-internal fun shareTextFor(tx: MpesaTransaction): String = tx.code
+/**
+ * The confirmation message up to and including its balance, such as
+ * "New M-PESA balance is Ksh1,234.56." What follows (transaction cost, daily
+ * limit, adverts) is left out. Falls back to the receipt code when there is
+ * no message.
+ */
+internal fun shareTextFor(tx: MpesaTransaction): String {
+    val body = tx.rawBody.trim()
+    return if (body.isEmpty()) tx.code else trimAfterBalance(body)
+}
+
+/** First "balance <amount>" in the message, with the full stop that ends it. */
+private val BALANCE_END = Regex(
+    "\\bbal(?:ance)?\\b\\.?(?:\\s+is)?[\\s:]*(?:ksh|kes|etb|birr|usd)?[\\s.]*\\d[\\d,]*(?:\\.\\d+)?\\.?",
+    RegexOption.IGNORE_CASE
+)
+
+/** Cuts [body] after its balance. Returns it whole when it states no balance. */
+internal fun trimAfterBalance(body: String): String {
+    val match = BALANCE_END.find(body) ?: return body.trim()
+    return body.substring(0, match.range.last + 1).trim()
+}
