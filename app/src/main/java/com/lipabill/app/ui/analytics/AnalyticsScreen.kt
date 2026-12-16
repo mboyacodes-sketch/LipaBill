@@ -111,19 +111,12 @@ fun MetricsScreen(
     onOpenCheckIn: () -> Unit = {},
     onOpenTransactions: () -> Unit = {},
     onOpenBreakPayment: (Long) -> Unit = {},
-    modifier: Modifier = Modifier,
-    /** Open last month's Wrapped as soon as it is ready (from the 1st-of-month notification). */
-    openWrapped: Boolean = false,
-    onWrappedOpened: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val stats by viewModel.analyticsSummary.collectAsStateWithLifecycle()
     val plan by viewModel.moneyPlan.collectAsStateWithLifecycle()
     val insightsRails by viewModel.insightsRails.collectAsStateWithLifecycle()
-    val wrapped by viewModel.wrapped.collectAsStateWithLifecycle()
-    val yearWrap by viewModel.yearWrap.collectAsStateWithLifecycle()
-    var showWrapped by remember { mutableStateOf(false) }
-    var showYearWrap by remember { mutableStateOf(false) }
     DisposableEffect(viewModel) {
         onDispose { viewModel.resetInsightsFilters() }
     }
@@ -152,12 +145,6 @@ fun MetricsScreen(
         while (shown < INSIGHTS_GROUPS) {
             withFrameNanos { }
             shown++
-        }
-    }
-    LaunchedEffect(openWrapped, wrapped) {
-        if (openWrapped && wrapped != null) {
-            showWrapped = true
-            onWrappedOpened()
         }
     }
     val earnedNow = stats.badges.filter { it.earned }.map { it.id }.toSet()
@@ -415,16 +402,6 @@ fun MetricsScreen(
                 )
             }
 
-            if (shown >= 10 && mpesa) {
-                // The year leads in December and January, when "your year" is the moment.
-                val yearFirst = java.time.LocalDate.now().monthValue in setOf(12, 1)
-                val month = wrapped?.let { story -> @Composable { WrappedTeaser(story, onOpen = { showWrapped = true }) } }
-                val year = yearWrap?.let { story ->
-                    @Composable { WrappedTeaser(story, onOpen = { showYearWrap = true }, eyebrow = "YEAR WRAPPED") }
-                }
-                (if (yearFirst) listOfNotNull(year, month) else listOfNotNull(month, year)).forEach { it() }
-            }
-
             if (shown >= 11 && canExportPdf) {
                 ExportBlock(
                     rangeLabel = stats.rangeLabel,
@@ -433,15 +410,6 @@ fun MetricsScreen(
             }
             Spacer(modifier = Modifier.height(Space.section))
         }
-    }
-
-    val story = wrapped
-    if (showWrapped && story != null) {
-        WrappedDialog(story, onDismiss = { showWrapped = false })
-    }
-    val yearStory = yearWrap
-    if (showYearWrap && yearStory != null) {
-        WrappedDialog(yearStory, onDismiss = { showYearWrap = false })
     }
 
     if (showDatePicker) {

@@ -21,7 +21,9 @@ class EngagementScheduler(private val context: Context) {
     fun ensureScheduled() {
         scheduleCheckIn(ChallengeClock.deviceZone())
         scheduleChallengeSweep()
-        scheduleWrappedReady(context, ChallengeClock.deviceZone())
+        // Wrapped is gone: drop the monthly "your month is wrapped" job and its channel.
+        WorkManager.getInstance(context).cancelUniqueWork("wrapped-ready")
+        androidx.core.app.NotificationManagerCompat.from(context).deleteNotificationChannel("monthly_wrapped")
     }
 
     fun scheduleChallengeSweep() {

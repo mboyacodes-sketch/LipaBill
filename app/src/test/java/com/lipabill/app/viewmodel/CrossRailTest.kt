@@ -11,7 +11,6 @@ import com.lipabill.app.testTransaction
 import java.time.LocalDate
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -150,33 +149,6 @@ class CrossRailTest {
         val once = moneyPictureLedger(ledger)
         assertEquals(once, moneyPictureLedger(once))
         assertEquals(1_210.0, flowTotals(once, WalletAccount.MPESA).second, 0.01)
-    }
-
-    @Test
-    fun wrapCountsEachPaymentOnceAndLeavesOwnTransfersOut() {
-        val ledger = listOf(
-            tx(MoneySource.MPESA, RECEIVED, 50_000.0, "EMPLOYER", day = "2026-10-01"),
-            // One paybill, texted by M-PESA and by the merchant's bank.
-            tx(MoneySource.MPESA, PAYBILL, 2_000.0, "EQUITY PAYBILL", cost = 23.0, day = "2026-10-05"),
-            tx(MoneySource.EQUITY, BUY_GOODS, 2_000.0, "NAIVAS", second = 20, day = "2026-10-05"),
-            // KCB → M-PESA top-up.
-            tx(MoneySource.KCB, SENT, 7_000.0, "M-PESA", day = "2026-10-08"),
-            tx(MoneySource.MPESA, RECEIVED, 7_000.0, "KCB", second = 30, day = "2026-10-08"),
-            // M-PESA → own Airtel line, with a fee.
-            tx(MoneySource.MPESA, PAYBILL, 1_000.0, "AIRTEL MONEY", cost = 15.0, day = "2026-10-09"),
-            tx(MoneySource.AIRTEL_MONEY, RECEIVED, 1_000.0, "M-PESA", second = 10, day = "2026-10-09")
-        )
-        // buildWrapCards now reconciles itself; calling with raw ledger must still be correct.
-        val c = buildWrapCards(
-            LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-31"),
-            ledger, emptyMap(), zone
-        )!!
-        assertEquals(6, c.txnCount) // 7 messages, one bank copy dropped
-        assertEquals(50_000.0, c.moneyIn, 0.01) // top-ups are not income
-        assertEquals(2_023.0 + 15.0, c.moneyOut, 0.01) // the paybill once, plus the transfer fee
-        assertFalse(c.topSpots.any { it.name == "AIRTEL MONEY" })
-        assertFalse(c.topPeople.any { it.name == "KCB" || it.name == "M-PESA" })
-        assertEquals(2_000.0, c.biggestPayment!!.amount, 0.01)
     }
 
     @Test
