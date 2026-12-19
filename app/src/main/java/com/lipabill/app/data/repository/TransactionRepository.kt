@@ -184,6 +184,11 @@ class TransactionRepository(
             .map { rows -> rows.associate { it.source to it.balance } }
             .flowOn(Dispatchers.Default)
 
+    /** Newest [limit] SMS bodies from [source]; read once when linking a bank, never logged. */
+    suspend fun recentBodies(source: MoneySource, limit: Int = 10): List<String> = withContext(Dispatchers.IO) {
+        dao.recentBodies(source.name, limit)
+    }
+
     suspend fun latestMpesaBalance(): Double? = withContext(Dispatchers.IO) {
         dao.latestMpesaBalance()
     }

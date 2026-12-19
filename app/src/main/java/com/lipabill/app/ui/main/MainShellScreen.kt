@@ -23,7 +23,10 @@ fun MainShellScreen(
     onOpenSettings: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenHabits: () -> Unit = {},
-    onOpenCheckIn: () -> Unit = {}
+    onOpenCheckIn: () -> Unit = {},
+    bankVm: com.lipabill.app.viewmodel.BankViewModel? = null,
+    onLinkBank: () -> Unit = {},
+    onBankSend: () -> Unit = {}
 ) {
     TransactionListScreen(
         viewModel = listVm,
@@ -42,6 +45,9 @@ fun MainShellScreen(
         onOpenSettings = onOpenSettings,
         onOpenProfile = onOpenProfile,
         onOpenHabits = onOpenHabits,
-        onOpenCheckIn = onOpenCheckIn
+        onOpenCheckIn = onOpenCheckIn,
+        bankViewModel = bankVm,
+        onLinkBank = onLinkBank,
+        onBankSend = onBankSend
     )
 }

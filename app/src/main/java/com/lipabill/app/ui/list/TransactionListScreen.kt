@@ -161,7 +161,10 @@ fun TransactionListScreen(
     onOpenSettings: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenHabits: () -> Unit = {},
-    onOpenCheckIn: () -> Unit = {}
+    onOpenCheckIn: () -> Unit = {},
+    bankViewModel: com.lipabill.app.viewmodel.BankViewModel? = null,
+    onLinkBank: () -> Unit = {},
+    onBankSend: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val typedQuery by viewModel.typedSearchQuery.collectAsStateWithLifecycle()
@@ -208,6 +211,38 @@ fun TransactionListScreen(
         null
     }
     val plan by viewModel.moneyPlan.collectAsStateWithLifecycle()
+    val profile by app.activeProfile.collectAsStateWithLifecycle()
+    // "Me" (your codes) belongs to the phone's mobile-money line, not the profile on screen,
+    // so it stays in the Bank profile too.
+    val dialWallet by app.activeDialWallet.collectAsStateWithLifecycle()
+    val showMe = state.showSendPay || dialWallet != null
+    val bankProfile = bankViewModel != null && profile == com.lipabill.app.bank.AppProfile.BANK
+    var showProfileSheet by remember { mutableStateOf(false) }
+    var managingBank by remember { mutableStateOf<com.lipabill.app.bank.LinkedBank?>(null) }
+    val region by app.appRegion.collectAsStateWithLifecycle()
+    // Pesalink is Kenyan; other countries keep the single mobile-money app.
+    val onProfilePill: (() -> Unit)? = if (bankViewModel != null && region == com.lipabill.app.data.model.AppRegion.KENYA) {
+        { showProfileSheet = true }
+    } else {
+        null
+    }
+    // Bank profile's Home card: linked banks and balances from SMS.
+    val bankBoard: @Composable (Modifier) -> Unit = { mod ->
+        val vm = bankViewModel
+        if (vm != null) {
+            val linked by vm.linked.collectAsStateWithLifecycle()
+            val balances by vm.balances.collectAsStateWithLifecycle()
+            com.lipabill.app.ui.bank.BankHomeBoard(
+                linked = linked,
+                balances = balances,
+                onSend = onBankSend,
+                onLink = onLinkBank,
+                onInsights = onExchange,
+                onManage = { managingBank = it },
+                modifier = mod
+            )
+        }
+    }
     val walletPick = BalanceWalletPick(
         cards = state.walletCards,
         selected = state.balanceWallet,
@@ -491,7 +526,7 @@ fun TransactionListScreen(
                 listState = listState,
                 account = state.account,
                 onScanPay = onScanPay.takeIf { state.showScanPay },
-                onRequest = if (state.showSendPay) onOpenProfile else null,
+                onRequest = if (showMe) onOpenProfile else null,
                 grouped = state.grouped,
                 hasSmsPermission = state.hasSmsPermission,
                 historyReady = state.historyReady,
@@ -521,17 +556,21 @@ fun TransactionListScreen(
                 onBackspace = { viewModel.setSearchQuery(searchEditor.backspace()) },
                 onKeyboardDone = { closeSearch() },
                 middle = {
-                    HomeBoard(
-                        state = middle,
-                        actions = middleActions,
-                        balance = shownBalance,
-                        account = state.account,
-                        showFuliza = state.showFuliza,
-                        fulizaDue = state.fulizaDue,
-                        walletPick = walletPick,
-                        onAccountSelected = viewModel::setWalletAccount,
-                        modifier = Modifier.padding(horizontal = pageMargin)
-                    )
+                    if (bankProfile) {
+                        bankBoard(Modifier.padding(horizontal = pageMargin))
+                    } else {
+                        HomeBoard(
+                            state = middle,
+                            actions = middleActions,
+                            balance = shownBalance,
+                            account = state.account,
+                            showFuliza = state.showFuliza,
+                            fulizaDue = state.fulizaDue,
+                            walletPick = walletPick,
+                            onAccountSelected = viewModel::setWalletAccount,
+                            modifier = Modifier.padding(horizontal = pageMargin)
+                        )
+                    }
                 }
             )
         } else Column(modifier = Modifier.fillMaxSize()) {
@@ -562,21 +601,27 @@ fun TransactionListScreen(
                         onSearch = { openSearch(txHeaderIndex) },
                         onOpenSettings = onOpenSettings,
                         onScanPay = onScanPay.takeIf { state.showScanPay },
-                        onRequest = if (state.showSendPay) onOpenProfile else null
+                        onRequest = if (showMe) onOpenProfile else null,
+                        profile = profile.takeIf { onProfilePill != null },
+                        onProfile = onProfilePill
                     )
                 }
                 item(key = "balance-actions") {
-                    HomeBoard(
-                        state = middle,
-                        actions = middleActions,
-                        balance = shownBalance,
-                        account = state.account,
-                        showFuliza = state.showFuliza,
-                        fulizaDue = state.fulizaDue,
-                        walletPick = walletPick,
-                        onAccountSelected = viewModel::setWalletAccount,
-                        modifier = Modifier.padding(horizontal = pageMargin)
-                    )
+                    if (bankProfile) {
+                        bankBoard(Modifier.padding(horizontal = pageMargin))
+                    } else {
+                        HomeBoard(
+                            state = middle,
+                            actions = middleActions,
+                            balance = shownBalance,
+                            account = state.account,
+                            showFuliza = state.showFuliza,
+                            fulizaDue = state.fulizaDue,
+                            walletPick = walletPick,
+                            onAccountSelected = viewModel::setWalletAccount,
+                            modifier = Modifier.padding(horizontal = pageMargin)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(Space.gap))
                 }
 
@@ -653,6 +698,36 @@ fun TransactionListScreen(
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
         )
+        val manage = managingBank
+        if (manage != null && bankViewModel != null) {
+            val lines by app.simLines.collectAsStateWithLifecycle()
+            com.lipabill.app.ui.bank.ManageBankSheet(
+                link = manage,
+                lines = lines,
+                onUnlink = {
+                    managingBank = null
+                    bankViewModel.unlink(manage.bankId)
+                },
+                onDismiss = { managingBank = null }
+            )
+        }
+        if (showProfileSheet && bankViewModel != null) {
+            val linked by bankViewModel.linked.collectAsStateWithLifecycle()
+            com.lipabill.app.ui.bank.ProfileSheet(
+                current = profile,
+                mobileDetail = state.dialWallet?.let { "${it.label} and mobile wallets" } ?: "M-Pesa and mobile wallets",
+                linked = linked,
+                onPick = { picked ->
+                    showProfileSheet = false
+                    bankViewModel.setProfile(picked)
+                },
+                onLinkBank = {
+                    showProfileSheet = false
+                    onLinkBank()
+                },
+                onDismiss = { showProfileSheet = false }
+            )
+        }
         if (showFulizaPlan) {
             val owed = state.fulizaOutstanding
             BottomUpSheet(onDismiss = { showFulizaPlan = false }) { close ->
@@ -835,6 +910,9 @@ private fun HomeBrandHeader(
     onScanPay: (() -> Unit)? = null,
     /** Your code: payments and socials someone can scan. Null hides it. */
     onRequest: (() -> Unit)? = null,
+    /** Active profile for the switcher pill; null hides it. */
+    profile: com.lipabill.app.bank.AppProfile? = null,
+    onProfile: (() -> Unit)? = null,
     horizontalPadding: Dp = HomeMock.Margin,
     bottomPadding: Dp = HomeMock.HeaderBottom
 ) {
@@ -873,6 +951,10 @@ private fun HomeBrandHeader(
                     color = Ink
                 )
             }
+        }
+        if (profile != null && onProfile != null) {
+            if (onRequest != null) Spacer(Modifier.width(HomeMock.HeaderIconGap))
+            com.lipabill.app.ui.bank.ProfilePill(profile, HomeMock.HeaderIcon, onProfile)
         }
         Spacer(Modifier.weight(1f))
         if (onScanPay != null) {

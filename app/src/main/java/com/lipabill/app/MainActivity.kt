@@ -830,6 +830,10 @@ private fun AuthenticatedApp(
     }
 
     val listVm: TransactionListViewModel = viewModel(viewModelStoreOwner = activity)
+    val bankVm: com.lipabill.app.viewmodel.BankViewModel = viewModel(
+        viewModelStoreOwner = activity,
+        factory = viewModelFactory { com.lipabill.app.viewmodel.BankViewModel(app) }
+    )
     val sendVm: SendMoneyViewModel = viewModel(viewModelStoreOwner = activity)
     val payVm: PayMoneyViewModel = viewModel(viewModelStoreOwner = activity)
     val settingsVm: SettingsViewModel = viewModel(viewModelStoreOwner = activity)
@@ -1564,8 +1568,42 @@ private fun AuthenticatedApp(
                 },
                 onOpenProfile = {
                     navController.navigate(Route.Profile.path)
+                },
+                bankVm = bankVm,
+                onLinkBank = {
+                    navController.navigate(Route.BankLink.path) { launchSingleTop = true }
+                },
+                onBankSend = {
+                    navController.navigate(Route.BankSend.path) { launchSingleTop = true }
                 }
             )
+        }
+        composable(Route.BankLink.path) {
+            BackHandler { navController.popBackStack() }
+            AdaptiveFrame {
+                com.lipabill.app.ui.bank.LinkBankScreen(
+                    viewModel = bankVm,
+                    onBack = { navController.popBackStack() },
+                    onSend = {
+                        navController.navigate(Route.BankSend.path) {
+                            popUpTo(Route.BankLink.path) { inclusive = true }
+                        }
+                    }
+                )
+            }
+        }
+        composable(Route.BankSend.path) {
+            AdaptiveFrame {
+                com.lipabill.app.ui.bank.BankSendScreen(
+                    viewModel = bankVm,
+                    onBack = { navController.popBackStack() },
+                    onLinkBank = {
+                        navController.navigate(Route.BankLink.path) {
+                            popUpTo(Route.BankSend.path) { inclusive = true }
+                        }
+                    }
+                )
+            }
         }
         composable(Route.Profile.path) {
             BackHandler { navController.popBackStack() }

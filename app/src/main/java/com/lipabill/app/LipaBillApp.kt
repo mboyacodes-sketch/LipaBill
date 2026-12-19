@@ -106,6 +106,10 @@ class LipaBillApp : Application() {
     lateinit var engagementScheduler: EngagementScheduler
         private set
 
+    /** Mobile money vs Bank profile, linked banks and Pesalink payees. */
+    lateinit var bankStore: com.lipabill.app.bank.BankStore
+        private set
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _fontSizeSp = MutableStateFlow(12)
@@ -311,6 +315,38 @@ class LipaBillApp : Application() {
         }.stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
+    /** Which profile Home and Insights show. */
+    val activeProfile: StateFlow<com.lipabill.app.bank.AppProfile>
+        get() = bankStore.profile
+
+    /**
+     * The rails Home and Insights show: Settings-enabled rails for the region, narrowed to
+     * the active profile. May be empty (Bank profile before any bank is on).
+     */
+    val profileSources: StateFlow<Set<MoneySource>> by lazy {
+        combine(_appRegion, _enabledSources, bankStore.profile) { region, enabled, profile ->
+            profile.narrow(enabled.ifEmpty { region.sources })
+        }.stateIn(
+            appScope,
+            SharingStarted.Eagerly,
+            bankStore.profile.value.narrow(_enabledSources.value.ifEmpty { _appRegion.value.sources })
+        )
+    }
+
+    fun setProfile(profile: com.lipabill.app.bank.AppProfile) = bankStore.setProfile(profile)
+
+    /**
+     * Links a bank for Pesalink and makes sure its SMS rail is on, so the Bank profile
+     * shows its statements.
+     */
+    fun linkBank(bankId: String, accountTail: String?, subscriptionId: Int) {
+        bankStore.link(bankId, accountTail, subscriptionId)
+        val source = com.lipabill.app.bank.BankDirectory.byId(bankId)?.source ?: return
+        if (source in _appRegion.value.sources && source !in _enabledSources.value) {
+            setEnabledSources(_enabledSources.value + source)
+        }
+    }
+
     /** Make [source]'s line the active dial wallet. False when no active line carries it. */
     fun setActiveWallet(source: MoneySource): Boolean {
         val region = _appRegion.value
@@ -378,6 +414,7 @@ class LipaBillApp : Application() {
     override fun onCreate() {
         super.onCreate()
         securePreferences = SecurePreferences(this)
+        bankStore = com.lipabill.app.bank.BankStore(securePreferences)
         securePreferences.seedDemoSocialHandles()
         _fontSizeSp.value = securePreferences.uiFontSizeSp
         _recordingPrivacy.value = recordingCaptureEnabled()

@@ -374,6 +374,21 @@ class SecurePreferences(context: Context) {
         get() = prefs.getStringSet(KEY_CATEGORY_BUDGETS, null)?.toSet() ?: emptySet()
         set(value) = prefs.edit().putStringSet(KEY_CATEGORY_BUDGETS, HashSet(value)).apply()
 
+    /** Which space Home and Insights show: mobile money or bank ([com.lipabill.app.bank.AppProfile]). */
+    var activeProfile: String?
+        get() = prefs.getString(KEY_ACTIVE_PROFILE, null)
+        set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE, value).apply()
+
+    /** Linked banks, one encoded [com.lipabill.app.bank.LinkedBank] per entry. */
+    var linkedBanks: Set<String>
+        get() = prefs.getStringSet(KEY_LINKED_BANKS, null)?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_LINKED_BANKS, HashSet(value)).apply()
+
+    /** Saved Pesalink payees, one encoded [com.lipabill.app.bank.BankPayee] per entry. */
+    var bankPayees: Set<String>
+        get() = prefs.getStringSet(KEY_BANK_PAYEES, null)?.toSet() ?: emptySet()
+        set(value) = prefs.edit().putStringSet(KEY_BANK_PAYEES, HashSet(value)).apply()
+
     /** Day of month the user named as payday when the ledger has no clean salary. 0 means unset. */
     var incomeDay: Int
         get() = prefs.getInt(KEY_INCOME_DAY, 0).takeIf { it in 1..31 } ?: 0
@@ -762,6 +777,9 @@ class SecurePreferences(context: Context) {
         private const val KEY_CATEGORY_BUDGETS = "category_budgets_v1"
         private const val KEY_SAVINGS_GOALS = "savings_goals_v1"
         private const val KEY_INCOME_DAY = "income_day"
+        private const val KEY_ACTIVE_PROFILE = "active_profile_v1"
+        private const val KEY_LINKED_BANKS = "linked_banks_v1"
+        private const val KEY_BANK_PAYEES = "bank_payees_v1"
         private const val KEY_LAST_PULSE_DAY = "last_pulse_day"
         private const val KEY_DISMISSED_HABIT_NUDGES = "dismissed_habit_nudges"
         private const val KEY_OWN_NUMBERS = "own_numbers"

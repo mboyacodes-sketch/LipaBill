@@ -350,6 +350,17 @@ interface TransactionDao {
     )
     suspend fun latestMpesaBalance(): Double?
 
+    /** Newest SMS bodies from one bank, to read the masked account number for linking. */
+    @Query(
+        """
+        SELECT rawBody FROM transactions
+        WHERE source = :source AND LENGTH(rawBody) > 0
+        ORDER BY timestampMillis DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun recentBodies(source: String, limit: Int): List<String>
+
     /** Ledger rows since [sinceMillis], newest first, without SMS bodies (money moments). */
     @Query(
         """

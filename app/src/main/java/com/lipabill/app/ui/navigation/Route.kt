@@ -5,6 +5,10 @@ import android.net.Uri
 sealed class Route(val path: String) {
     data object List : Route("list")
     data object Profile : Route("profile")
+    /** Bank profile: link a bank for Pesalink. */
+    data object BankLink : Route("bank_link")
+    /** Bank profile: send with Pesalink over the bank's USSD. */
+    data object BankSend : Route("bank_send")
     data object Settings : Route("settings")
     /** Safaricom statement PDF, beside SMS import. Kenya M-PESA only. */
     data object StatementImport : Route("statement_import")
