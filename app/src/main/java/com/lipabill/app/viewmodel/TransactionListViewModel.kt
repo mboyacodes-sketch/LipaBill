@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.mapLatest
@@ -372,11 +373,11 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
 
     private val rails = combine(
         app.appRegion,
-        app.enabledSources,
+        app.profileSources,
         app.simLines,
         app.activeDialWallet
-    ) { region, enabled, lines, active ->
-        val sources = enabled.ifEmpty { region.sources }
+    ) { region, sources, lines, active ->
+        // The active profile's rails only (Mobile money or Bank); already region-resolved.
         Rails(region, sources, balanceWalletChoices(region, sources, lines), active?.ledgerSource, lines)
     }
 
@@ -412,12 +413,10 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val mpesaHome = combine(
-        app.appRegion,
-        app.enabledSources,
+        app.profileSources,
         sourceFilter,
         homePage
-    ) { region, enabled, filter, page ->
-        val catalog = enabled.ifEmpty { region.sources }
+    ) { catalog, filter, page ->
         HomeWindow(
             sources = if (filter != null) setOf(filter) else catalog,
             limit = page,
@@ -448,12 +447,9 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         typeFilter,
         sourceFilter,
         walletAccount,
-        combine(app.appRegion, app.enabledSources, reversedCodes) { region, enabled, undone ->
-            Triple(region, enabled, undone)
-        }
-    ) { query, type, filter, account, regionEnabledUndone ->
-        val (region, enabled, undone) = regionEnabledUndone
-        val catalog = enabled.ifEmpty { region.sources }
+        combine(app.profileSources, reversedCodes) { sources, undone -> sources to undone }
+    ) { query, type, filter, account, sourcesUndone ->
+        val (catalog, undone) = sourcesUndone
         SearchWindow(
             query = query.trim(),
             type = type,
@@ -710,6 +706,19 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         handOffTypeFilter = true
     }
 
+    /** Profile switches start clean: a chip from the other profile would show its rows. */
+    private val profileReset = viewModelScope.launch {
+        app.activeProfile.drop(1).collect {
+            homePage.value = HOME_PAGE_SIZE
+            sourceFilter.value = null
+            insightsRailsFlow.value = emptySet()
+            walletAccount.value = WalletAccount.MPESA
+        }
+    }
+
+    /** Switch Home and Insights between Mobile money and Bank. */
+    fun setProfile(profile: com.lipabill.app.bank.AppProfile) = app.setProfile(profile)
+
     fun setSourceFilter(source: MoneySource?) {
         homePage.value = HOME_PAGE_SIZE
         sourceFilter.value = source
@@ -894,8 +903,8 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
 
     /** Last month told as story cards; null when there is no history for it. */
     /** The plan's ledger narrowed to the Insights rails (all when none are picked). */
-    private val planLedgerForRails = combine(planLedger, insightsRailsFlow) { ledger, rails ->
-        if (rails.isEmpty()) ledger else ledger.filter { it.source in rails }
+    private val planLedgerForRails = combine(planLedger, insightsRailsFlow, app.profileSources) { ledger, rails, profile ->
+        if (rails.isEmpty()) ledger.filter { it.source in profile } else ledger.filter { it.source in rails }
     }
 
     /** Fuliza draws for the Wrapped Fuliza card (a month holds far fewer than this). */
@@ -940,7 +949,8 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
             // Safe to spend counts only the picked wallets when rails are picked; banks alone
             // have no wallet balance to spend from, so it steps aside.
             val wallets = if (picked.isEmpty()) r.balanceWallets else r.balanceWallets.filter { it in picked }
-            val banksOnly = picked.isNotEmpty() && picked.none { it.isWallet }
+            val banksOnly = (picked.isNotEmpty() && picked.none { it.isWallet }) ||
+                (picked.isEmpty() && r.sources.none { it.isWallet })
             Triple(balances, r.copy(balanceWallets = wallets), banksOnly)
         },
         combine(app.budgets, app.goals, app.habitCover) { budgets, goals, cover ->

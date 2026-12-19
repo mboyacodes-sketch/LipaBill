@@ -59,6 +59,7 @@ class AirtelKenyaLiveMenuTest {
                     assertTrue("step $i hints ${action.promptHints} on '$screen'",
                         action.promptHints.any { screen.lowercase().contains(it.lowercase()) })
                 }
+                is UssdAction.Adaptive -> error("Airtel plans are scripted, never adaptive")
             }
         }
         assertTrue("stops at PIN", PinDetector.isPinPrompt(pin))
