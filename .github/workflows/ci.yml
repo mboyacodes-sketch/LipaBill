@@ -36,6 +36,11 @@ jobs:
         run: |
           rsync -a --exclude .git .private-src/ ./
           rm -rf .private-src
+          # Private main can be ahead of this branch. Bank Pesalink USSD
+          # sources import the public bank package, which older branches lack.
+          if [ ! -d app/src/main/java/com/lipabill/app/bank ]; then
+            rm -rf app/src/main/java/com/lipabill/app/ussd/bank
+          fi
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
