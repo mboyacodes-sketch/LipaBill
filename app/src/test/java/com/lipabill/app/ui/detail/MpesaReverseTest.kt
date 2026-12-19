@@ -59,18 +59,49 @@ class MpesaReverseTest {
     }
 
     @Test
-    fun share_is_the_receipt_code_only() {
-        val raw =
-            "REF99 Confirmed. Ksh50.00 sent to ANN on 2/2/24 at 8:00 PM. New M-PESA balance is Ksh9.00."
-        val share = shareTextFor(tx(rawBody = raw))
-        assertEquals("ABC123", share)
-        assertFalse(share.contains("balance", ignoreCase = true))
-        assertFalse(share.contains("Ksh", ignoreCase = true))
+    fun share_is_the_transaction_without_the_balance() {
+        val raw = "UKNR735IGK Confirmed.You have received Ksh20,000.00 from CO-OPBANK CORPORATE M-PESA " +
+            "PAYMENTS 5186899 on 23/11/26 at 3:14 PM New M-PESA balance is Ksh21,250.00. " +
+            "Separate personal and business funds through Pochi la Biashara on *334#."
+        assertEquals(
+            "UKNR735IGK Confirmed.You have received Ksh20,000.00 from CO-OPBANK CORPORATE M-PESA " +
+                "PAYMENTS 5186899 on 23/11/26 at 3:14 PM",
+            shareTextFor(tx(rawBody = raw))
+        )
     }
 
     @Test
-    fun share_stays_the_code_when_the_body_is_empty() {
+    fun share_drops_the_full_stop_before_the_balance() {
+        val raw = "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM. " +
+            "New M-PESA balance is Ksh1,234.56. Transaction cost, Ksh7.00. " +
+            "Amount you can transact within the day is 499,950.00."
+        assertEquals(
+            "REF99 Confirmed. Ksh50.00 sent to ANN 0712345678 on 2/2/24 at 8:00 PM",
+            shareTextFor(tx(rawBody = raw))
+        )
+        assertEquals(
+            "Paid KES 200.00 to SHOP",
+            trimBeforeBalance("Paid KES 200.00 to SHOP. Avail. Bal: KES 3,100.00. Ref 123.")
+        )
+    }
+
+    @Test
+    fun share_stops_at_the_cost_when_there_is_no_balance() {
+        assertEquals(
+            "X1 Confirmed. Ksh5 paid to SHOP on 1/1/26 at 9:00 AM",
+            trimBeforeBalance("X1 Confirmed. Ksh5 paid to SHOP on 1/1/26 at 9:00 AM. Transaction cost, Ksh0.00.")
+        )
+    }
+
+    @Test
+    fun share_keeps_messages_with_no_balance_whole() {
+        val raw = "ABC1 Confirmed. Fuliza M-PESA amount is Ksh 100.00. Interest charged Ksh1.00"
+        assertEquals(raw, shareTextFor(tx(rawBody = "  $raw.  ")))
+    }
+
+    @Test
+    fun share_falls_back_to_the_code_when_the_body_is_empty() {
         assertEquals("ABC123", shareTextFor(tx(rawBody = "")))
-        assertEquals("ABC123", shareTextFor(tx(rawBody = "No date here and balance Ksh1")))
+        assertEquals("ABC123", shareTextFor(tx(rawBody = "   ")))
     }
 }
