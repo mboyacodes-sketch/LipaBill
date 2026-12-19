@@ -213,7 +213,7 @@ class TicketDetailViewModel(
             }
             val uri = androidx.core.content.FileProvider.getUriForFile(
                 app,
-                "${app.packageName}.wrapped",
+                com.lipabill.app.ui.util.CacheFileProvider.authority(app.packageName),
                 opened.file
             )
             openedCopy?.takeIf { it != opened.file }?.delete()

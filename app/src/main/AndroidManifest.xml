@@ -279,16 +279,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Shares one Wrapped story card image at a time, from cache/wrapped only. -->
-        <provider
-            android:name=".ui.analytics.WrappedFileProvider"
-            android:authorities="${applicationId}.wrapped"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/wrapped_paths" />
-        </provider>
 
         <!-- Home-screen widget: safe to spend + balance, masked until the eye is tapped. -->
         <receiver
@@ -335,5 +325,15 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/ussd_accessibility_service" />
         </service>
+        <!-- Opens a ticket's original pass in another app, from cache/pass_previews only. -->
+        <provider
+            android:name=".ui.util.CacheFileProvider"
+            android:authorities="${applicationId}.cacheshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/cache_share_paths" />
+        </provider>
     </application>
 </manifest>
