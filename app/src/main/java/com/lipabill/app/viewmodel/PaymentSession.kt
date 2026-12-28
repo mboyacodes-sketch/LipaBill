@@ -4,6 +4,8 @@ import android.content.Context
 import com.lipabill.app.data.model.ActiveRegion
 import com.lipabill.app.data.model.AppRegion
 import com.lipabill.app.data.prefs.SecurePreferences
+import com.lipabill.app.ui.permissions.DebugPaymentGates
+import com.lipabill.app.ui.permissions.debugPaymentGatesOpen
 import com.lipabill.app.ussd.AccessibilityHelper
 import com.lipabill.app.ussd.PaymentDialResolver
 import com.lipabill.app.ussd.PaymentDialTarget
@@ -56,8 +58,18 @@ fun Context.paymentLineSnapshot(
 ): PaymentLineSnapshot {
     val region = preferences.appRegion
     val enabled = preferences.enabledLedgerSources(region)
-    val needsPerm = !SimLineHelper.hasPhoneStatePermission(this)
-    val lines = if (needsPerm) emptyList() else SimLineHelper.listActiveLines(this, region)
+    val gatesOpen = debugPaymentGatesOpen()
+    val needsPerm = !gatesOpen && !SimLineHelper.hasPhoneStatePermission(this)
+    val realLines = if (SimLineHelper.hasPhoneStatePermission(this)) {
+        SimLineHelper.listActiveLines(this, region)
+    } else {
+        emptyList()
+    }
+    val lines = if (needsPerm) {
+        emptyList()
+    } else {
+        DebugPaymentGates.paymentLines(region, realLines, gatesOpen)
+    }
     val selected = if (needsPerm) {
         null
     } else {
@@ -77,20 +89,27 @@ fun Context.paymentLineSnapshot(
             enabled = enabled
         )
     }
+    val wallet = target?.wallet
+        ?: if (gatesOpen) {
+            PaymentWallet.forRegion(region).firstOrNull { it.ledgerSource in enabled }
+                ?: PaymentWallet.forRegion(region).firstOrNull()
+        } else {
+            null
+        }
     return PaymentLineSnapshot(
         featureEnabled = coordinator.isFeatureEnabled(),
-        accessibilityEnabled = AccessibilityHelper.isLipaBillServiceEnabled(this),
+        accessibilityEnabled = gatesOpen || AccessibilityHelper.isLipaBillServiceEnabled(this),
         simLines = lines,
         selectedSubscriptionId = target?.subscriptionId ?: selected,
         hasSavedSimPreference = preferred >= 0 &&
             eligible.any { line -> line.subscriptionId == preferred },
         needsPhoneStatePermission = needsPerm,
         region = region,
-        hasEligiblePaySim = eligible.isNotEmpty(),
+        hasEligiblePaySim = eligible.isNotEmpty() || (gatesOpen && wallet != null),
         missingPaySimMessage = PaymentDialResolver.missingPaySimMessage(region),
         eligiblePayLines = eligible,
-        activeWallet = target?.wallet,
-        payWalletCaption = target?.let { "Send & Pay with ${it.wallet.badge}" },
+        activeWallet = wallet,
+        payWalletCaption = wallet?.let { "Send & Pay with ${it.badge}" },
         requiresExplicitLinePick = requiresPick,
         explicitLinePickMessage = if (requiresPick) {
             PaymentDialResolver.explicitLinePickMessage(target?.wallet)

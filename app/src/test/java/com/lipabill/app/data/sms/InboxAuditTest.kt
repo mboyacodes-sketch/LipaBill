@@ -108,12 +108,21 @@ class InboxAuditTest {
             } else {
                 com.lipabill.app.data.parser.KenyanConfirmationParser.receiptCode(body)
             }
-            if (quick != null && "${source.name}:$quick" in known && lipaNaKcb && quick in twinCodes) {
-                known.remove("${source.name}:$quick")
+            val knownKey = if (quick != null) {
+                ConfirmationIngestion.sourceKey(
+                    source,
+                    quick,
+                    fuliza = source == MoneySource.MPESA && MpesaSmsFilter.isFulizaConfirmation(body)
+                )
+            } else {
+                null
+            }
+            if (quick != null && knownKey != null && knownKey in known && lipaNaKcb && quick in twinCodes) {
+                known.remove(knownKey)
                 pending.removeAll { it.source == source && twin(it.rawBody) && quick in com.lipabill.app.data.parser.KenyanConfirmationParser.allReceiptCodes(it.rawBody) }
             }
-            if (quick != null && "${source.name}:$quick" in known) {
-                val prior = keptBodyBySourceCode["${source.name}:$quick"]
+            if (quick != null && knownKey != null && knownKey in known) {
+                val prior = keptBodyBySourceCode[knownKey]
                 drop(source, if (prior == body) "exact-duplicate" else "code-collision", body)
                 if (prior != null && prior != body) println("  COLLISION ${source.name} code=${quick.replace(Regex("\\d"), "#")}\n     kept: ${mask(prior)}\n     lost: ${mask(body)}")
                 continue

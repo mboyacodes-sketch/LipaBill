@@ -185,15 +185,6 @@ fun resolveSpendCategory(
     payeeKey: String?,
     overrides: Map<String, String>
 ): SpendCategory {
-    if (payeeKey != null) {
-        val fromKey = SpendCategory.fromId(overrides[payeeKey])
-        if (fromKey != null) return fromKey
-        // Legacy / alias keys the user may have taught under another spelling.
-        for ((storedKey, id) in overrides) {
-            if (storedKey.equals(payeeKey, ignoreCase = true)) {
-                SpendCategory.fromId(id)?.let { return it }
-            }
-        }
-    }
+    spendOverrideCategory(tx, payeeKey, overrides)?.let { return it }
     return autoSpendCategory(tx.type, tx.counterpartyName)
 }

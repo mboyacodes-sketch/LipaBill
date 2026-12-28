@@ -5,6 +5,8 @@ import com.lipabill.app.ui.theme.lipaTextButtonColors
 import com.lipabill.app.data.parser.sanitizeAccountNumber
 import com.lipabill.app.ui.sheet.rememberSheetEditor
 import com.lipabill.app.ui.sheet.EditableSheetField
+import com.lipabill.app.ui.sheet.MoneyReviewSheet
+import com.lipabill.app.ui.util.formatKesMoney
 import com.lipabill.app.ui.payment.PayWalletPicker
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material3.DropdownMenuItem
@@ -317,6 +319,8 @@ private fun ScanPaySheet(
     val amountFocus = remember { FocusRequester() }
     val accountEditor = rememberSheetEditor(state.accountInput)
     val amountEditor = rememberSheetEditor(state.amountInput)
+    var showConfirm by remember { mutableStateOf(false) }
+    BackHandler(enabled = showConfirm) { showConfirm = false }
     LaunchedEffect(qr, state.needsAccount, state.needsTypeConfirm) {
         if (copyOnly || state.needsTypeConfirm) return@LaunchedEffect
         runCatching {
@@ -487,7 +491,7 @@ private fun ScanPaySheet(
         Spacer(Modifier.height(Space.section))
         AccentWideButton(
             // Not close(): if a check stops the payment (access, SIM), the sheet stays put.
-            onClick = onPay,
+            onClick = { showConfirm = true },
             enabled = blocked == null && canPay,
             height = 52.dp,
             modifier = Modifier.fillMaxWidth()
@@ -515,6 +519,21 @@ private fun ScanPaySheet(
                 }
             }
         }
+    }
+    if (showConfirm) {
+        val amount = state.amountText.replace(",", "").toDoubleOrNull()
+        MoneyReviewSheet(
+            amountLabel = amount?.let { formatKesMoney(it) } ?: state.amountText,
+            detail = listOfNotNull(qr.merchantName, numberLine).joinToString(" · "),
+            actionVerb = if (isPhone) "Send" else "Pay",
+            amount = amount,
+            from = state.activeWallet,
+            onBack = { showConfirm = false },
+            onConfirm = {
+                showConfirm = false
+                onPay()
+            }
+        )
     }
 }
 

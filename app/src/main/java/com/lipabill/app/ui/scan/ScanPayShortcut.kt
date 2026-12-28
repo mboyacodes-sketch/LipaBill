@@ -33,6 +33,10 @@ object ScanPayShortcut {
                 .setAction(Intent.ACTION_VIEW)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, true)
+                .putExtra(
+                    com.lipabill.app.notify.NavOpenAuth.EXTRA_TOKEN,
+                    com.lipabill.app.notify.NavOpenAuth.token(context)
+                )
             val shortcut = ShortcutInfoCompat.Builder(context, ID)
                 .setShortLabel(context.getString(R.string.shortcut_scan_pay_short))
                 .setLongLabel(context.getString(R.string.shortcut_scan_pay_long))

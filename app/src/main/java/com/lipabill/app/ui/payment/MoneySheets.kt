@@ -8,10 +8,14 @@ import com.lipabill.app.ui.send.SendMoneyBottomSheetFragment
 /** Fragment-manager helpers for the Send / Pay money sheets. */
 object MoneySheets {
 
-    fun dismiss(fm: FragmentManager) {
+    fun dismiss(fm: FragmentManager, keepSession: Boolean = false) {
         listOf(SendMoneyBottomSheetFragment.TAG, PayMoneyBottomSheetFragment.TAG).forEach { tag ->
-            (fm.findFragmentByTag(tag) as? BottomSheetDialogFragment)
-                ?.dismissAllowingStateLoss()
+            val sheet = fm.findFragmentByTag(tag) as? BottomSheetDialogFragment ?: return@forEach
+            when (sheet) {
+                is SendMoneyBottomSheetFragment -> sheet.keepSessionOnDismiss = keepSession
+                is PayMoneyBottomSheetFragment -> sheet.keepSessionOnDismiss = keepSession
+            }
+            sheet.dismissAllowingStateLoss()
         }
     }
 

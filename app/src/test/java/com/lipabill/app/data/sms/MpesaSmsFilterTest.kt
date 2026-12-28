@@ -52,6 +52,9 @@ class MpesaSmsFilterTest {
         assertFalse(MpesaSmsFilter.isMpesaWalletConfirmation(FULIZA_DRAW_100_SMS))
         assertTrue(MpesaSmsFilter.isMpesaWalletConfirmation(wallet))
         assertFalse(MpesaSmsFilter.isFulizaConfirmation(wallet))
+        assertTrue(MpesaSmsFilter.isTransactionConfirmation(FULIZA_REPAY_FULL_SMS))
+        assertFalse(MpesaSmsFilter.isFulizaConfirmation(FULIZA_REPAY_FULL_SMS))
+        assertTrue(MpesaSmsFilter.isMpesaWalletConfirmation(FULIZA_REPAY_FULL_SMS))
     }
 
     @Test

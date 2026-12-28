@@ -112,8 +112,10 @@ object MpesaStatementParser {
         }
         val seen = HashSet<String>()
         val built = main.sortedBy { it.completedAtMillis }.mapNotNull { row ->
-            if (!seen.add(row.receipt)) return@mapNotNull null
             val reading = classify(row.details)
+            // Payment and Fuliza draw share a receipt; keep both legs.
+            val family = if (reading.type == TransactionType.FULIZA) "FULIZA" else "WALLET"
+            if (!seen.add("${row.receipt}:$family")) return@mapNotNull null
             MpesaTransaction(
                 code = row.receipt,
                 type = reading.type,
@@ -122,7 +124,7 @@ object MpesaStatementParser {
                 counterpartyPhone = reading.phone,
                 timestampMillis = row.completedAtMillis,
                 balance = row.balance,
-                cost = fees[row.receipt],
+                cost = if (reading.type == TransactionType.FULIZA) null else fees[row.receipt],
                 rawBody = "${row.receipt} ${row.details}",
                 source = MoneySource.MPESA
             )

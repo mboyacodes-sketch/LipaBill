@@ -13,8 +13,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Live SMS ingestion for money confirmation messages arriving after install.
- * Upserts the broadcast payload immediately, then kicks a quiet inbox
- * rescan so multipart / delayed writes still land in Room.
+ * Concatenates multipart parts, upserts the assembled body immediately, then
+ * kicks a quiet inbox rescan so delayed writes still land in Room.
  *
  * Does not log SMS bodies. Does not trigger payments or USSD.
  */
@@ -31,11 +31,20 @@ class MpesaSmsReceiver : BroadcastReceiver() {
             try {
                 var matched = false
                 var handledFailure = false
-                messages.forEach { sms ->
-                    when (
-                        val outcome = ConfirmationIngestion.acceptOutcome(
+                val assembled = IncomingSms.assemble(
+                    messages.map { sms ->
+                        IncomingSms.Part(
                             address = sms.displayOriginatingAddress.orEmpty(),
                             body = sms.messageBody.orEmpty(),
+                            timestampMillis = sms.timestampMillis
+                        )
+                    }
+                )
+                assembled.forEach { sms ->
+                    when (
+                        val outcome = ConfirmationIngestion.acceptOutcome(
+                            address = sms.address,
+                            body = sms.body,
                             timestampMillis = sms.timestampMillis,
                             region = app.securePreferences.appRegion,
                             // Enabled rails (region ∩ picks); SIM gates dial only, not SMS.
@@ -48,11 +57,10 @@ class MpesaSmsReceiver : BroadcastReceiver() {
                             app.repository.upsert(outcome.tx)
                         }
                         ConfirmationIngestion.Outcome.Skipped -> {
-                            val body = sms.messageBody.orEmpty()
-                            if (FailureSms.isFailure(body) &&
+                            if (FailureSms.isFailure(sms.body) &&
                                 app.repository.handlePaymentFailure(
-                                    address = sms.displayOriginatingAddress.orEmpty(),
-                                    body = body,
+                                    address = sms.address,
+                                    body = sms.body,
                                     timestampMillis = sms.timestampMillis
                                 )
                             ) {

@@ -22,6 +22,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,11 +58,14 @@ import com.lipabill.app.R
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.parser.sanitizeAccountNumber
 import com.lipabill.app.data.repository.MerchantHit
+import com.lipabill.app.ui.LipaFilterChip
 import com.lipabill.app.ui.payment.MoneySheetWalletBlock
+import com.lipabill.app.ui.privacy.recordingPrivacyCover
 import com.lipabill.app.ui.permissions.paymentAccessDirective
 import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.InAppKeyboard
 import com.lipabill.app.ui.sheet.MoneyReviewSheet
+import com.lipabill.app.ui.sheet.rememberPayCategorySession
 import com.lipabill.app.ui.sheet.MoneySheetScaffold
 import com.lipabill.app.ui.sheet.SheetTextEditor
 import com.lipabill.app.ui.sheet.expandedSheetDialog
@@ -111,12 +116,16 @@ class PayMoneyBottomSheetFragment : BottomSheetDialogFragment() {
     private val host: Host?
         get() = activity as? Host
 
+    /** Scan and consent dismiss the sheet without wiping the typed payment. */
+    var keepSessionOnDismiss: Boolean = false
+
     override fun getTheme(): Int = R.style.Theme_LipaBill_BottomSheetDialog
 
     override fun onCreateDialog(savedInstanceState: Bundle?) = expandedSheetDialog()
 
     override fun onDismiss(dialog: android.content.DialogInterface) {
-        payVm.resetSession()
+        if (!keepSessionOnDismiss) payVm.resetSession()
+        keepSessionOnDismiss = false
         super.onDismiss(dialog)
     }
 
@@ -133,6 +142,7 @@ class PayMoneyBottomSheetFragment : BottomSheetDialogFragment() {
                 host?.onPaySheetConfirm()
             },
             onScanQr = {
+                keepSessionOnDismiss = true
                 dismissAllowingStateLoss()
                 host?.onPayScanRequested()
             }
@@ -238,7 +248,7 @@ fun PayMoneySheetContent(
         val name = hit.paybillChipName()
         return when (hit.type) {
             TransactionType.PAYBILL ->
-                "Paybill details filled from your last $name payment"
+                "Paybill $name filled. Enter the account for this payment."
             else ->
                 "Till details filled from your last $name payment"
         }
@@ -323,7 +333,9 @@ fun PayMoneySheetContent(
     } else {
         when (state.method) {
             PayMethod.PAYBILL, PayMethod.TILL ->
-                if (state.merchantQuery.isBlank()) {
+                if (state.merchantQuery.isBlank() ||
+                    (state.method == PayMethod.PAYBILL && state.businessNumber.length >= 5)
+                ) {
                     emptyList()
                 } else {
                     state.merchantHits.take(5).mapIndexed { i, hit ->
@@ -337,10 +349,7 @@ fun PayMoneySheetContent(
                             phone = "",
                             sentThisMonth = 0,
                             detail = if (state.method == PayMethod.PAYBILL) {
-                                listOfNotNull(
-                                    "Paybill ${hit.identifier}",
-                                    hit.accountHint?.takeIf { it.isNotBlank() }?.let { "Account $it" }
-                                ).joinToString(" · ")
+                                "Paybill ${hit.identifier}"
                             } else {
                                 "Till ${hit.identifier}"
                             }
@@ -462,6 +471,17 @@ fun PayMoneySheetContent(
                                         sanitize = ::sanitizeAccountNumber,
                                         onBulkText = ::claimPaybillPaste,
                                         onFocused = onFieldFocus(PayFocusedField.Account)
+                                    )
+                                }
+                                if (state.businessNumber.length >= 5 && state.priorAccounts.isNotEmpty()) {
+                                    PayPriorAccounts(
+                                        accounts = state.priorAccounts,
+                                        selected = state.accountNumber,
+                                        onSelect = { account ->
+                                            fillNote = null
+                                            payVm.setAccountNumber(account)
+                                            accountEditor.overwrite(account)
+                                        }
                                     )
                                 }
                             }
@@ -600,6 +620,9 @@ fun PayMoneySheetContent(
     sheetAccess.Dialog()
 
     val review = if (showConfirm && state.canPay) payVm.confirmSummary() else null
+    val category = rememberPayCategorySession(
+        draft = if (review != null) payVm.buildSyntheticTransaction() else null
+    )
     if (review != null) {
         MoneyReviewSheet(
             amountLabel = review.third,
@@ -607,8 +630,13 @@ fun PayMoneySheetContent(
             actionVerb = "Pay",
             from = state.activeWallet,
             amount = pendingAmount,
+            showCategory = category.show,
+            suggestedCategory = category.suggested,
+            pickedCategory = category.picked,
+            onCategoryPicked = category.onPick,
             onBack = { showConfirm = false },
             onConfirm = {
+                category.persistIfPicked()
                 showConfirm = false
                 onConfirm()
             }
@@ -674,6 +702,38 @@ private fun PayScanButton(onClick: () -> Unit) {
             color = AccentText,
             modifier = Modifier.clearAndSetSemantics {}
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PayPriorAccounts(
+    accounts: List<String>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "Previous accounts",
+            style = HomeType.caption,
+            fontWeight = FontWeight.SemiBold,
+            color = Mute
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .recordingPrivacyCover(accounts.isNotEmpty()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            accounts.forEach { account ->
+                LipaFilterChip(
+                    label = account,
+                    selected = selected == account,
+                    onClick = { onSelect(account) }
+                )
+            }
+        }
     }
 }
 

@@ -28,6 +28,9 @@ import com.lipabill.app.data.tickets.TicketDocumentKind
 import com.lipabill.app.data.sms.SmsInboxSyncWatcher
 import com.lipabill.app.engage.EngagementScheduler
 import com.lipabill.app.engage.SpendCategory
+import com.lipabill.app.engage.payCategoryKeys
+import com.lipabill.app.engage.spendOverrideCategory
+import com.lipabill.app.viewmodel.payeeKey
 import kotlinx.coroutines.flow.first
 import com.lipabill.app.engage.RecurringChoice
 import com.lipabill.app.engage.RecurringPatterns
@@ -288,9 +291,16 @@ class LipaBillApp : Application() {
      * Re-reads the active SIMs. When a chosen wallet's line shows up that the last check
      * didn't have, rescans the full inbox so SMS skipped while it was missing are imported.
      */
-    fun refreshSimLines(lines: List<SimLine> = SimLineHelper.listActiveLines(this, _appRegion.value)) {
+    fun refreshSimLines(
+        lines: List<SimLine> = com.lipabill.app.ui.permissions.DebugPaymentGates.paymentLines(
+            region = _appRegion.value,
+            realLines = SimLineHelper.listActiveLines(this, _appRegion.value),
+            gatesOpen = securePreferences.debugOpenPaymentGates
+        )
+    ) {
         val region = _appRegion.value
         _simLines.value = lines
+        ensureDebugDialWallet()
         val present = LineGatedSources.onPhone(region, lines)
         val previous = securePreferences.lineWalletsSeen
         securePreferences.lineWalletsSeen = present
@@ -308,6 +318,12 @@ class LipaBillApp : Application() {
         combine(_appRegion, _simLines, _enabledSources, securePreferences.preferredSim) {
                 region, lines, enabled, preferred ->
             PaymentDialResolver.resolve(region, lines, preferred, enabled = enabled)?.wallet
+                ?: if (securePreferences.debugOpenPaymentGates) {
+                    PaymentWallet.forRegion(region).firstOrNull { it.ledgerSource in enabled }
+                        ?: PaymentWallet.forRegion(region).firstOrNull()
+                } else {
+                    null
+                }
         }.stateIn(appScope, SharingStarted.Eagerly, null)
     }
 
@@ -432,6 +448,7 @@ class LipaBillApp : Application() {
             securePreferences = securePreferences,
             merchantDirectory = merchantDirectory,
             onNewTransaction = { tx ->
+                promoteSpendCategoryAliases(tx)
                 ledgerNotifier.show(tx)
                 postMoneyMoments(tx)
             },
@@ -593,6 +610,29 @@ class LipaBillApp : Application() {
         }
     }
 
+    /** Write the same category onto every alias key for this payee. */
+    fun setSpendCategoryOverrides(keys: Collection<String>, category: SpendCategory) {
+        keys.map { it.trim() }.filter { it.isNotEmpty() }.distinct().forEach { key ->
+            setSpendCategoryOverride(key, category)
+        }
+    }
+
+    /**
+     * A till or paybill chosen at payment time is stored under `till:` / `bill:`.
+     * The confirmation SMS is often keyed by the merchant name, so copy the override across.
+     */
+    fun promoteSpendCategoryAliases(tx: MpesaTransaction) {
+        val key = payeeKey(tx) ?: return
+        if (_spendCategoryOverrides.value.containsKey(key)) return
+        val category = spendOverrideCategory(tx, key, _spendCategoryOverrides.value) ?: return
+        setSpendCategoryOverride(key, category)
+        payCategoryKeys(tx).forEach { alias ->
+            if (!_spendCategoryOverrides.value.containsKey(alias)) {
+                setSpendCategoryOverride(alias, category)
+            }
+        }
+    }
+
     /** Move a spend override when a name-keyed payee is renamed. */
     fun moveSpendCategoryOverride(fromKey: String, toKey: String) {
         if (fromKey == toKey || fromKey.isBlank() || toKey.isBlank()) return
@@ -648,7 +688,11 @@ class LipaBillApp : Application() {
         ActiveRegion.current = region
         com.lipabill.app.ui.locale.AppLanguageController.applyFor(region)
         // New country, new wallet set: re-baseline lines so this switch's rescan covers them.
-        val lines = SimLineHelper.listActiveLines(this, region)
+        val lines = com.lipabill.app.ui.permissions.DebugPaymentGates.paymentLines(
+            region = region,
+            realLines = SimLineHelper.listActiveLines(this, region),
+            gatesOpen = securePreferences.debugOpenPaymentGates
+        )
         _simLines.value = lines
         securePreferences.lineWalletsSeen = LineGatedSources.onPhone(region, lines)
         val nextSources = resolvedLedgerSources(region, _enabledSources.value) +
@@ -664,6 +708,19 @@ class LipaBillApp : Application() {
         publishEnabledSources(next)
         if (!rescan || !securePreferences.firstRunSetupDone) return
         refreshLedger()
+    }
+
+    /**
+     * Debug gates need a dial wallet on. If Settings previously pruned M-PESA
+     * because the emulator SIM is not Safaricom, put the region's primary wallet back.
+     */
+    fun ensureDebugDialWallet() {
+        if (!securePreferences.debugOpenPaymentGates) return
+        val region = _appRegion.value
+        if (!region.canSendPay) return
+        val wallets = PaymentWallet.forRegion(region).map { it.ledgerSource }.toSet()
+        if (_enabledSources.value.any { it in wallets }) return
+        setEnabledSources(_enabledSources.value + region.primaryWallet, rescan = false)
     }
 
     private fun publishEnabledSources(sources: Set<MoneySource>) {

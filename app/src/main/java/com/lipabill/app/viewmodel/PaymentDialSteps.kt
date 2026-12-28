@@ -48,7 +48,7 @@ interface PaymentLineState {
         get() = if (requiresExplicitLinePick) {
             sessionPickedSubscriptionId == null
         } else {
-            simLines.size > 1 && !hasSavedSimPreference
+            simLines.count { it.isPayEligible(region) } > 1 && !hasSavedSimPreference
         }
 }
 

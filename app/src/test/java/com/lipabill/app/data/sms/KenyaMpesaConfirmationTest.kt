@@ -102,6 +102,28 @@ class KenyaMpesaConfirmationTest {
         assertEquals(0.01, live.cost!!, 0.001)
         assertEquals(3472.12, live.balance!!, 0.001)
         assertFalse(MpesaSmsFilter.isMpesaWalletConfirmation(FULIZA_DRAW_UKLOH2TGDD_SMS))
+
+        val payment = ConfirmationIngestion.acceptAndParse("MPESA", FULIZA_TWIN_PAYMENT_SMS, ts)!!
+        val draw = ConfirmationIngestion.acceptAndParse("MPESA", FULIZA_TWIN_DRAW_SMS, ts)!!
+        assertEquals(payment.code, draw.code)
+        assertEquals(TransactionType.SENT, payment.type)
+        assertEquals(0.0, payment.balance!!, 0.001)
+        assertEquals(TransactionType.FULIZA, draw.type)
+        assertEquals(467.63, draw.balance!!, 0.001)
+        assertEquals(
+            "MPESA:TJ00SAMPLE",
+            ConfirmationIngestion.sourceKey(payment)
+        )
+        assertEquals(
+            "MPESA:TJ00SAMPLE:FULIZA",
+            ConfirmationIngestion.sourceKey(draw)
+        )
+
+        val repay = ConfirmationIngestion.acceptAndParse("MPESA", FULIZA_REPAY_FULL_SMS, ts)!!
+        assertEquals(TransactionType.SENT, repay.type)
+        assertEquals(592.42, repay.amount!!, 0.001)
+        assertEquals(707.58, repay.balance!!, 0.001)
+        assertEquals("Fuliza M-PESA", repay.counterpartyName)
     }
 
     @Test
@@ -128,6 +150,25 @@ class KenyaMpesaConfirmationTest {
         val tx = ConfirmationIngestion.acceptAndParse("MPESA", body, ts)!!
         assertEquals(10500.0, tx.amount!!, 0.001)
         assertEquals(1_234_567.89, tx.balance!!, 0.001)
+    }
+
+    @Test
+    fun coop_receive_keeps_the_thousands_balance() {
+        val tx = ConfirmationIngestion.acceptAndParse("MPESA", RECEIVE_ULSR77PI9N_SMS, ts)!!
+        assertEquals("ULSR77PI9N", tx.code)
+        assertEquals(TransactionType.RECEIVED, tx.type)
+        assertEquals(50_000.0, tx.amount!!, 0.001)
+        assertEquals(53_038.92, tx.balance!!, 0.001)
+    }
+
+    @Test
+    fun first_gsm7_part_reads_the_cut_off_balance() {
+        val first = RECEIVE_ULSR77PI9N_SMS.take(GSM7_MULTIPART_CHARS)
+        assertTrue(first.endsWith("Ksh53,"))
+        val tx = ConfirmationIngestion.acceptAndParse("MPESA", first, ts)!!
+        assertEquals("ULSR77PI9N", tx.code)
+        assertEquals(50_000.0, tx.amount!!, 0.001)
+        assertEquals(53.0, tx.balance!!, 0.001)
     }
 
     @Test
@@ -172,6 +213,26 @@ class KenyaMpesaConfirmationTest {
                     tx.balance != null
             )
         }
+    }
+
+    @Test
+    fun agent_withdrawal_keeps_wallet_amount_balance_and_cost() {
+        assertTrue(MpesaSmsFilter.isTransactionConfirmation(WITHDRAW_ULOR777IQM_SMS))
+        assertTrue(MpesaSmsFilter.isMpesaWalletConfirmation(WITHDRAW_ULOR777IQM_SMS))
+        assertFalse(MpesaSmsFilter.isFulizaConfirmation(WITHDRAW_ULOR777IQM_SMS))
+
+        val tx = ConfirmationIngestion.acceptAndParse("MPESA", WITHDRAW_ULOR777IQM_SMS, ts)
+        assertNotNull(tx)
+        assertEquals("ULOR777IQM", tx!!.code)
+        assertEquals(TransactionType.WITHDRAW, tx.type)
+        assertEquals(5000.0, tx.amount!!, 0.001)
+        assertEquals(48.92, tx.balance!!, 0.001)
+        assertEquals(69.0, tx.cost!!, 0.001)
+        assertTrue(tx.type.isOutgoing())
+        assertNull(tx.counterpartyPhone)
+        assertEquals("Crescent Telecom TrustMark KAREN", tx.counterpartyName)
+        assertTrue(tx.amount!! < 487_970.0)
+        assertTrue(tx.balance < 487_970.0)
     }
 
     @Test

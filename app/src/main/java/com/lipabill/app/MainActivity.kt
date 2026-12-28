@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
@@ -95,6 +96,7 @@ import com.lipabill.app.ui.permissions.AccessibilityHealthProbe
 import com.lipabill.app.ui.permissions.A11yCoachKind
 import com.lipabill.app.ui.permissions.FirstRunSetupScreen
 import com.lipabill.app.ui.permissions.consentPageFor
+import com.lipabill.app.ui.permissions.debugPaymentGatesOpen
 import com.lipabill.app.ui.permissions.missingPaymentAccess
 import com.lipabill.app.ui.permissions.onNotificationPermission
 import com.lipabill.app.ui.permissions.onNotificationsDismissed
@@ -123,6 +125,7 @@ import com.lipabill.app.ui.util.hideKeyboardOnOutsideTap
 import com.lipabill.app.device.HandheldDeviceGate
 import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.metrics.SetupBlocker
+import com.lipabill.app.notify.NavOpenAuth
 import com.lipabill.app.ui.device.UnsupportedDeviceScreen
 import com.lipabill.app.pay.PayLink
 import com.lipabill.app.ui.scan.ScanPayShortcut
@@ -201,6 +204,7 @@ class MainActivity : AppCompatActivity(),
         acceptReceiptIntent(intent)
         acceptPayIntent(intent)
         captureIncomingDocument(intent)
+        restorePinCancelDraft(savedInstanceState)
         val app = application as LipaBillApp
         setContent {
             val fontSize by app.fontSizeSp.collectAsStateWithLifecycle()
@@ -267,6 +271,50 @@ class MainActivity : AppCompatActivity(),
         // The task can come forward with the notification intent already on the activity.
         acceptReceiptIntent(intent)
         acceptPayIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        val draft = PendingPaymentReceipt.peekRestoreDraft() ?: return
+        outState.putString(STATE_RESTORE_FLOW, draft.flow.name)
+        outState.putDouble(STATE_RESTORE_AMOUNT, draft.amount)
+        outState.putString(STATE_RESTORE_TYPE, draft.type.name)
+        outState.putLong(STATE_RESTORE_TX_ID, draft.transactionId)
+        outState.putString(STATE_RESTORE_NAME, draft.counterpartyName)
+        outState.putString(STATE_RESTORE_PHONE, draft.counterpartyPhone)
+        outState.putString(STATE_RESTORE_ACCOUNT, draft.accountHint)
+    }
+
+    private fun restorePinCancelDraft(savedInstanceState: Bundle?) {
+        if (savedInstanceState == null || PendingPaymentReceipt.hasRestoreDraft()) return
+        val flowName = savedInstanceState.getString(STATE_RESTORE_FLOW) ?: return
+        val typeName = savedInstanceState.getString(STATE_RESTORE_TYPE) ?: return
+        val flow = runCatching { PendingPaymentReceipt.Flow.valueOf(flowName) }.getOrNull() ?: return
+        val type = runCatching { TransactionType.valueOf(typeName) }.getOrNull() ?: return
+        PendingPaymentReceipt.restoreDraft(
+            PendingPaymentReceipt.RestoreDraft(
+                flow = flow,
+                amount = savedInstanceState.getDouble(STATE_RESTORE_AMOUNT),
+                type = type,
+                transactionId = savedInstanceState.getLong(STATE_RESTORE_TX_ID),
+                counterpartyName = savedInstanceState.getString(STATE_RESTORE_NAME),
+                counterpartyPhone = savedInstanceState.getString(STATE_RESTORE_PHONE),
+                accountHint = savedInstanceState.getString(STATE_RESTORE_ACCOUNT)
+            )
+        )
+        intent?.putExtra(EXTRA_RETURN_TO_AMOUNT_AFTER_PIN_CANCEL, true)
+    }
+
+    fun clearPaymentHandlers() {
+        sendConfirmHandler = null
+        payConfirmHandler = null
+        payScanHandler = null
+        requestConsent = null
+    }
+
+    fun dismissMoneyUiForLock() {
+        MoneySheets.dismiss(supportFragmentManager)
+        clearPaymentHandlers()
     }
 
     /**
@@ -364,6 +412,7 @@ class MainActivity : AppCompatActivity(),
 
     private fun acceptReceiptIntent(intent: Intent?) {
         if (intent == null) return
+        if (!NavOpenAuth.matches(this, intent)) return
         val request = receiptOpenRequestFrom(
             extraId = intent.getLongExtra(EXTRA_OPEN_RECEIPT_ID, 0L),
             extraCode = intent.getStringExtra(EXTRA_OPEN_RECEIPT_CODE),
@@ -426,6 +475,13 @@ class MainActivity : AppCompatActivity(),
         /** Money moments open Insights, where the plan and budgets live. */
         const val EXTRA_OPEN_INSIGHTS = "com.lipabill.app.OPEN_INSIGHTS"
         const val EXTRA_OPEN_TICKET_ID = "com.lipabill.app.OPEN_TICKET_ID"
+        private const val STATE_RESTORE_FLOW = "restore_flow"
+        private const val STATE_RESTORE_AMOUNT = "restore_amount"
+        private const val STATE_RESTORE_TYPE = "restore_type"
+        private const val STATE_RESTORE_TX_ID = "restore_tx_id"
+        private const val STATE_RESTORE_NAME = "restore_name"
+        private const val STATE_RESTORE_PHONE = "restore_phone"
+        private const val STATE_RESTORE_ACCOUNT = "restore_account"
     }
 }
 
@@ -452,6 +508,7 @@ private fun LipaBillRoot(
     }
 
     if (!phoneOrTablet) {
+        LaunchedEffect(Unit) { AppMetrics.screen("unsupported_device") }
         AdaptiveFrame(expandedMax = 520.dp) { UnsupportedDeviceScreen() }
         return
     }
@@ -480,6 +537,11 @@ private fun LipaBillRoot(
             }
         }
         else -> {
+            val host = activity as MainActivity
+            LaunchedEffect(authState) {
+                AppMetrics.screen("auth_gate")
+                host.dismissMoneyUiForLock()
+            }
             AdaptiveFrame(expandedMax = 520.dp) {
                 AuthGateScreen(
                     state = authState,
@@ -524,6 +586,10 @@ private fun AuthenticatedApp(
     }
     val pendingPkPassUri by host.incomingDocumentUri.collectAsStateWithLifecycle()
     val openedPass by app.openedPass.collectAsStateWithLifecycle()
+    var firstRunSetupDone by remember {
+        mutableStateOf(app.securePreferences.firstRunSetupDone)
+    }
+    val trustedOpen = NavOpenAuth.matches(activity, activity.intent)
     var returnToAmountAfterPinCancel by remember {
         mutableStateOf(
             activity.intent?.getBooleanExtra(
@@ -533,18 +599,33 @@ private fun AuthenticatedApp(
         )
     }
     var openCheckIn by remember {
-        mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_CHECK_IN, false) == true)
+        mutableStateOf(
+            trustedOpen &&
+                activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_CHECK_IN, false) == true
+        )
     }
     var openInsights by remember {
-        mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_INSIGHTS, false) == true)
+        mutableStateOf(
+            trustedOpen &&
+                activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_INSIGHTS, false) == true
+        )
     }
     var openScanPay by remember {
-        mutableStateOf(activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, false) == true)
+        mutableStateOf(
+            trustedOpen &&
+                activity.intent?.getBooleanExtra(MainActivity.EXTRA_OPEN_SCAN_PAY, false) == true
+        )
     }
     /** Scan opened from the Till / Paybill field: put the code back into that form. */
-    var scanFillsPay by remember { mutableStateOf(false) }
+    var scanFillsPay by rememberSaveable { mutableStateOf(false) }
     var openTicketId by remember {
-        mutableLongStateOf(activity.intent?.getLongExtra(MainActivity.EXTRA_OPEN_TICKET_ID, 0L) ?: 0L)
+        mutableLongStateOf(
+            if (trustedOpen) {
+                activity.intent?.getLongExtra(MainActivity.EXTRA_OPEN_TICKET_ID, 0L) ?: 0L
+            } else {
+                0L
+            }
+        )
     }
     var instantHomeReturn by remember { mutableStateOf(false) }
     LaunchedEffect(instantHomeReturn) {
@@ -560,6 +641,7 @@ private fun AuthenticatedApp(
             ) {
                 returnToAmountAfterPinCancel = true
             }
+            if (!NavOpenAuth.matches(activity, intent)) return@Consumer
             if (intent.getBooleanExtra(MainActivity.EXTRA_OPEN_CHECK_IN, false)) {
                 openCheckIn = true
             }
@@ -577,8 +659,8 @@ private fun AuthenticatedApp(
     }
 
     val openPasses = pendingPkPassUri != null || openedPass !is OpenedPass.Idle
-    LaunchedEffect(openPasses) {
-        if (openPasses) {
+    LaunchedEffect(openPasses, firstRunSetupDone) {
+        if (openPasses && firstRunSetupDone) {
             navController.navigate(Route.Tickets.path) {
                 launchSingleTop = true
             }
@@ -689,8 +771,8 @@ private fun AuthenticatedApp(
     var pendingConsentComplete by remember { mutableStateOf<(() -> Unit)?>(null) }
     var accessibilityNote by remember { mutableStateOf<String?>(null) }
 
-    fun dismissMoneySheets() {
-        MoneySheets.dismiss(activity.supportFragmentManager)
+    fun dismissMoneySheets(keepSession: Boolean = false) {
+        MoneySheets.dismiss(activity.supportFragmentManager, keepSession)
     }
 
     fun openConsent(
@@ -698,15 +780,21 @@ private fun AuthenticatedApp(
         note: String? = null,
         onComplete: (() -> Unit)? = null
     ) {
-        if (!app.securePreferences.firstRunSetupDone) return
+        if (!firstRunSetupDone) return
         val fm = activity.supportFragmentManager
         val reopenSend = MoneySheets.isSendShowing(fm)
         val reopenPay = MoneySheets.isPayShowing(fm)
-        dismissMoneySheets()
+        dismissMoneySheets(keepSession = true)
         pendingConsentComplete = {
             onComplete?.invoke()
-            if (reopenSend) MoneySheets.showSend(fm)
-            if (reopenPay) MoneySheets.showPay(fm)
+            if (reopenSend) {
+                MoneySheets.showSend(fm)
+                AppMetrics.screen("send_sheet")
+            }
+            if (reopenPay) {
+                MoneySheets.showPay(fm)
+                AppMetrics.screen("pay_sheet")
+            }
         }
         accessibilityNote = note
         // Already on this consent page (e.g. user just returned from Settings) —
@@ -723,6 +811,9 @@ private fun AuthenticatedApp(
     }
 
     host.requestConsent = { page, onComplete -> openConsent(page, onComplete = onComplete) }
+    DisposableEffect(Unit) {
+        onDispose { host.clearPaymentHandlers() }
+    }
 
     LaunchedEffect(showAccessibilityReenable) {
         if (!showAccessibilityReenable) return@LaunchedEffect
@@ -854,6 +945,7 @@ private fun AuthenticatedApp(
                 }
             }
             MoneySheets.showSend(activity.supportFragmentManager)
+            AppMetrics.screen("send_sheet")
         }
     }
 
@@ -864,6 +956,7 @@ private fun AuthenticatedApp(
                 payVm.selectMethod(PayMethod.PAYBILL)
             }
             MoneySheets.showPay(activity.supportFragmentManager)
+            AppMetrics.screen("pay_sheet")
         }
     }
 
@@ -909,6 +1002,7 @@ private fun AuthenticatedApp(
                         amountInput = amount
                     )
                     MoneySheets.showSend(fm)
+                    AppMetrics.screen("send_sheet")
                 }
                 PayLink.Kind.TILL -> {
                     MoneySheets.dismiss(fm)
@@ -934,7 +1028,7 @@ private fun AuthenticatedApp(
     }
 
     val startDestination = if (
-        !app.securePreferences.firstRunSetupDone &&
+        !firstRunSetupDone &&
         !app.securePreferences.debugSkipSetupWizard
     ) {
         Route.FirstRunSetup.path
@@ -947,6 +1041,10 @@ private fun AuthenticatedApp(
             popUpTo(Route.List.path) { inclusive = false }
             launchSingleTop = true
         }
+    }
+
+    fun navigateBackOrHome() {
+        if (!navController.popBackStack()) navigateHome()
     }
 
     /**
@@ -968,8 +1066,8 @@ private fun AuthenticatedApp(
         }
     }
 
-    LaunchedEffect(openCheckIn) {
-        if (!openCheckIn || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+    LaunchedEffect(openCheckIn, firstRunSetupDone) {
+        if (!openCheckIn || !firstRunSetupDone) return@LaunchedEffect
         navController.navigate(Route.Habits.path) { launchSingleTop = true }
     }
 
@@ -978,8 +1076,8 @@ private fun AuthenticatedApp(
     val scanRegion by app.appRegion.collectAsStateWithLifecycle()
     val scanSources by app.enabledSources.collectAsStateWithLifecycle()
     val scanPayAvailable = ScanPayGate.isAvailable(scanRegion, scanSources)
-    LaunchedEffect(openScanPay) {
-        if (!openScanPay || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+    LaunchedEffect(openScanPay, firstRunSetupDone) {
+        if (!openScanPay || !firstRunSetupDone) return@LaunchedEffect
         if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
             scanFillsPay = false
             navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
@@ -991,8 +1089,8 @@ private fun AuthenticatedApp(
     // QR image shared to "Scan to Pay": open the scanner, which reads it.
     val sharedScanImage by host.incomingScanImage.collectAsStateWithLifecycle()
     var scanImageToRead by remember { mutableStateOf<Uri?>(null) }
-    LaunchedEffect(sharedScanImage) {
-        if (sharedScanImage == null || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+    LaunchedEffect(sharedScanImage, firstRunSetupDone) {
+        if (sharedScanImage == null || !firstRunSetupDone) return@LaunchedEffect
         val uri = host.consumeIncomingScanImage() ?: return@LaunchedEffect
         if (ScanPayGate.isAvailable(app.appRegion.value, app.enabledSources.value)) {
             scanImageToRead = uri
@@ -1004,16 +1102,16 @@ private fun AuthenticatedApp(
         ScanPayShortcut.sync(context, scanPayAvailable)
     }
 
-    LaunchedEffect(openInsights) {
-        if (!openInsights || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+    LaunchedEffect(openInsights, firstRunSetupDone) {
+        if (!openInsights || !firstRunSetupDone) return@LaunchedEffect
         navController.navigate(Route.Metrics.path) { launchSingleTop = true }
         openInsights = false
         activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_INSIGHTS)
     }
 
-    LaunchedEffect(openTicketId) {
+    LaunchedEffect(openTicketId, firstRunSetupDone) {
         val id = openTicketId
-        if (id == 0L || !app.securePreferences.firstRunSetupDone) return@LaunchedEffect
+        if (id == 0L || !firstRunSetupDone) return@LaunchedEffect
         navController.navigate(Route.TicketDetail(id).path) { launchSingleTop = true }
         openTicketId = 0L
         activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_TICKET_ID)
@@ -1085,9 +1183,9 @@ private fun AuthenticatedApp(
         restoreAmountAfterPinCancel()
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(firstRunSetupDone) {
         host.pendingReceipt.collect { openReceipt ->
-            if (openReceipt == null || !app.securePreferences.firstRunSetupDone) return@collect
+            if (openReceipt == null || !firstRunSetupDone) return@collect
             dismissMoneySheets()
             // Already on Home: navigating again recreates the list and drops the receipt.
             if (navController.currentDestination?.route == Route.List.path) return@collect
@@ -1159,6 +1257,12 @@ private fun AuthenticatedApp(
                         "Payment didn’t start. Turn off other accessibility services, then try again.",
                         Toast.LENGTH_LONG
                     ).show()
+                } else {
+                    PendingPaymentReceipt.capture(prepared, prepared.plan.wallet)
+                    navController.navigate(Route.Processing(prepared.auditId).path) {
+                        popUpTo(Route.List.path) { inclusive = false }
+                        launchSingleTop = true
+                    }
                 }
             }
         }
@@ -1240,7 +1344,7 @@ private fun AuthenticatedApp(
      */
     fun runScanPay(scanVm: ScanPayViewModel) {
         attemptPayment {
-            if (BuildConfig.DEBUG) {
+            if (context.debugPaymentGatesOpen()) {
                 paymentDial.runScan(scanVm)
             } else {
                 gateConfirm(
@@ -1289,7 +1393,7 @@ private fun AuthenticatedApp(
 
     SideEffect {
         activity.sendConfirmHandler = {
-            if (BuildConfig.DEBUG) {
+            if (context.debugPaymentGatesOpen()) {
                 runStepUpAndDial(sendVm)
             } else {
                 gateSheetConfirm(sendVm::refreshGates, { sendVm.uiState.value }) { runStepUpAndDial(sendVm) }
@@ -1300,7 +1404,7 @@ private fun AuthenticatedApp(
             navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
         }
         activity.payConfirmHandler = {
-            if (BuildConfig.DEBUG) {
+            if (context.debugPaymentGatesOpen()) {
                 runStepUpAndDial(payVm)
             } else {
                 gateSheetConfirm(payVm::refreshGates, { payVm.uiState.value }) { runStepUpAndDial(payVm) }
@@ -1309,32 +1413,19 @@ private fun AuthenticatedApp(
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    var confirmIncomingPay by remember { mutableStateOf<PayLink.Target?>(null) }
-    // Retry when nav becomes ready (cold start / unlock). Clearing before the dialog
-    // was shown used to drop the link on the first open.
-    LaunchedEffect(Unit) {
-        combine(
-            host.pendingPay,
-            snapshotFlow { navController.currentBackStackEntry?.destination?.route }
-        ) { target, route -> target to route }
-            .collect { (target, route) ->
-                if (target == null) return@collect
-                if (!app.securePreferences.firstRunSetupDone) return@collect
-                if (route == null || route == Route.FirstRunSetup.path) return@collect
-                confirmIncomingPay = target
-                host.clearPendingPay()
-                if (route != Route.List.path) {
-                    val popped = navController.popBackStack(Route.List.path, inclusive = false)
-                    if (!popped) {
-                        navController.navigate(Route.List.path) { launchSingleTop = true }
-                    }
-                }
-            }
+    val pendingPayTarget by host.pendingPay.collectAsStateWithLifecycle()
+    val payRoute = navBackStackEntry?.destination?.route
+    val confirmIncomingPay = pendingPayTarget?.takeIf {
+        firstRunSetupDone && payRoute != null && payRoute != Route.FirstRunSetup.path
+    }
+    LaunchedEffect(confirmIncomingPay, payRoute) {
+        if (confirmIncomingPay == null) return@LaunchedEffect
+        AppMetrics.screen("pay_link_confirm")
     }
     confirmIncomingPay?.let { target ->
         AlertDialog(
             onDismissRequest = {
-                confirmIncomingPay = null
+                host.clearPendingPay()
                 host.stripPayIntentData()
             },
             title = { Text(stringResource(R.string.pay_link_confirm_title)) },
@@ -1342,7 +1433,13 @@ private fun AuthenticatedApp(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        confirmIncomingPay = null
+                        val funded = listVm.uiState.value.canFundPayment()
+                        val missing = context.missingPaymentAccess()
+                        if (missing.isEmpty() && !funded) {
+                            toastUnfundedPayment()
+                            return@TextButton
+                        }
+                        host.clearPendingPay()
                         host.stripPayIntentData()
                         openIncomingPay(target)
                     }
@@ -1353,7 +1450,7 @@ private fun AuthenticatedApp(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        confirmIncomingPay = null
+                        host.clearPendingPay()
                         host.stripPayIntentData()
                     }
                 ) {
@@ -1362,9 +1459,23 @@ private fun AuthenticatedApp(
             }
         )
     }
+    LaunchedEffect(firstRunSetupDone) {
+        if (!firstRunSetupDone) return@LaunchedEffect
+        val open = PendingPaymentReceipt.peekOpen() ?: return@LaunchedEffect
+        val route = navController.currentDestination?.route
+        if (route?.startsWith("processing/") == true) return@LaunchedEffect
+        navController.navigate(Route.Processing(open.auditId).path) {
+            popUpTo(Route.List.path) { inclusive = false }
+            launchSingleTop = true
+        }
+    }
     LaunchedEffect(navBackStackEntry?.destination?.route) {
         val route = navBackStackEntry?.destination?.route ?: return@LaunchedEffect
-        val screen = route.substringBefore('/').substringBefore('?').ifBlank { route }
+        val screen = when {
+            route.startsWith("consent/") ->
+                "consent_" + route.substringAfter("consent/").substringBefore('?')
+            else -> route.substringBefore('/').substringBefore('?').ifBlank { route }
+        }
         AppMetrics.screen(screen)
     }
 
@@ -1479,6 +1590,7 @@ private fun AuthenticatedApp(
                     onFinished = {
                         app.securePreferences.replayFirstRunPending = false
                         app.securePreferences.firstRunSetupDone = true
+                        firstRunSetupDone = true
                         AppMetrics.firstRunCompleted()
                         smsGranted = hasSmsPermission()
                         listVm.setSmsPermission(smsGranted)
@@ -1559,6 +1671,11 @@ private fun AuthenticatedApp(
             )
         }
         composable(Route.Profile.path) {
+            val canOpenProfile = listVm.uiState.collectAsStateWithLifecycle().value.showSendPay
+            LaunchedEffect(canOpenProfile) {
+                if (!canOpenProfile) navigateHome()
+            }
+            if (!canOpenProfile) return@composable
             BackHandler { navController.popBackStack() }
             AdaptiveFrame {
                 PayProfileScreen(
@@ -1567,14 +1684,25 @@ private fun AuthenticatedApp(
             }
         }
         composable(Route.ScanPay.path) {
+            val scanAllowed = ScanPayGate.isAvailable(scanRegion, scanSources)
+            LaunchedEffect(scanAllowed) {
+                if (!scanAllowed) navigateHome()
+            }
+            if (!scanAllowed) return@composable
             val scanVm: ScanPayViewModel = viewModel(
                 factory = viewModelFactory { ScanPayViewModel(app) }
             )
             ScanToPayScreen(
                 viewModel = scanVm,
                 onBack = {
+                    val returnToPay = scanFillsPay
                     scanFillsPay = false
-                    navigateHome()
+                    if (returnToPay) {
+                        navController.popBackStack()
+                        showPaySheet(preserveState = true)
+                    } else {
+                        navigateHome()
+                    }
                 },
                 onPay = { runScanPay(scanVm) },
                 sharedImage = scanImageToRead,
@@ -1584,7 +1712,7 @@ private fun AuthenticatedApp(
             )
         }
         composable(Route.Habits.path) {
-            BackHandler { navigateHome() }
+            BackHandler { navigateBackOrHome() }
             AdaptiveFrame {
                 com.lipabill.app.ui.engage.HabitsScreen(
                     startQuiz = openCheckIn,
@@ -1592,16 +1720,16 @@ private fun AuthenticatedApp(
                         openCheckIn = false
                         activity.intent?.removeExtra(MainActivity.EXTRA_OPEN_CHECK_IN)
                     },
-                    onBack = { navigateHome() }
+                    onBack = { navigateBackOrHome() }
                 )
             }
         }
         composable(Route.Metrics.path) {
-            BackHandler { navigateHome() }
+            BackHandler { navigateBackOrHome() }
             AdaptiveFrame {
                 MetricsScreen(
                     viewModel = listVm,
-                    onBack = { navigateHome() },
+                    onBack = { navigateBackOrHome() },
                     onOpenCheckIn = { openCheckIn = true },
                     onOpenTransactions = { navigateHome() },
                     onOpenBreakPayment = { id -> host.openLedgerReceipt(id) }
@@ -1609,13 +1737,13 @@ private fun AuthenticatedApp(
             }
         }
         composable(Route.Tickets.path) {
-            BackHandler { navigateHome() }
+            BackHandler { navigateBackOrHome() }
             val ticketsVm: TicketsViewModel = viewModel(
                 factory = viewModelFactory { TicketsViewModel(app) }
             )
             TicketsScreen(
                 viewModel = ticketsVm,
-                onBack = { navigateHome() },
+                onBack = { navigateBackOrHome() },
                 onOpenTicket = { id ->
                     navController.navigate(Route.TicketDetail(id).path)
                 },
@@ -1648,7 +1776,7 @@ private fun AuthenticatedApp(
         ) { entry ->
             val id = entry.arguments?.getLong("id") ?: return@composable
             val amountArg = entry.arguments?.getString("amount").orEmpty()
-            BackHandler { navigateHome() }
+            BackHandler { navigateBackOrHome() }
             val repeatVm: RepeatTransactionViewModel = viewModel(
                 key = "repeat-$id-$amountArg",
                 factory = viewModelFactory {
@@ -1666,7 +1794,7 @@ private fun AuthenticatedApp(
             }
             AdaptiveFrame { RepeatConfirmScreen(
                 viewModel = repeatVm,
-                onBack = { navigateHome() },
+                onBack = { navigateBackOrHome() },
                 onNeedAccessibility = { openA11yCoachForPayment() },
                 onManualFallback = {
                     navController.navigate(Route.RepeatManual(id).path)
@@ -1675,7 +1803,23 @@ private fun AuthenticatedApp(
                     navController.navigate(Route.Settings.path)
                 },
                 onRequestPhoneStatePermission = { requestPhoneStateWithGuide() },
-                onConfirm = { runStepUpAndDial(repeatVm) }
+                onConfirm = {
+                    if (context.debugPaymentGatesOpen()) {
+                        runStepUpAndDial(repeatVm)
+                    } else {
+                        gateConfirm(
+                            refresh = repeatVm::refreshAccessibility,
+                            readState = {
+                                repeatVm.uiState.value.let {
+                                    it.accessibilityEnabled to it.needsPhoneStatePermission
+                                }
+                            },
+                            needsSimSetup = { repeatVm.uiState.value.needsSimSetup },
+                            simSetupStayMessage = { repeatVm.uiState.value.linePickMessage },
+                            dial = { runStepUpAndDial(repeatVm) }
+                        )
+                    }
+                }
             ) }
         }
         composable(
@@ -1684,7 +1828,7 @@ private fun AuthenticatedApp(
         ) { entry ->
             val id = entry.arguments?.getLong("id") ?: return@composable
             val amountArg = entry.arguments?.getString("amount").orEmpty()
-            BackHandler { navigateHome() }
+            BackHandler { navigateBackOrHome() }
             val repeatVm: RepeatTransactionViewModel = viewModel(
                 key = "repeat-manual-$id-$amountArg",
                 factory = viewModelFactory {
@@ -1693,24 +1837,30 @@ private fun AuthenticatedApp(
             )
             AdaptiveFrame { ManualRepeatScreen(
                 viewModel = repeatVm,
-                onBack = { navigateHome() },
+                onBack = { navigateBackOrHome() },
                 onCopied = {
                     scope.launch { repeatVm.logManualCopy() }
                 }
             ) }
         }
         composable(Route.StatementImport.path) {
+            val kenya = app.appRegion.collectAsStateWithLifecycle().value ==
+                com.lipabill.app.data.model.AppRegion.KENYA
+            LaunchedEffect(kenya) {
+                if (!kenya) navController.popBackStack()
+            }
+            if (!kenya) return@composable
             BackHandler { navController.popBackStack() }
             AdaptiveFrame {
                 StatementImportScreen(onBack = { navController.popBackStack() })
             }
         }
         composable(Route.Settings.path) {
-            BackHandler { navigateHome() }
+            BackHandler { navigateBackOrHome() }
             AdaptiveFrame {
                 SettingsScreen(
                     viewModel = settingsVm,
-                    onBack = { navigateHome() },
+                    onBack = { navigateBackOrHome() },
                     onRequestPhoneStatePermission = { requestPhoneStateWithGuide() },
                     onRequestAccessibilityConsent = { openConsent(FirstRunPage.Accessibility) },
                 onRequestOemSurvival = {
@@ -1725,12 +1875,14 @@ private fun AuthenticatedApp(
                         app.securePreferences.debugSkipSetupWizard = false
                         app.securePreferences.replayFirstRunPending = true
                         app.securePreferences.firstRunSetupDone = false
+                        firstRunSetupDone = false
                         navController.navigate(Route.FirstRunSetup.path) {
                             popUpTo(navController.graph.id) { inclusive = true }
                             launchSingleTop = true
                         }
                     },
                     onSkipSetupWizard = {
+                        firstRunSetupDone = true
                         navController.navigate(Route.List.path) {
                             popUpTo(navController.graph.id) { inclusive = true }
                             launchSingleTop = true
@@ -1777,8 +1929,7 @@ private fun AuthenticatedApp(
                 val detail = entry.arguments?.getString("detail").orEmpty()
                     .ifBlank { "Demo payment" }
                 BackHandler {
-                    PendingPaymentReceipt.clear()
-                    navigateHome()
+                    scope.launch { paymentDial.finishDemoWalkthrough(auditId, cancelled = true) }
                 }
                 val walletBadge = PendingPaymentReceipt.peek(auditId)?.wallet?.badge
                     ?: "M-PESA"

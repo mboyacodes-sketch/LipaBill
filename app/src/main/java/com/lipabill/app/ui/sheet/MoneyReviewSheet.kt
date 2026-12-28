@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.lipabill.app.engage.SpendCategory
 import com.lipabill.app.ui.AccentWideButton
 import com.lipabill.app.ui.components.WalletMark
 import com.lipabill.app.ui.privacy.recordingPrivacyCover
@@ -34,9 +35,16 @@ fun MoneyReviewSheet(
     onConfirm: () -> Unit,
     from: PaymentWallet? = null,
     amount: Double? = null,
-    feeEstimate: Double? = null
+    feeEstimate: Double? = null,
+    showCategory: Boolean = false,
+    suggestedCategory: SpendCategory = SpendCategory.OTHER,
+    pickedCategory: SpendCategory? = null,
+    onCategoryPicked: (SpendCategory) -> Unit = {}
 ) {
     val parts = detail.split(" · ").filter { it.isNotBlank() }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.lipabill.app.metrics.AppMetrics.screen("money_review")
+    }
     BottomUpSheet(onDismiss = onBack) { close ->
         SheetTitleBar(title = "Check your payment", onClose = { close(onBack) })
         Spacer(Modifier.height(Space.section))
@@ -77,6 +85,22 @@ fun MoneyReviewSheet(
             )
             if (amount != null && feeEstimate != null) {
                 MoneyDetailRow("Total", "about ${formatKesMoney(amount + feeEstimate)}", strong = true)
+            }
+        }
+        if (showCategory) {
+            Spacer(Modifier.height(Space.gap))
+            SheetGroup(label = "Category") {
+                SpendCategoryChips(
+                    selected = pickedCategory,
+                    suggested = suggestedCategory,
+                    onSelect = onCategoryPicked
+                )
+                Text(
+                    "Optional. Saved for this payee next time.",
+                    style = HomeType.caption,
+                    color = Mute,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                )
             }
         }
         Spacer(Modifier.height(Space.section))

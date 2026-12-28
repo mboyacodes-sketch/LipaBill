@@ -61,6 +61,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lipabill.app.data.model.AppRegion
+import com.lipabill.app.metrics.AppMetrics
 import com.lipabill.app.data.model.MoneySource
 import com.lipabill.app.data.model.defaultLedgerSources
 import com.lipabill.app.data.model.detectAppRegion
@@ -137,14 +138,15 @@ fun FirstRunSetupScreen(
     val simLines = remember(region, simGranted) {
         if (simGranted) SimLineHelper.listActiveLines(context, region) else emptyList()
     }
-    val lockedProviders = remember(region, simGranted, simLines) {
-        lockedLedgerSources(region, simLines, phoneAccess = simGranted)
+    val gatesOpen = context.debugPaymentGatesOpen()
+    val lockedProviders = remember(region, simGranted, simLines, gatesOpen) {
+        if (gatesOpen) emptyMap() else lockedLedgerSources(region, simLines, phoneAccess = simGranted)
     }
     val providerNumberHints = remember(region, simLines) {
         simWalletNumberHints(region, simLines)
     }
-    LaunchedEffect(region, simGranted) {
-        val onPhone = if (simGranted) {
+    LaunchedEffect(region, simGranted, gatesOpen) {
+        val onPhone = if (simGranted && !gatesOpen) {
             LineGatedSources.onPhone(region, SimLineHelper.listActiveLines(context, region))
         } else {
             null
@@ -156,6 +158,11 @@ fun FirstRunSetupScreen(
         if (!firstRun) return@LaunchedEffect
         val guessed = regionGuess?.region ?: return@LaunchedEffect
         if (guessed != region) onRegionSelected(guessed)
+    }
+    LaunchedEffect(firstRun) {
+        if (!firstRun) return@LaunchedEffect
+        AppMetrics.firstRunStarted()
+        AppMetrics.screen("first_run_started")
     }
     val pages = if (firstRun) {
         FirstRunWizard.firstRunPages(region)
@@ -183,7 +190,9 @@ fun FirstRunSetupScreen(
         else onFinished()
     }
     if (!firstRun) {
-        BackHandler(onBack = onFinished)
+        BackHandler {
+            if (pager.currentPage > 0) goTo(pager.currentPage - 1) else onFinished()
+        }
     }
     LaunchedEffect(smsGranted, pager.currentPage) {
         if (smsGranted && pages[pager.currentPage] == FirstRunPage.Sms) next()
@@ -239,6 +248,15 @@ fun FirstRunSetupScreen(
 
     val page = pages[pager.currentPage]
     val intro = rememberPagerState(pageCount = { FirstRunWizard.INTRO_SLIDES.size })
+    LaunchedEffect(firstRun, page, intro.currentPage) {
+        val name = when {
+            firstRun && page == FirstRunPage.Welcome ->
+                "first_run_intro_${intro.currentPage}"
+            firstRun -> "first_run_${page.name.lowercase()}"
+            else -> "consent_${page.name.lowercase()}"
+        }
+        AppMetrics.screen(name)
+    }
     val firstSetupIndex = pages.indexOfFirst { it != FirstRunPage.Welcome }.coerceAtLeast(0)
     fun back() {
         if (pager.currentPage > 0) goTo(pager.currentPage - 1) else if (!firstRun) onFinished()

@@ -4,8 +4,10 @@ import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.data.sms.FULIZA_DRAW_100_SMS
 import com.lipabill.app.data.sms.FULIZA_DRAW_40_SMS
 import com.lipabill.app.data.sms.FULIZA_DRAW_UKLOH2TGDD_SMS
+import com.lipabill.app.data.sms.FULIZA_REPAY_FULL_SMS
 import com.lipabill.app.data.sms.MpesaSmsFilter
 import com.lipabill.app.data.sms.REVERSAL_JULIUS_SMS
+import com.lipabill.app.data.sms.WITHDRAW_ULOR777IQM_SMS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -137,7 +139,7 @@ class MpesaSmsParserTest {
         assertEquals(TransactionType.WITHDRAW, tx.type)
         assertEquals("WDR12AGENT", tx.code)
         assertEquals(2000.0, tx.amount!!, 0.001)
-        assertTrue(tx.counterpartyName!!.contains("Agent Jane Doe"))
+        assertEquals("Agent Jane Doe", tx.counterpartyName)
         assertEquals(28.0, tx.cost!!, 0.001)
     }
 
@@ -150,6 +152,19 @@ class MpesaSmsParserTest {
         assertEquals(TransactionType.WITHDRAW, tx.type)
         assertEquals(500.0, tx.amount!!, 0.001)
         assertEquals(1000.0, tx.balance!!, 0.001)
+        assertEquals("CITY AGENT", tx.counterpartyName)
+    }
+
+    @Test
+    fun withdraw_live_agent_sms_keeps_wallet_figures() {
+        val tx = MpesaSmsParser.parse(WITHDRAW_ULOR777IQM_SMS, ts)
+        assertEquals("ULOR777IQM", tx.code)
+        assertEquals(TransactionType.WITHDRAW, tx.type)
+        assertEquals(5000.0, tx.amount!!, 0.001)
+        assertEquals(48.92, tx.balance!!, 0.001)
+        assertEquals(69.0, tx.cost!!, 0.001)
+        assertEquals("Crescent Telecom TrustMark KAREN", tx.counterpartyName)
+        assertNull(tx.counterpartyPhone)
     }
 
     @Test
@@ -292,6 +307,17 @@ class MpesaSmsParserTest {
         assertEquals("Due 19/12/26", tx.counterpartyName)
         assertTrue(MpesaSmsFilter.isFulizaConfirmation(FULIZA_DRAW_UKLOH2TGDD_SMS))
         assertFalse(MpesaSmsFilter.isMpesaWalletConfirmation(FULIZA_DRAW_UKLOH2TGDD_SMS))
+    }
+
+    @Test
+    fun fuliza_repayment_keeps_the_wallet_balance() {
+        val tx = MpesaSmsParser.parse(FULIZA_REPAY_FULL_SMS, ts)
+        assertEquals(TransactionType.SENT, tx.type)
+        assertEquals(592.42, tx.amount!!, 0.001)
+        assertEquals(707.58, tx.balance!!, 0.001)
+        assertEquals("Fuliza M-PESA", tx.counterpartyName)
+        assertFalse(MpesaSmsFilter.isFulizaConfirmation(FULIZA_REPAY_FULL_SMS))
+        assertTrue(MpesaSmsFilter.isMpesaWalletConfirmation(FULIZA_REPAY_FULL_SMS))
     }
 
     @Test

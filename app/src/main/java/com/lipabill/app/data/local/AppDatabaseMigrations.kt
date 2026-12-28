@@ -320,6 +320,20 @@ object AppDatabaseMigrations {
         }
     }
 
+    /**
+     * Fuliza draws share the payment receipt code. Unique (source, code) kept only one
+     * row, so outstanding could replace the M-Pesa wallet balance.
+     */
+    val MIGRATION_21_22 = object : Migration(21, 22) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("DROP INDEX IF EXISTS `index_transactions_source_code`")
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_transactions_source_code_type` " +
+                    "ON `transactions` (`source`, `code`, `type`)"
+            )
+        }
+    }
+
     /** Migrations that preserve data. Add new ones at the end of this list. */
     val ALL: Array<Migration> = arrayOf(
         MIGRATION_8_9,
@@ -334,6 +348,7 @@ object AppDatabaseMigrations {
         MIGRATION_17_19,
         MIGRATION_18_19,
         MIGRATION_19_20,
-        MIGRATION_20_21
+        MIGRATION_20_21,
+        MIGRATION_21_22
     )
 }

@@ -25,6 +25,8 @@ import com.lipabill.app.data.local.entity.RepeatAttemptEntity
 import com.lipabill.app.data.tickets.PassReminderLeadTimes
 import com.lipabill.app.tickets.PassReminderScheduler
 import com.lipabill.app.ui.permissions.AccessibilityPreferred
+import com.lipabill.app.ui.permissions.DebugPaymentGates
+import com.lipabill.app.ui.permissions.paymentSimLines
 import com.lipabill.app.ussd.AccessibilityHelper
 import com.lipabill.app.ussd.LineGatedSources
 import com.lipabill.app.ussd.PaymentDialResolver
@@ -48,6 +50,8 @@ data class SettingsUiState(
     val interopTillQr: Boolean = false,
     /** Debug / sideload: bypass first-run and open Home. */
     val skipSetupWizard: Boolean = false,
+    /** Debug / sideload: Send/Pay skip SIM and permission gates. Default on. */
+    val openPaymentGates: Boolean = true,
     /** "system", "light" or "dark". */
     val themeMode: String = "system",
     val lockOn: Boolean = true,
@@ -106,7 +110,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun toggleProvider(source: MoneySource) {
         val region = app.appRegion.value
         val ctx = getApplication<Application>()
-        if (SimLineHelper.hasPhoneStatePermission(ctx)) {
+        if (!DebugPaymentGates.open(app.securePreferences) &&
+            SimLineHelper.hasPhoneStatePermission(ctx)
+        ) {
             val lines = SimLineHelper.listActiveLines(ctx, region)
             if (source in LineGatedSources.locked(region, lines, phoneAccess = true)) return
         }
@@ -168,6 +174,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             app.securePreferences.firstRunSetupDone = true
             app.ensureDemoLedger()
         }
+        refresh()
+    }
+
+    fun setOpenPaymentGates(enabled: Boolean) {
+        app.securePreferences.debugOpenPaymentGates = enabled
+        app.refreshSimLines()
+        if (enabled) app.ensureDebugDialWallet()
         refresh()
     }
 
@@ -271,10 +284,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private fun buildState(): SettingsUiState {
         val ctx = getApplication<Application>()
         val region = app.securePreferences.appRegion
-        val needsPerm = !SimLineHelper.hasPhoneStatePermission(ctx)
-        val lines = if (needsPerm) emptyList() else SimLineHelper.listActiveLines(ctx, region)
+        val gatesOpen = DebugPaymentGates.open(app.securePreferences)
+        val needsPerm = !gatesOpen && !SimLineHelper.hasPhoneStatePermission(ctx)
+        val lines = if (needsPerm) emptyList() else ctx.paymentSimLines(region)
         var enabled = app.enabledSources.value
-        if (!needsPerm) {
+        if (!needsPerm && !gatesOpen) {
             val locked = LineGatedSources.locked(region, lines, phoneAccess = true).keys
             val pruned = enabled.filterNot { it in locked }.toSet()
             if (pruned != enabled) {
@@ -288,6 +302,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                     app.setEnabledSources(enabled, rescan = true)
                 }
             }
+            SimLineHelper.ensurePayPreferred(region, app.securePreferences, lines, enabled)
+        } else if (gatesOpen) {
+            app.ensureDebugDialWallet()
+            enabled = app.enabledSources.value
             SimLineHelper.ensurePayPreferred(region, app.securePreferences, lines, enabled)
         }
         // Settings is where phone access gets granted; let the ledger see the lines at once.
@@ -311,6 +329,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             sharpDemoDetails = app.securePreferences.sharpDemoDetails,
             interopTillQr = app.securePreferences.interopTillQr,
             skipSetupWizard = app.securePreferences.debugSkipSetupWizard,
+            openPaymentGates = app.securePreferences.debugOpenPaymentGates,
             themeMode = app.securePreferences.themeMode,
             lockOn = auth.isLockOn(),
             smsGranted = ctx.hasMpesaSmsPermission(),
@@ -320,7 +339,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             simLines = lines,
             preferredSimSubscriptionId = selected,
             needsPhoneStatePermission = needsPerm,
-            lockedSources = lockedLedgerSources(region, lines, phoneAccess = !needsPerm),
+            lockedSources = if (gatesOpen) {
+                emptyMap()
+            } else {
+                lockedLedgerSources(region, lines, phoneAccess = !needsPerm)
+            },
             walletNumberHints = if (needsPerm) emptyMap() else simWalletNumberHints(region, lines),
             simRegions = simRegions,
             // Test builds can pick any country; the store app only offers SIM countries.
