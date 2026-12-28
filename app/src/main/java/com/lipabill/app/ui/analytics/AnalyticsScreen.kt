@@ -119,8 +119,10 @@ fun MetricsScreen(
     val plan by viewModel.moneyPlan.collectAsStateWithLifecycle()
     // The period resets when Insights leaves the back stack (MainActivity), not here:
     // this composable also goes away under Habits, and Back from Habits returns to it.
-    // Home hydrate OR the first Insights aggregate — not just SMS catch-up.
-    if (state.isLoading || !stats.isReady) {
+    // Wait for the first Insights aggregate. The SMS catch-up holds the skeleton only
+    // while the ledger is still empty: a full inbox re-read after an update can run for
+    // a while, and the stored ledger is already worth showing.
+    if (!stats.isReady || (state.isLoading && !stats.hasLedger)) {
         InsightsSkeleton(modifier = modifier)
         return
     }

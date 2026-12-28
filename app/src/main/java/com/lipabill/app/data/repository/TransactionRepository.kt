@@ -72,7 +72,9 @@ class TransactionRepository(
     private val onPaymentFailure: (title: String, body: String, notifyId: Int) -> Unit = { _, _, _ -> },
     var afterInsert: (suspend () -> Unit)? = null,
     /** Narrows the user's picks to what may be imported now (region ∩ enabled; SIM is dial-only). */
-    private val usableSources: (AppRegion, Set<MoneySource>) -> Set<MoneySource> = { _, chosen -> chosen }
+    private val usableSources: (AppRegion, Set<MoneySource>) -> Set<MoneySource> = { _, chosen -> chosen },
+    /** Runs [block] in one database transaction, so its writes notify observers once. */
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() }
 ) {
 
     private val rescanLock = Mutex()
@@ -255,32 +257,52 @@ class TransactionRepository(
             return@withContext true
         }
         // Already present — refresh from the latest parse (fixes bad amounts).
-        // A Fuliza draw reuses the payment code, so only refresh the matching family.
-        // Outstanding must never land on the wallet row, or Home shows it as M-Pesa.
-        if (withPhone.type == TransactionType.FULIZA ||
-            MpesaSmsFilter.isFulizaConfirmation(withPhone.rawBody)
-        ) {
+        refreshStoredRow(withPhone)
+        false
+    }
+
+    /**
+     * Refresh a stored row's money fields from a fresh parse. Returns rows written (0 when
+     * they already matched). A Fuliza draw reuses the payment code, so only the matching
+     * family is touched: outstanding must never land on the wallet row, or Home shows it
+     * as M-Pesa.
+     */
+    private suspend fun refreshStoredRow(tx: MpesaTransaction): Int =
+        if (tx.type == TransactionType.FULIZA || MpesaSmsFilter.isFulizaConfirmation(tx.rawBody)) {
             dao.updateParsedFulizaByCode(
-                source = withPhone.source,
-                code = withPhone.code,
+                source = tx.source,
+                code = tx.code,
                 type = TransactionType.FULIZA,
-                name = withPhone.counterpartyName,
-                amount = withPhone.amount,
-                balance = withPhone.balance,
-                cost = withPhone.cost,
-                rawBody = withPhone.rawBody
+                name = tx.counterpartyName,
+                amount = tx.amount,
+                balance = tx.balance,
+                cost = tx.cost,
+                rawBody = tx.rawBody
             )
         } else {
             dao.updateParsedMoneyByCode(
-                source = withPhone.source,
-                code = withPhone.code,
-                amount = withPhone.amount,
-                balance = withPhone.balance,
-                cost = withPhone.cost,
-                rawBody = withPhone.rawBody
+                source = tx.source,
+                code = tx.code,
+                amount = tx.amount,
+                balance = tx.balance,
+                cost = tx.cost,
+                rawBody = tx.rawBody
             )
         }
-        false
+
+    /**
+     * Refresh rows already in the ledger, all in one transaction. A full inbox re-read
+     * meets every stored message; writing them one by one made each write re-run every
+     * open ledger query (minutes of work on a long history). Only money fields change,
+     * so the per-row enrichment [upsert] does for new rows is skipped.
+     */
+    private suspend fun refreshStoredRows(rows: List<MpesaTransaction>): Int {
+        if (rows.isEmpty()) return 0
+        var written = 0
+        runInTransaction {
+            for (tx in rows) written += refreshStoredRow(tx)
+        }
+        return written
     }
 
     /** Receipts already stored for M-PESA, so a statement preview can say what would be new. */
@@ -641,6 +663,8 @@ class TransactionRepository(
         var newestSeen = securePreferences.inboxHighWaterMillis
         var directory: Map<String, String>? = null
         val pending = ArrayList<MpesaTransaction>()
+        // Stored receipts met again in the inbox, refreshed together after the loop.
+        val refreshes = ArrayList<MpesaTransaction>()
         // Settlement-twin receipt ids: a Lipa-na-KCB merchant receipt replaces its twin either way round.
         val batchTwinCodes = HashSet<String>()
         var storedTwinCodes: Set<String>? = null
@@ -676,7 +700,7 @@ class TransactionRepository(
                 // Only the merchant receipt may take a code its settlement twin claimed first.
                 if (!lipaNaKcb || quickCode !in twins) {
                     if (knownKey in storedAtStart) {
-                        refreshKnownInboxConfirmation(sms, region, enabled)
+                        parseKnownInboxConfirmation(sms, region, enabled)?.let(refreshes::add)
                     }
                     continue
                 }
@@ -707,7 +731,7 @@ class TransactionRepository(
             val parsedKey = ConfirmationIngestion.sourceKey(parsed)
             if (!known.add(parsedKey)) {
                 if (parsedKey in storedAtStart) {
-                    upsert(parsed)
+                    refreshes.add(parsed)
                 }
                 continue
             }
@@ -731,6 +755,7 @@ class TransactionRepository(
             pending.add(withPhone)
             if (settlementTwin) batchTwinCodes += KenyanConfirmationParser.allReceiptCodes(sms.body)
         }
+        refreshStoredRows(refreshes)
         var inserted = 0
         val toStore = ConfirmationIngestion.dedupeConfirmationTwins(pending)
         if (toStore.isNotEmpty()) {
@@ -786,20 +811,17 @@ class TransactionRepository(
      * Live ingest used to store only the first GSM-7 part, which can cut a
      * thousands-separated balance (Ksh53,038.92 → 53.00).
      */
-    private suspend fun refreshKnownInboxConfirmation(
+    private fun parseKnownInboxConfirmation(
         sms: SmsInboxReader.RawSms,
         region: AppRegion,
         enabled: Set<MoneySource>
-    ) {
-        val parsed = ConfirmationIngestion.acceptAndParse(
-            sms.address,
-            sms.body,
-            sms.dateMillis,
-            region,
-            enabled
-        ) ?: return
-        upsert(parsed)
-    }
+    ): MpesaTransaction? = ConfirmationIngestion.acceptAndParse(
+        sms.address,
+        sms.body,
+        sms.dateMillis,
+        region,
+        enabled
+    )
 
     suspend fun backfillIfNeeded(): Int {
         runOneShotLedgerRepairs()

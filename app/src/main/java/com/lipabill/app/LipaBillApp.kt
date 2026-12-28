@@ -1,5 +1,6 @@
 package com.lipabill.app
 
+import androidx.room.withTransaction
 import android.app.Application
 import android.net.Uri
 import android.telephony.SubscriptionManager
@@ -455,7 +456,8 @@ class LipaBillApp : Application() {
             onPaymentFailure = { title, body, notifyId ->
                 ledgerNotifier.showFailure(title, body, notifyId)
             },
-            usableSources = ::usableLedgerSources
+            usableSources = ::usableLedgerSources,
+            runInTransaction = { block -> db.withTransaction { block() } }
         )
         refreshSimLines()
         try {
