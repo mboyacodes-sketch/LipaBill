@@ -1413,6 +1413,22 @@ private fun AuthenticatedApp(
     }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
+
+    // The Insights period lives until Insights leaves the back stack. Covering it with
+    // Habits keeps them, so Back from a check-in returns to the same view.
+    val insightsOnStack = remember(navBackStackEntry) {
+        runCatching { navController.getBackStackEntry(Route.Metrics.path) }.isSuccess
+    }
+    var insightsWasOnStack by remember { mutableStateOf(false) }
+    LaunchedEffect(insightsOnStack) {
+        if (insightsWasOnStack && !insightsOnStack) listVm.resetInsightsFilters()
+        insightsWasOnStack = insightsOnStack
+    }
+    // Lock disposes this tree with Insights still open: start clean after unlock.
+    DisposableEffect(listVm) {
+        onDispose { listVm.resetInsightsFilters() }
+    }
+
     val pendingPayTarget by host.pendingPay.collectAsStateWithLifecycle()
     val payRoute = navBackStackEntry?.destination?.route
     val confirmIncomingPay = pendingPayTarget?.takeIf {
@@ -1649,7 +1665,8 @@ private fun AuthenticatedApp(
                     navController.navigate(Route.ScanPay.path) { launchSingleTop = true }
                 },
                 onOpenMetrics = {
-                    navController.navigate(Route.Metrics.path)
+                    // Two quick taps must not stack two Insights screens.
+                    navController.navigate(Route.Metrics.path) { launchSingleTop = true }
                 },
                 onOpenTickets = {
                     navController.navigate(Route.Tickets.path)
@@ -1732,7 +1749,8 @@ private fun AuthenticatedApp(
                     onBack = { navigateBackOrHome() },
                     onOpenCheckIn = { openCheckIn = true },
                     onOpenTransactions = { navigateHome() },
-                    onOpenBreakPayment = { id -> host.openLedgerReceipt(id) }
+                    onOpenBreakPayment = { id -> host.openLedgerReceipt(id) },
+                    onOpenTransaction = { id -> host.openLedgerReceipt(id) }
                 )
             }
         }
@@ -1905,6 +1923,8 @@ private fun AuthenticatedApp(
                 auditId = auditId,
                 onDone = { navigateHomeAfterDemoReceipt() },
                 onBack = { navigateHomeAfterDemoReceipt() },
+                // Pops this sheet back to Home, which opens the stored row.
+                onOpenReceipt = { id -> host.openLedgerReceipt(id) },
                 onRetry = { restoreAmountAfterPinCancel() }
             )
         }

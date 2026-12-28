@@ -23,7 +23,9 @@ data class CounterpartySpend(
     val total: Double,
     val lastMillis: Long = 0L,
     /** True for shops, bills and companies; false for people. */
-    val business: Boolean = false
+    val business: Boolean = false,
+    /** [payeeKey] of these rows, so a tap can list them. */
+    val key: String = ""
 )
 
 data class OutgoingPayeeSplit(
@@ -112,16 +114,10 @@ fun spendShareOfIncome(expense: Double, income: Double): Double? {
 
 private fun outgoingPayeeRows(txs: Iterable<MpesaTransaction>): List<CounterpartySpend> =
     txs
-        .filter { tx ->
-            !tx.ownTransfer &&
-                tx.type.isOutgoing() &&
-                tx.type != TransactionType.SAVINGS &&
-                tx.type != TransactionType.WITHDRAW &&
-                (tx.amount ?: 0.0) > 0.0
-        }
+        .filter(::countsAsPayeeSpend)
         .groupBy { payeeKey(it) }
         .filterKeys { it != null }
-        .map { (_, list) ->
+        .map { (key, list) ->
             val latest = list.maxBy { it.timestampMillis }
             CounterpartySpend(
                 name = latest.counterpartyName?.trim()?.takeIf { it.isNotEmpty() }
@@ -129,7 +125,8 @@ private fun outgoingPayeeRows(txs: Iterable<MpesaTransaction>): List<Counterpart
                 count = list.size,
                 total = list.sumOf { it.amount ?: 0.0 },
                 lastMillis = latest.timestampMillis,
-                business = isBusinessPayee(latest)
+                business = isBusinessPayee(latest),
+                key = key.orEmpty()
             )
         }
         .sortedByDescending { it.total }

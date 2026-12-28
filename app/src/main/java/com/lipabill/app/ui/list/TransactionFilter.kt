@@ -41,6 +41,8 @@ import com.lipabill.app.ui.theme.Mute
 import com.lipabill.app.ui.theme.SoftBlue
 import com.lipabill.app.ui.theme.Space
 import com.lipabill.app.ui.util.chipLabel
+import com.lipabill.app.ui.privacy.recordingPrivacyCover
+import com.lipabill.app.viewmodel.InsightsSlice
 
 /** One pick applies straight away and closes the card. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -124,8 +126,16 @@ internal fun ActiveFilters(
     }
 }
 
+/** Home list handed over from an Insights figure: what it shows, and ✕ to go back to Home's list. */
 @Composable
-private fun RemoveFilterChip(label: String, onRemove: () -> Unit) {
+internal fun InsightsSliceChip(slice: InsightsSlice, onClear: () -> Unit) {
+    Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+        RemoveFilterChip(slice.chipLabel { it.chipLabel() }, onClear, privateLabel = slice.payeeName != null)
+    }
+}
+
+@Composable
+private fun RemoveFilterChip(label: String, onRemove: () -> Unit, privateLabel: Boolean = false) {
     Row(
         modifier = Modifier
             .clip(CircleShape)
@@ -136,7 +146,12 @@ private fun RemoveFilterChip(label: String, onRemove: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(label, style = HomeType.label, color = AccentText)
+        Text(
+            label,
+            style = HomeType.label,
+            color = AccentText,
+            modifier = Modifier.recordingPrivacyCover(privateLabel)
+        )
         Icon(
             Icons.Outlined.Close,
             contentDescription = null,

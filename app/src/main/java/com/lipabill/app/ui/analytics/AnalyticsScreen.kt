@@ -44,7 +44,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +68,7 @@ import com.lipabill.app.data.export.statementSourceBadge
 import com.lipabill.app.data.export.writeLedgerStatementPdf
 import com.lipabill.app.data.model.TransactionType
 import com.lipabill.app.ui.components.ConsumeSnackbarMessage
-import com.lipabill.app.ui.components.PaymentRailRow
+import com.lipabill.app.ui.components.InsightsAccountSwitch
 import com.lipabill.app.ui.components.InsightsSkeleton
 import com.lipabill.app.ui.theme.Canvas
 import com.lipabill.app.ui.theme.CardWhite
@@ -111,15 +110,15 @@ fun MetricsScreen(
     onOpenCheckIn: () -> Unit = {},
     onOpenTransactions: () -> Unit = {},
     onOpenBreakPayment: (Long) -> Unit = {},
+    /** One ledger row, opened as its receipt on Home. */
+    onOpenTransaction: (Long) -> Unit = onOpenBreakPayment,
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val stats by viewModel.analyticsSummary.collectAsStateWithLifecycle()
     val plan by viewModel.moneyPlan.collectAsStateWithLifecycle()
-    val insightsRails by viewModel.insightsRails.collectAsStateWithLifecycle()
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.resetInsightsFilters() }
-    }
+    // The period resets when Insights leaves the back stack (MainActivity), not here:
+    // this composable also goes away under Habits, and Back from Habits returns to it.
     // Home hydrate OR the first Insights aggregate — not just SMS catch-up.
     if (state.isLoading || !stats.isReady) {
         InsightsSkeleton(modifier = modifier)
@@ -159,7 +158,7 @@ fun MetricsScreen(
         exportRows.isNotEmpty()
     val statementSourceLabel = statementSourceBadge(
         txs = exportRows,
-        sourceFilter = insightsRails.singleOrNull(),
+        sourceFilter = null,
         fuliza = account == WalletAccount.FULIZA
     )
     val statementLogo = remember(context) {
@@ -270,14 +269,10 @@ fun MetricsScreen(
                 }
             }
 
-            PaymentRailRow(
+            InsightsAccountSwitch(
                 account = account,
                 showFuliza = state.showFuliza,
-                sources = state.availableSources,
-                selectedSources = insightsRails,
-                onSelectAll = viewModel::selectAllLedgerRails,
-                onSelectSource = viewModel::selectLedgerSource,
-                onSelectFuliza = viewModel::selectFulizaLedger
+                onSelect = viewModel::selectInsightsAccount
             )
 
             HeroCard(
@@ -303,7 +298,8 @@ fun MetricsScreen(
                 RhythmCard(
                     stats = stats,
                     fuliza = !mpesa,
-                    onMonthChange = viewModel::setAnalyticsMonth
+                    onMonthChange = viewModel::setAnalyticsMonth,
+                    onOpenTransaction = onOpenTransaction
                 )
             }
 
@@ -339,7 +335,16 @@ fun MetricsScreen(
                     expense = stats.expenseTotal,
                     habit = stats.habit,
                     onEssential = viewModel::setPayeeEssential,
-                    onWatch = viewModel::setPayeeWatched
+                    onWatch = viewModel::setPayeeWatched,
+                    onSeePayments = { regular ->
+                        // Regulars read the whole history, so the list does too.
+                        viewModel.handOffSliceToHome(
+                            payeeKey = regular.key,
+                            payeeName = regular.name,
+                            wholeHistory = true
+                        )
+                        onOpenTransactions()
+                    }
                 )
             }
 
@@ -348,7 +353,7 @@ fun MetricsScreen(
                     withdrawCount = stats.fees.withdrawCount,
                     withdrawFees = stats.fees.withdrawFees,
                     onSee = {
-                        viewModel.handOffTypeToHome(TransactionType.WITHDRAW)
+                        viewModel.handOffSliceToHome(type = TransactionType.WITHDRAW)
                         onOpenTransactions()
                     }
                 )
@@ -375,7 +380,7 @@ fun MetricsScreen(
                 WhereItWentCard(
                     rows = stats.byType.filter { !mpesa || it.type.isOutgoing() },
                     onOpenType = { type ->
-                        viewModel.handOffTypeToHome(type)
+                        viewModel.handOffSliceToHome(type = type)
                         onOpenTransactions()
                     }
                 )
@@ -384,7 +389,11 @@ fun MetricsScreen(
                         people = stats.topPeople,
                         businesses = stats.topBusinesses,
                         peopleTotal = stats.peopleSpendTotal,
-                        businessTotal = stats.businessSpendTotal
+                        businessTotal = stats.businessSpendTotal,
+                        onOpenPayee = { row ->
+                            viewModel.handOffSliceToHome(payeeKey = row.key, payeeName = row.name)
+                            onOpenTransactions()
+                        }
                     )
                 }
             }

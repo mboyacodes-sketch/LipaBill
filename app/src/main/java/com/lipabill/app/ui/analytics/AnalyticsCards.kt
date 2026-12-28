@@ -328,7 +328,8 @@ internal fun CostingYouCard(
     expense: Double,
     habit: SpendingHabit?,
     onEssential: (String, Boolean) -> Unit,
-    onWatch: (String, Boolean) -> Unit
+    onWatch: (String, Boolean) -> Unit,
+    onSeePayments: (RegularPayee) -> Unit = {}
 ) {
     var tab by remember { mutableStateOf(CostTab.REGULARS) }
     var showEssential by remember { mutableStateOf(false) }
@@ -398,7 +399,7 @@ internal fun CostingYouCard(
                 val listed = if (showAllRegulars) shown else shown.take(REGULARS_SHOWN)
                 listed.forEach { regular ->
                     HorizontalDivider(color = Hairline, thickness = 1.dp)
-                    RegularRow(regular, today, onEssential, onWatch)
+                    RegularRow(regular, today, onEssential, onWatch, onSeePayments)
                 }
                 if (shown.size > REGULARS_SHOWN) {
                     HorizontalDivider(color = Hairline, thickness = 1.dp)
@@ -435,7 +436,7 @@ internal fun CostingYouCard(
                     if (showEssential) {
                         essential.forEach { regular ->
                             HorizontalDivider(color = Hairline, thickness = 1.dp)
-                            RegularRow(regular, today, onEssential, onWatch)
+                            RegularRow(regular, today, onEssential, onWatch, onSeePayments)
                         }
                     }
                 }
@@ -541,7 +542,8 @@ internal fun RegularRow(
     regular: RegularPayee,
     today: LocalDate,
     onEssential: (String, Boolean) -> Unit,
-    onWatch: (String, Boolean) -> Unit
+    onWatch: (String, Boolean) -> Unit,
+    onSeePayments: (RegularPayee) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -587,6 +589,13 @@ internal fun RegularRow(
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text("See payments") },
+                onClick = {
+                    menu = false
+                    onSeePayments(regular)
+                }
+            )
             DropdownMenuItem(
                 text = { Text(if (regular.watched) "Stop watching" else "Watch it") },
                 onClick = {
@@ -896,7 +905,8 @@ internal fun PrimaryAction(text: String, onClick: () -> Unit) {
 internal fun RhythmCard(
     stats: AnalyticsSummary,
     fuliza: Boolean,
-    onMonthChange: (YearMonth) -> Unit = {}
+    onMonthChange: (YearMonth) -> Unit = {},
+    onOpenTransaction: (Long) -> Unit = {}
 ) {
     val showCalendar = stats.pulse.isNotEmpty()
     val title = when {
@@ -1024,7 +1034,8 @@ internal fun RhythmCard(
                     onSelect = { date ->
                         selectedDate = if (selectedDate == date) null else date
                     },
-                    txsByDate = txsByDate
+                    txsByDate = txsByDate,
+                    onOpenTransaction = onOpenTransaction
                 )
             }
             if (fuliza) {
@@ -1073,7 +1084,8 @@ private fun MonthPulsePager(
     fuliza: Boolean,
     selectedDate: LocalDate?,
     onSelect: (LocalDate) -> Unit,
-    txsByDate: Map<LocalDate, List<MpesaTransaction>>
+    txsByDate: Map<LocalDate, List<MpesaTransaction>>,
+    onOpenTransaction: (Long) -> Unit
 ) {
     // SoftBlue panel so the month grid reads apart from the white Insight card.
     Column(
@@ -1127,7 +1139,8 @@ private fun MonthPulsePager(
                 fuliza = fuliza,
                 selectedDate = selectedDate,
                 onSelect = onSelect,
-                txsByDate = txsByDate
+                txsByDate = txsByDate,
+                onOpenTransaction = onOpenTransaction
             )
         }
     }
@@ -1206,7 +1219,8 @@ internal fun PulseGrid(
     fuliza: Boolean,
     selectedDate: LocalDate?,
     onSelect: (LocalDate) -> Unit,
-    txsByDate: Map<LocalDate, List<MpesaTransaction>> = emptyMap()
+    txsByDate: Map<LocalDate, List<MpesaTransaction>> = emptyMap(),
+    onOpenTransaction: (Long) -> Unit = {}
 ) {
     val selected = cells.firstOrNull { it.date == selectedDate }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1244,7 +1258,8 @@ internal fun PulseGrid(
                 CalendarDayTxnPanel(
                     cell = selected,
                     txs = txsByDate[selected.date].orEmpty(),
-                    fuliza = fuliza
+                    fuliza = fuliza,
+                    onOpenTransaction = onOpenTransaction
                 )
             }
         }
@@ -1255,7 +1270,8 @@ internal fun PulseGrid(
 private fun CalendarDayTxnPanel(
     cell: PulseCell,
     txs: List<MpesaTransaction>,
-    fuliza: Boolean
+    fuliza: Boolean,
+    onOpenTransaction: (Long) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -1282,7 +1298,7 @@ private fun CalendarDayTxnPanel(
             }
         } else {
             txs.forEach { tx ->
-                CalendarDayTxnRow(tx = tx, fuliza = fuliza)
+                CalendarDayTxnRow(tx = tx, fuliza = fuliza, onOpen = { onOpenTransaction(tx.id) })
             }
         }
         cell.due.forEach { regular ->
@@ -1299,13 +1315,17 @@ private fun CalendarDayTxnPanel(
 }
 
 @Composable
-private fun CalendarDayTxnRow(tx: MpesaTransaction, fuliza: Boolean) {
+private fun CalendarDayTxnRow(tx: MpesaTransaction, fuliza: Boolean, onOpen: () -> Unit) {
     val typeLabel = com.lipabill.app.ui.locale.AppCopy.phrase(tx.type.displayLabel())
     val title = tx.counterpartyName ?: typeLabel
     val named = !tx.counterpartyName.isNullOrBlank()
     val amountColor = txAmountColor(tx)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = "Open receipt", role = Role.Button, onClick = onOpen)
+            .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CounterpartyAvatar(
@@ -2273,7 +2293,8 @@ internal fun WhoGotTheMostCard(
     people: List<CounterpartySpend>,
     businesses: List<CounterpartySpend>,
     peopleTotal: Double,
-    businessTotal: Double
+    businessTotal: Double,
+    onOpenPayee: (CounterpartySpend) -> Unit = {}
 ) {
     val caption = buildString {
         if (peopleTotal > 0.0 && businessTotal > 0.0) {
@@ -2287,20 +2308,24 @@ internal fun WhoGotTheMostCard(
     InsightCard(title = "Who got the most", caption = caption) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (people.isNotEmpty()) {
-                CounterpartySection(title = "People", rows = people)
+                CounterpartySection(title = "People", rows = people, onOpen = onOpenPayee)
             }
             if (people.isNotEmpty() && businesses.isNotEmpty()) {
                 HorizontalDivider(color = Hairline, thickness = 1.dp)
             }
             if (businesses.isNotEmpty()) {
-                CounterpartySection(title = "Businesses", rows = businesses)
+                CounterpartySection(title = "Businesses", rows = businesses, onOpen = onOpenPayee)
             }
         }
     }
 }
 
 @Composable
-internal fun CounterpartySection(title: String, rows: List<CounterpartySpend>) {
+internal fun CounterpartySection(
+    title: String,
+    rows: List<CounterpartySpend>,
+    onOpen: (CounterpartySpend) -> Unit = {}
+) {
     Text(
         title,
         style = HomeType.caption,
@@ -2310,15 +2335,24 @@ internal fun CounterpartySection(title: String, rows: List<CounterpartySpend>) {
     )
     rows.forEachIndexed { index, row ->
         if (index > 0) HorizontalDivider(color = Hairline, thickness = 1.dp)
-        CounterpartyRow(row)
+        CounterpartyRow(row, onOpen = { onOpen(row) }.takeIf { row.key.isNotBlank() })
     }
 }
 
 @Composable
-internal fun CounterpartyRow(row: CounterpartySpend) {
+internal fun CounterpartyRow(row: CounterpartySpend, onOpen: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (onOpen == null) {
+                    Modifier
+                } else {
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(onClickLabel = "See these payments", role = Role.Button, onClick = onOpen)
+                }
+            )
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

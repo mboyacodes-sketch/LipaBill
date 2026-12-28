@@ -83,6 +83,7 @@ import com.lipabill.app.ui.util.displayLabel
 import com.lipabill.app.ui.util.formatActivityTime
 import com.lipabill.app.ui.util.formatKes
 import com.lipabill.app.viewmodel.DayGroup
+import com.lipabill.app.viewmodel.InsightsSlice
 import com.lipabill.app.viewmodel.WalletAccount
 
 @Composable
@@ -287,6 +288,9 @@ internal fun LazyListScope.transactionFeed(
     typeFilter: TransactionType?,
     availableTypes: List<TransactionType>,
     onTypeFilter: (TransactionType?) -> Unit,
+    /** Rows handed over from Insights; shown in place of Home's own chips. */
+    insightsSlice: InsightsSlice? = null,
+    onClearSlice: () -> Unit = {},
     sourceFilter: MoneySource?,
     searchEditor: SheetTextEditor,
     onQueryChange: (String) -> Unit,
@@ -323,7 +327,7 @@ internal fun LazyListScope.transactionFeed(
                 .sheet(headerShape)
                 .padding(top = 10.dp)
         ) {
-            val activeCount = listOfNotNull(sourceFilter, typeFilter).size
+            val activeCount = if (insightsSlice != null) 1 else listOfNotNull(sourceFilter, typeFilter).size
             val canFilter = availableTypes.size > 1 || availableSources.size > 1 || activeCount > 0
             SectionHeader(
                 title = sectionTitle,
@@ -335,7 +339,10 @@ internal fun LazyListScope.transactionFeed(
                 onFilter = onOpenFilter,
                 onOpen = onSeeAll
             )
-            if (activeCount > 0) {
+            if (insightsSlice != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                InsightsSliceChip(slice = insightsSlice, onClear = onClearSlice)
+            } else if (activeCount > 0) {
                 Spacer(modifier = Modifier.height(8.dp))
                 ActiveFilters(
                     source = sourceFilter,
@@ -376,7 +383,7 @@ internal fun LazyListScope.transactionFeed(
             )
         }
     }
-    val filtering = typeFilter != null || sourceFilter != null
+    val filtering = insightsSlice != null || typeFilter != null || sourceFilter != null
     val searching = searchQuery.isNotBlank() || filtering
     // An empty list before the first page arrives is not "no payments".
     if (grouped.isEmpty() && (historyReady || searching)) {
@@ -386,6 +393,7 @@ internal fun LazyListScope.transactionFeed(
                     hasPermission = hasSmsPermission,
                     searching = searching,
                     filterLabel = when {
+                        insightsSlice != null -> insightsSlice.chipLabel { it.chipLabel() }
                         typeFilter != null && sourceFilter != null ->
                             "${sourceFilter.label} · ${typeFilter.chipLabel()}"
                         typeFilter != null -> typeFilter.chipLabel()
@@ -393,6 +401,7 @@ internal fun LazyListScope.transactionFeed(
                         else -> null
                     },
                     filterHint = when {
+                        insightsSlice != null -> "Clear the Insights list to show all history."
                         typeFilter != null ->
                             "Remove the ${typeFilter.chipLabel()} filter to show more."
                         sourceFilter != null ->
@@ -402,7 +411,9 @@ internal fun LazyListScope.transactionFeed(
                     account = account,
                     onAllowSms = onRequestSms,
                     onClearSearch = onClearSearch.takeIf { searchQuery.isNotBlank() },
-                    onClearFilter = if (filtering) {
+                    onClearFilter = if (insightsSlice != null) {
+                        onClearSlice
+                    } else if (filtering) {
                         {
                             onTypeFilter(null)
                             onSourceFilter(null)
