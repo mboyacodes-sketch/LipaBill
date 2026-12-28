@@ -92,7 +92,9 @@ fun ProcessingReceiptScreen(
     auditId: Long,
     onDone: () -> Unit,
     onBack: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    /** Opens the stored ledger row's receipt on Home. */
+    onOpenReceipt: (Long) -> Unit = {}
 ) {
     val app = LocalContext.current.applicationContext as LipaBillApp
     val context = LocalContext.current
@@ -300,6 +302,16 @@ fun ProcessingReceiptScreen(
                 },
                 style = HomeType.rowTitle
             )
+        }
+        // The confirmation is in the ledger now: open it there to edit, share or reverse.
+        val storedId = matchedTx?.id?.takeIf { success && it > 0L }
+        if (storedId != null && !canRetry) {
+            TextButton(
+                colors = lipaTextButtonColors(),
+                onClick = { slideDown { close { onOpenReceipt(storedId) } } }
+            ) {
+                Text("See receipt", style = HomeType.label, color = AccentText)
+            }
         }
         if (canRetry) {
             TextButton(colors = lipaTextButtonColors(), onClick = { slideDown { close(onBack) } }) {

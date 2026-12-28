@@ -103,6 +103,7 @@ import com.lipabill.app.ui.util.safeDrawingBottomPadding
 import com.lipabill.app.ui.util.safeDrawingTopPadding
 import com.lipabill.app.ussd.PendingPaymentReceipt
 import com.lipabill.app.viewmodel.DayGroup
+import com.lipabill.app.viewmodel.InsightsSlice
 import com.lipabill.app.viewmodel.activityEngagementViewModel
 import com.lipabill.app.viewmodel.TransactionListViewModel
 import com.lipabill.app.ui.sheet.BottomUpSheet
@@ -434,6 +435,10 @@ fun TransactionListScreen(
         }
     }
     BackHandler(enabled = homeMoved && !showingReceipt, onBack = ::resetHome)
+    // Declared after resetHome so it runs first: Back drops an Insights list before scrolling up.
+    BackHandler(enabled = state.insightsSlice != null && !showingReceipt) {
+        viewModel.clearInsightsSlice()
+    }
 
     LaunchedEffect(showingReceipt) {
         if (showingReceipt && (searchOpen || searchFocused)) closeSearch()
@@ -500,6 +505,8 @@ fun TransactionListScreen(
                 typeFilter = state.typeFilter,
                 availableTypes = state.availableTypes,
                 onTypeFilter = viewModel::setTypeFilter,
+                insightsSlice = state.insightsSlice,
+                onClearSlice = viewModel::clearInsightsSlice,
                 sourceFilter = state.sourceFilter,
                 availableSources = filterSources,
                 onSourceFilter = viewModel::setSourceFilter,
@@ -591,6 +598,8 @@ fun TransactionListScreen(
                     typeFilter = state.typeFilter,
                     availableTypes = state.availableTypes,
                     onTypeFilter = viewModel::setTypeFilter,
+                    insightsSlice = state.insightsSlice,
+                    onClearSlice = viewModel::clearInsightsSlice,
                     sourceFilter = state.sourceFilter,
                     searchEditor = searchEditor,
                     onQueryChange = viewModel::setSearchQuery,
@@ -721,6 +730,8 @@ private fun HomeExpandedPane(
     typeFilter: TransactionType?,
     availableTypes: List<TransactionType>,
     onTypeFilter: (TransactionType?) -> Unit,
+    insightsSlice: InsightsSlice?,
+    onClearSlice: () -> Unit,
     sourceFilter: MoneySource?,
     availableSources: List<MoneySource>,
     onSourceFilter: (MoneySource?) -> Unit,
@@ -789,6 +800,8 @@ private fun HomeExpandedPane(
                         typeFilter = typeFilter,
                         availableTypes = availableTypes,
                         onTypeFilter = onTypeFilter,
+                        insightsSlice = insightsSlice,
+                        onClearSlice = onClearSlice,
                         sourceFilter = sourceFilter,
                         searchEditor = searchEditor,
                         onQueryChange = onQueryChange,
