@@ -298,11 +298,17 @@ interface TransactionDao {
         cost: Double?
     ): Int
 
+    /**
+     * Refresh a stored row from a fresh parse. Rows that already match are not written,
+     * so a full inbox re-read does not wake every ledger query once per message.
+     */
     @Query(
         """
         UPDATE transactions
         SET amount = :amount, balance = :balance, cost = :cost, rawBody = :rawBody
         WHERE source = :source AND code = :code AND type != 'FULIZA'
+          AND (amount IS NOT :amount OR balance IS NOT :balance OR cost IS NOT :cost
+               OR rawBody IS NOT :rawBody)
         """
     )
     suspend fun updateParsedMoneyByCode(
@@ -325,6 +331,10 @@ interface TransactionDao {
             counterpartyName = COALESCE(:name, counterpartyName),
             amount = :amount, balance = :balance, cost = :cost, rawBody = :rawBody
         WHERE source = :source AND code = :code AND type = 'FULIZA'
+          AND (type IS NOT :type
+               OR (:name IS NOT NULL AND counterpartyName IS NOT :name)
+               OR amount IS NOT :amount OR balance IS NOT :balance OR cost IS NOT :cost
+               OR rawBody IS NOT :rawBody)
         """
     )
     suspend fun updateParsedFulizaByCode(
