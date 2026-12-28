@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -255,6 +256,8 @@ data class TransactionListUiState(
     val availableTypes: List<TransactionType> = emptyList(),
     val sourceFilter: MoneySource? = null,
     val availableSources: List<MoneySource> = emptyList(),
+    /** Rows handed over from an Insights figure. Home lists these instead of its window. */
+    val insightsSlice: InsightsSlice? = null,
     val showSendPay: Boolean = true,
     /** Scan to Pay: Kenya with M-Pesa on, same place Send/Pay are offered. */
     val showScanPay: Boolean = false,
@@ -331,9 +334,6 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     val typedSearchQuery: StateFlow<String> = searchQuery.asStateFlow()
     private val typeFilter = MutableStateFlow<TransactionType?>(null)
     private val sourceFilter = MutableStateFlow<MoneySource?>(null)
-    /** Insights rails: empty = All, else exactly one source. Separate from Home's history chip. */
-    private val insightsRailsFlow = MutableStateFlow<Set<MoneySource>>(emptySet())
-    val insightsRails: StateFlow<Set<MoneySource>> = insightsRailsFlow.asStateFlow()
     /** Balance-pill MNO pick — does not move the History chips. */
     private val pillWallet = MutableStateFlow<MoneySource?>(null)
     private val walletAccount = MutableStateFlow(WalletAccount.MPESA)
@@ -341,6 +341,8 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     private val analyticsYear = MutableStateFlow<Int?>(null)
     private val customStart = MutableStateFlow<LocalDate?>(null)
     private val customEnd = MutableStateFlow<LocalDate?>(null)
+    /** Set when Insights hands Home the rows behind a figure; cleared from Home. */
+    private val insightsSlice = MutableStateFlow<InsightsSlice?>(null)
 
     /** Full ledgers for Insights / challenge — only while those screens subscribe. */
     /** Payments a stored reversal undid; list rows have no SMS text to tell. */
@@ -440,6 +442,27 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
     /**
+     * Rows behind an Insights figure, from the full wallet with the same netting Insights used.
+     * Reads the full ledger only while a slice is set.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val insightsSliceRows: StateFlow<List<MpesaTransaction>?> = insightsSlice
+        .flatMapLatest<InsightsSlice?, List<MpesaTransaction>?> { slice ->
+            if (slice == null) {
+                flowOf(null)
+            } else if (slice.fuliza) {
+                fulizaLedger.map { sliceRows(it, slice, emptySet()) }
+            } else {
+                combine(mpesaLedger, rails) { ledger, r ->
+                    val enabled = r.sources.toSet()
+                    sliceRows(moneyPictureLedger(ledger.filter { it.source in enabled }), slice, enabled)
+                }
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
      * DB-backed Home search. Uses one-shot queries cancelled on each new term
      * ([mapLatest]) so typing never queues stacked SQLCipher scans.
      */
@@ -491,7 +514,10 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         debouncedSearch
     ) { mpesa, fuliza, account, page, query ->
         query.isBlank() && (if (account == WalletAccount.FULIZA) fuliza.size else mpesa.size) >= page
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    }
+        // A slice is the whole answer already; paging Home's window under it does nothing.
+        .combine(insightsSlice) { more, slice -> more && slice == null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /** Next page of Home history (called as the list nears its end). */
     fun loadMoreHistory() {
@@ -586,11 +612,11 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         mpesaLedger,
         fulizaLedger,
         walletAccount,
-        insightsRailsFlow,
         combine(railsAndBalances, pillWallet) { rails, pill -> rails to pill }
-    ) { mpesa, fuliza, account, picked, railsPill ->
+    ) { mpesa, fuliza, account, railsPill ->
         val (railBalances, pill) = railsPill
-        walletBaseOf(mpesa, fuliza, account, picked, railBalances, pill)
+        // Every enabled wallet and bank, twins reconciled: Insights has no per-provider view.
+        walletBaseOf(mpesa, fuliza, account, emptySet(), railBalances, pill)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WalletBase())
@@ -599,13 +625,43 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     private val listBody: StateFlow<TransactionListUiState> = combine(
         homeWalletBase,
         combine(debouncedSearch, homeSearch) { debounced, hits -> debounced to hits },
-        typeFilter,
+        combine(typeFilter, insightsSlice, insightsSliceRows) { type, slice, rows -> Triple(type, slice, rows) },
         hasSmsPermission,
         combine(scan, ledgerHydrated) { s, hydrated -> s to hydrated }
-    ) { wallet, search, requestedType, smsOk, scanHydrated ->
+    ) { wallet, search, typeAndSlice, smsOk, scanHydrated ->
         val (debouncedQuery, searchHits) = search
+        val (requestedType, slice, sliceTxs) = typeAndSlice
         // < MIN chars keeps the paged history on screen while the user is still typing.
         val searching = debouncedQuery.length >= SEARCH_MIN_CHARS
+        if (slice != null && !searching) {
+            val (s, hydrated) = scanHydrated
+            return@combine TransactionListUiState(
+                grouped = groupByDay(sliceTxs.orEmpty()),
+                isScanning = s.first,
+                scanMessage = s.second,
+                hasSmsPermission = smsOk,
+                latestBalance = wallet.mpesaBalance,
+                balanceWallets = wallet.balanceWallets,
+                walletCards = wallet.walletCards,
+                balanceWallet = wallet.balanceWallet,
+                dialWallet = wallet.dialWallet,
+                walletBalances = wallet.walletBalances,
+                fulizaOutstanding = wallet.fulizaStatus?.outstanding,
+                fulizaDue = wallet.fulizaStatus?.dueDate,
+                account = wallet.account,
+                searchQuery = debouncedQuery,
+                availableTypes = wallet.sourced.map { it.type }.inCategoryOrder(),
+                availableSources = wallet.availableSources,
+                insightsSlice = slice,
+                showSendPay = wallet.showSendPay,
+                showScanPay = wallet.showScanPay,
+                showFuliza = wallet.showFuliza,
+                isLoading = !hydrated,
+                balancesLoaded = wallet.balancesLoaded,
+                // Not ready until the full-wallet read lands: an empty list before it is not "none".
+                historyReady = wallet.fromDatabase && sliceTxs != null
+            )
+        }
         val available = if (!searching) {
             wallet.sourced.map { it.type }.inCategoryOrder()
         } else {
@@ -697,26 +753,49 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     }
 
     fun setTypeFilter(type: TransactionType?) {
+        insightsSlice.value = null
         typeFilter.value = type
     }
 
     /**
-     * Insights asked Home to show this type. [resetInsightsFilters] runs as Insights
-     * leaves the screen; this one handoff is kept so Home still has the filter.
+     * Insights hands Home the rows behind a figure, in the Insights period and rail.
+     * [wholeHistory] for figures that read every row (Regulars), not the period.
+     * Home's own type and source chips are left as they were, for when the slice is cleared.
      */
-    private var handOffTypeFilter = false
+    fun handOffSliceToHome(
+        type: TransactionType? = null,
+        payeeKey: String? = null,
+        payeeName: String? = null,
+        wholeHistory: Boolean = false
+    ) {
+        if (type == null && payeeKey.isNullOrBlank()) return
+        val stats = analyticsSummary.value
+        val fuliza = walletAccount.value == WalletAccount.FULIZA
+        insightsSlice.value = InsightsSlice(
+            type = type,
+            payeeKey = payeeKey?.takeIf { it.isNotBlank() },
+            payeeName = payeeName,
+            from = stats.periodFrom.takeUnless { wholeHistory },
+            to = stats.periodTo.takeUnless { wholeHistory },
+            // "Last 30 days", not "Last 30 days · 29 Nov – 28 Dec 2026". Custom ranges are only dates.
+            periodLabel = stats.rangeLabel.substringBefore(" · ").takeUnless { wholeHistory || it.isBlank() },
+            fuliza = fuliza
+        )
+    }
 
-    fun handOffTypeToHome(type: TransactionType) {
-        typeFilter.value = type
-        handOffTypeFilter = true
+    /** Home chip ✕ or Back: return to Home's own list. */
+    fun clearInsightsSlice() {
+        insightsSlice.value = null
     }
 
     fun setSourceFilter(source: MoneySource?) {
+        insightsSlice.value = null
         homePage.value = HOME_PAGE_SIZE
         sourceFilter.value = source
     }
 
     fun setWalletAccount(account: WalletAccount) {
+        insightsSlice.value = null
         homePage.value = HOME_PAGE_SIZE
         walletAccount.value = account
         typeFilter.value = null
@@ -733,6 +812,7 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
      * Dial follows when a matching SIM is in the phone.
      */
     fun setBalanceWallet(source: MoneySource) {
+        insightsSlice.value = null
         walletAccount.value = WalletAccount.MPESA
         typeFilter.value = null
         pillWallet.value = source
@@ -742,26 +822,9 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
         }
     }
 
-    /** Insights “All” chip: ledger picture with no source filter. */
-    fun selectAllLedgerRails() {
-        if (walletAccount.value != WalletAccount.MPESA) {
-            setWalletAccount(WalletAccount.MPESA)
-        }
-        insightsRailsFlow.value = emptySet()
-    }
-
-    /**
-     * Insights rail chip: select only [source] (one at a time). Use [selectAllLedgerRails] for All.
-     */
-    fun selectLedgerSource(source: MoneySource) {
-        if (walletAccount.value != WalletAccount.MPESA) {
-            setWalletAccount(WalletAccount.MPESA)
-        }
-        insightsRailsFlow.value = setOf(source)
-    }
-
-    fun selectFulizaLedger() {
-        setWalletAccount(WalletAccount.FULIZA)
+    /** Insights wallet switch: the money picture (every wallet and bank) or Fuliza. */
+    fun selectInsightsAccount(account: WalletAccount) {
+        if (walletAccount.value != account) setWalletAccount(account)
     }
 
     fun setAnalyticsRange(range: AnalyticsRange) {
@@ -806,20 +869,14 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     }
 
     /**
-     * Leaving Insights: clear period filters and return to the current month.
-     * A type filter is cleared too, unless Insights just handed one to Home.
+     * Insights is gone from the back stack: back to This month.
+     * Home's type and source chips are Home's own and stay as they were.
      */
     fun resetInsightsFilters() {
-        insightsRailsFlow.value = emptySet()
         analyticsRange.value = AnalyticsRange.THIS_MONTH
         analyticsYear.value = null
         customStart.value = null
         customEnd.value = null
-        if (handOffTypeFilter) {
-            handOffTypeFilter = false
-        } else {
-            typeFilter.value = null
-        }
     }
 
     fun setSmsPermission(granted: Boolean) {
@@ -893,33 +950,22 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
     }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    /** The plan's ledger narrowed to the Insights rails (all when none are picked). */
-    private val planLedgerForRails = combine(planLedger, insightsRailsFlow) { ledger, rails ->
-        if (rails.isEmpty()) ledger else ledger.filter { it.source in rails }
-    }
-
     val moneyPlan: StateFlow<MoneyPlanUi> = combine(
-        planLedgerForRails,
-        combine(walletBalances, rails, insightsRailsFlow) { balances, r, picked ->
-            // Safe to spend counts only the picked wallets when rails are picked; banks alone
-            // have no wallet balance to spend from, so it steps aside.
-            val wallets = if (picked.isEmpty()) r.balanceWallets else r.balanceWallets.filter { it in picked }
-            val banksOnly = picked.isNotEmpty() && picked.none { it.isWallet }
-            Triple(balances, r.copy(balanceWallets = wallets), banksOnly)
-        },
+        planLedger,
+        combine(walletBalances, rails) { balances, r -> balances to r },
         combine(app.budgets, app.goals, app.habitCover) { budgets, goals, cover ->
             Triple(budgets, goals, cover)
         },
         app.spendCategoryOverrides,
         insightMarks
     ) { ledger, balancesRails, budgetsGoals, overrides, marks ->
-        val (balances, r, banksOnly) = balancesRails
+        val (balances, r) = balancesRails
         val (budgets, goals, cover) = budgetsGoals
         val plan = buildMoneyPlan(
             ledger, balances, r.balanceWallets, r.region.primaryWallet,
             budgets, goals, overrides, marks, cover = cover
         )
-        if (banksOnly) plan.copy(safe = null) else plan
+        plan
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoneyPlanUi())
