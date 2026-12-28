@@ -10,7 +10,8 @@ import com.lipabill.app.data.model.TransactionType
 @Entity(
     tableName = "transactions",
     indices = [
-        Index(value = ["source", "code"], unique = true),
+        // A Fuliza draw reuses the payment receipt code, so type is part of the key.
+        Index(value = ["source", "code", "type"], unique = true),
         Index(value = ["timestampMillis"]),
         Index(value = ["source"]),
         Index(value = ["type", "timestampMillis"]),
@@ -67,7 +68,7 @@ data class TransactionEntity(
 
     companion object {
         fun fromDomain(tx: MpesaTransaction): TransactionEntity = TransactionEntity(
-            // Omit auto id on insert so Room generates it; dedupe is by unique [source, code]
+            // Omit auto id on insert so Room generates it; dedupe is by unique [source, code, type]
             code = tx.code,
             type = tx.type,
             amount = tx.amount,

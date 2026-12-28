@@ -22,9 +22,12 @@ private val RECEIPT_CODE = Regex("^[A-Za-z0-9]{6,16}$")
 internal fun normalizeReceiptCode(raw: String?): String? =
     raw?.trim()?.takeIf { RECEIPT_CODE.matches(it) }
 
-fun receiptOpenData(id: Long, code: String): String {
+fun receiptOpenData(id: Long, code: String, token: String? = null): String {
     val encoded = URLEncoder.encode(code, Charsets.UTF_8.name())
-    return "$RECEIPT_PREFIX$id?code=$encoded"
+    val base = "$RECEIPT_PREFIX$id?code=$encoded"
+    val openToken = token?.trim().orEmpty()
+    if (openToken.isEmpty()) return base
+    return "$base&token=${URLEncoder.encode(openToken, Charsets.UTF_8.name())}"
 }
 
 /**

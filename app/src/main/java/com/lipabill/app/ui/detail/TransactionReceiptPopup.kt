@@ -132,6 +132,9 @@ fun TransactionReceiptPopup(
         }
     }
 
+    androidx.compose.runtime.LaunchedEffect(tx.id) {
+        com.lipabill.app.metrics.AppMetrics.screen("receipt")
+    }
     BottomUpSheet(onDismiss = onDismiss) { close ->
         BackHandler(enabled = editing) { editing = false }
 

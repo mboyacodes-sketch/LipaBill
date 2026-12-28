@@ -187,7 +187,14 @@ interface TransactionDao {
     @Query("SELECT code FROM transactions WHERE id = :id LIMIT 1")
     suspend fun codeForId(id: Long): String?
 
-    @Query("SELECT id FROM transactions WHERE code = :code LIMIT 1")
+    @Query(
+        """
+        SELECT id FROM transactions
+        WHERE code = :code
+        ORDER BY CASE WHEN type = 'FULIZA' THEN 1 ELSE 0 END, timestampMillis DESC
+        LIMIT 1
+        """
+    )
     suspend fun idForCode(code: String): Long?
 
     @Query(
@@ -226,8 +233,31 @@ interface TransactionDao {
     @Query("DELETE FROM transactions WHERE code LIKE 'DEMO%'")
     suspend fun deleteDemoRows(): Int
 
-    @Query("SELECT source || ':' || code FROM transactions")
+    @Query(
+        """
+        SELECT source || ':' || code || CASE WHEN type = 'FULIZA' THEN ':FULIZA' ELSE '' END
+        FROM transactions
+        """
+    )
     suspend fun allSourceCodes(): List<String>
+
+    @Query(
+        """
+        SELECT id FROM transactions
+        WHERE source = :source AND code = :code AND type = 'FULIZA'
+        LIMIT 1
+        """
+    )
+    suspend fun fulizaId(source: MoneySource, code: String): Long?
+
+    @Query(
+        """
+        SELECT id FROM transactions
+        WHERE source = :source AND code = :code AND type != 'FULIZA'
+        LIMIT 1
+        """
+    )
+    suspend fun walletId(source: MoneySource, code: String): Long?
 
     @Query("SELECT COUNT(*) FROM transactions")
     suspend fun count(): Int
@@ -235,7 +265,7 @@ interface TransactionDao {
     @Query("SELECT id, amount, balance, cost, rawBody, timestampMillis, source FROM transactions")
     suspend fun getAllForAmountRepair(): List<AmountRepairRow>
 
-    @Query("SELECT id, type, counterpartyName, rawBody, timestampMillis, source FROM transactions")
+    @Query("SELECT id, code, type, counterpartyName, rawBody, timestampMillis, source FROM transactions")
     suspend fun getAllForClassification(): List<ClassificationRepairRow>
 
     @Query(
@@ -272,7 +302,7 @@ interface TransactionDao {
         """
         UPDATE transactions
         SET amount = :amount, balance = :balance, cost = :cost, rawBody = :rawBody
-        WHERE source = :source AND code = :code
+        WHERE source = :source AND code = :code AND type != 'FULIZA'
         """
     )
     suspend fun updateParsedMoneyByCode(
@@ -294,7 +324,7 @@ interface TransactionDao {
         SET type = :type,
             counterpartyName = COALESCE(:name, counterpartyName),
             amount = :amount, balance = :balance, cost = :cost, rawBody = :rawBody
-        WHERE source = :source AND code = :code
+        WHERE source = :source AND code = :code AND type = 'FULIZA'
         """
     )
     suspend fun updateParsedFulizaByCode(
@@ -422,6 +452,20 @@ interface TransactionDao {
         phoneTail: String?,
         upperNames: List<String>
     ): PaidHistoryRow
+
+    /** Newest paybill SMS / dial bodies for one business number, used to recover past accounts. */
+    @Query(
+        """
+        SELECT rawBody FROM transactions
+        WHERE type = 'PAYBILL'
+          AND counterpartyPhone = :identifier
+          AND rawBody IS NOT NULL
+          AND LENGTH(TRIM(rawBody)) > 0
+        ORDER BY timestampMillis DESC
+        LIMIT :limit
+        """
+    )
+    suspend fun paybillBodies(identifier: String, limit: Int): List<String>
 }
 
 data class PaidHistoryRow(
@@ -440,6 +484,7 @@ data class TransactionPurgeRow(
 
 data class ClassificationRepairRow(
     val id: Long,
+    val code: String,
     val type: TransactionType,
     val counterpartyName: String?,
     val rawBody: String,

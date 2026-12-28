@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -60,6 +61,8 @@ data class PayMoneyUiState(
     val tillNumber: String = "",
     val merchantQuery: String = "",
     val merchantHits: List<MerchantHit> = emptyList(),
+    /** Accounts already paid on the current paybill, newest first. */
+    val priorAccounts: List<String> = emptyList(),
     val pochiContacts: List<SendContact> = emptyList(),
     val pochiQuery: String = "",
     val selectedPochi: SendContact? = null,
@@ -106,13 +109,23 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
         else app.repository.observeMerchantSearch(TransactionType.POCHI, q)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private val priorAccounts = _ui.flatMapLatest { state ->
+        val number = state.businessNumber
+        if (state.method != PayMethod.PAYBILL || number.length < 5) {
+            flowOf(emptyList())
+        } else {
+            flow { emit(app.repository.paybillAccounts(number)) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val uiState: StateFlow<PayMoneyUiState> = combine(
         combine(_ui, pochiMerchantHits, pochiQuery, merchantHits) {
                 state, pochiMerchants, pochiQ, hits ->
             PochiDraft(state, pochiMerchants, pochiQ, hits)
         },
-        merchantQuery
-    ) { draft, merchantQ ->
+        merchantQuery,
+        priorAccounts
+    ) { draft, merchantQ, accounts ->
         val trimmed = draft.pochiQuery.trim()
         val learnedPochi = draft.pochiMerchants.map { it.toPochiContact() }
         val filteredPochi = SendMoneyViewModel.filterRecipientSearch(learnedPochi, trimmed)
@@ -120,7 +133,8 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
             pochiContacts = filteredPochi,
             pochiQuery = draft.pochiQuery,
             merchantHits = draft.hits,
-            merchantQuery = merchantQ
+            merchantQuery = merchantQ,
+            priorAccounts = accounts
         ).revalidate()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PayMoneyUiState())
 
@@ -295,9 +309,17 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
         val numericEntry = value.isNotBlank() && value.none { it.isLetter() } && digits.length >= 5
         _ui.update { state ->
             when (state.method) {
-                PayMethod.PAYBILL -> state.copy(
-                    businessNumber = if (numericEntry) digits else ""
-                )
+                PayMethod.PAYBILL -> {
+                    val nextNumber = if (numericEntry) digits else ""
+                    state.copy(
+                        businessNumber = nextNumber,
+                        accountNumber = if (nextNumber == state.businessNumber) {
+                            state.accountNumber
+                        } else {
+                            ""
+                        }
+                    )
+                }
                 PayMethod.TILL -> state.copy(
                     tillNumber = if (numericEntry) digits else ""
                 )
@@ -317,7 +339,9 @@ class PayMoneyViewModel(application: Application) : AndroidViewModel(application
                 _ui.update {
                     it.copy(
                         businessNumber = hit.identifier,
-                        accountNumber = hit.accountHint.orEmpty().ifBlank { it.accountNumber },
+                        // Keep a typed account; otherwise leave the field open so a
+                        // different account can be entered or picked from prior ones.
+                        accountNumber = it.accountNumber,
                         dialStarted = false,
                         statusMessage = null
                     )

@@ -49,7 +49,7 @@ import java.security.SecureRandom
         ContextEventEntity::class,
         ReminderEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

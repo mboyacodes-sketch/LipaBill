@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
 import com.lipabill.app.MainActivity
 import com.lipabill.app.R
+import com.lipabill.app.notify.NavOpenAuth.putNavToken
 
 /**
  * Status-bar icons have to be a white silhouette. The launcher art is a solid
@@ -72,6 +73,7 @@ fun Context.mainActivityPendingIntent(
             Intent.FLAG_ACTIVITY_SINGLE_TOP or
             Intent.FLAG_ACTIVITY_CLEAR_TOP
         configure()
+        putNavToken(this@mainActivityPendingIntent)
     }
     return PendingIntent.getActivity(
         this,

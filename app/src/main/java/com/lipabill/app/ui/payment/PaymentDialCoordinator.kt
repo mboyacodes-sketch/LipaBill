@@ -84,6 +84,27 @@ class PaymentDialCoordinator(
     }
 
     fun runRepeat(repeatVm: RepeatTransactionViewModel) {
+        if (BuildConfig.DEBUG) {
+            runDemoWalkthrough(
+                flow = "repeat",
+                prepare = { repeatVm.prepare() },
+                summary = {
+                    val state = repeatVm.uiState.value
+                    val tx = state.transaction ?: return@runDemoWalkthrough null
+                    val amount = RepeatTransactionViewModel.parseAmount(state.amountInput)
+                        ?: tx.amount
+                    Triple(
+                        "Repeat",
+                        listOfNotNull(tx.counterpartyName, tx.counterpartyPhone)
+                            .joinToString(" · ")
+                            .ifBlank { "Recipient" },
+                        amount?.let { formatKesMoney(it) }.orEmpty()
+                    )
+                },
+                wallet = { repeatVm.uiState.value.activeWallet }
+            )
+            return
+        }
         run(
             flow = "repeat",
             prepare = { repeatVm.prepare() },

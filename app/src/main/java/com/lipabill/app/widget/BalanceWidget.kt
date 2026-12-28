@@ -34,6 +34,7 @@ class BalanceWidget : AppWidgetProvider() {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_REVEAL -> {
+                if (!widgetTokenMatches(context, intent)) return
                 val app = context.applicationContext as? LipaBillApp ?: return
                 if (app.authManager.unlockedWithinTimeout()) {
                     revealUntil = SystemClock.elapsedRealtime() + REVEAL_MS
@@ -42,6 +43,7 @@ class BalanceWidget : AppWidgetProvider() {
                 refreshAsync(context)
             }
             ACTION_HIDE -> {
+                if (!widgetTokenMatches(context, intent)) return
                 revealUntil = 0L
                 refreshAsync(context)
             }
@@ -67,6 +69,7 @@ class BalanceWidget : AppWidgetProvider() {
     companion object {
         private const val ACTION_REVEAL = "com.lipabill.app.widget.REVEAL"
         private const val ACTION_HIDE = "com.lipabill.app.widget.HIDE"
+        private const val EXTRA_WIDGET_TOKEN = "com.lipabill.app.widget.TOKEN"
         private const val REVEAL_MS = 30_000L
         private val Until = DateTimeFormatter.ofPattern("EEE d MMM", Locale.UK)
 
@@ -86,11 +89,21 @@ class BalanceWidget : AppWidgetProvider() {
             AppWidgetManager.getInstance(context)
                 .getAppWidgetIds(ComponentName(context, BalanceWidget::class.java))
 
+        private fun widgetTokenMatches(context: Context, intent: Intent): Boolean {
+            val app = context.applicationContext as? LipaBillApp ?: return false
+            return intent.getStringExtra(EXTRA_WIDGET_TOKEN) == app.securePreferences.navOpenToken
+        }
+
         private fun broadcast(context: Context, action: String, code: Int): PendingIntent =
             PendingIntent.getBroadcast(
                 context,
                 code,
-                Intent(context, BalanceWidget::class.java).setAction(action),
+                Intent(context, BalanceWidget::class.java)
+                    .setAction(action)
+                    .putExtra(
+                        EXTRA_WIDGET_TOKEN,
+                        (context.applicationContext as LipaBillApp).securePreferences.navOpenToken
+                    ),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 

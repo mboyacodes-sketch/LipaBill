@@ -257,6 +257,33 @@ class SecurePreferences(context: Context) {
             prefs.edit().putBoolean(KEY_DEBUG_SKIP_SETUP_WIZARD, value).apply()
         }
 
+    /**
+     * Debug / sideload only. When true (the default), Send, Pay, Repeat, and Scan
+     * skip SIM, phone-access, and accessibility gates so those flows can be
+     * walked on an emulator. Turn off to exercise the real gates. Play release
+     * ignores this flag. Debug still never dials USSD.
+     */
+    var debugOpenPaymentGates: Boolean
+        get() = RecordingCapture.available &&
+            prefs.getBoolean(KEY_DEBUG_OPEN_PAYMENT_GATES, true)
+        set(value) {
+            if (!RecordingCapture.available) return
+            prefs.edit().putBoolean(KEY_DEBUG_OPEN_PAYMENT_GATES, value).apply()
+        }
+
+    /**
+     * Secret carried by this install's notifications, shortcuts, and widget taps.
+     * Created once and kept in encrypted prefs.
+     */
+    val navOpenToken: String
+        get() {
+            val existing = prefs.getString(KEY_NAV_OPEN_TOKEN, null)
+            if (!existing.isNullOrBlank()) return existing
+            val created = java.util.UUID.randomUUID().toString()
+            prefs.edit().putString(KEY_NAV_OPEN_TOKEN, created).apply()
+            return created
+        }
+
     /** When true, non-confirmation SMS rows have been purged from Room. */
     var confirmationFilterPurgeDone: Boolean
         get() = prefs.getBoolean(KEY_CONFIRMATION_PURGE_DONE, false)
@@ -299,6 +326,32 @@ class SecurePreferences(context: Context) {
     var fulizaClassifyRepairDone: Boolean
         get() = prefs.getBoolean(KEY_FULIZA_CLASSIFY_REPAIR_DONE, false)
         set(value) = prefs.edit().putBoolean(KEY_FULIZA_CLASSIFY_REPAIR_DONE, value).apply()
+
+    /**
+     * One-shot: a Fuliza draw reused the payment receipt, so one SMS overwrote the other.
+     * Split mistyped leftovers so outstanding cannot sit on the M-Pesa wallet row.
+     */
+    var fulizaTwinRepairDone: Boolean
+        get() = prefs.getBoolean(KEY_FULIZA_TWIN_REPAIR_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_FULIZA_TWIN_REPAIR_DONE, value).apply()
+
+    /** One-shot full inbox re-read so the skipped Fuliza/payment twin can be stored. */
+    var fulizaTwinInboxDone: Boolean
+        get() = prefs.getBoolean(KEY_FULIZA_TWIN_INBOX_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_FULIZA_TWIN_INBOX_DONE, value).apply()
+
+    /**
+     * One-shot full inbox re-read so a multipart confirmation stored from its first
+     * GSM-7 part can be refreshed from the assembled inbox body.
+     */
+    var multipartBalanceInboxDone: Boolean
+        get() = prefs.getBoolean(KEY_MULTIPART_BALANCE_INBOX_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_MULTIPART_BALANCE_INBOX_DONE, value).apply()
+
+    /** One-shot: drop the agent till number from stored withdrawal names. */
+    var withdrawAgentNameRepairDone: Boolean
+        get() = prefs.getBoolean(KEY_WITHDRAW_AGENT_NAME_REPAIR_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_WITHDRAW_AGENT_NAME_REPAIR_DONE, value).apply()
 
     /**
      * One-shot: drop bank "received on your {wallet}" rows that twin an MNO credit
@@ -740,6 +793,10 @@ class SecurePreferences(context: Context) {
         private const val KEY_BANK_DIRECTION_REPAIR_DONE = "bank_direction_repair_v2"
         private const val KEY_BANK_DETAIL_REPAIR_DONE = "bank_detail_repair_v1"
         private const val KEY_FULIZA_CLASSIFY_REPAIR_DONE = "fuliza_classify_repair_v1"
+        private const val KEY_FULIZA_TWIN_REPAIR_DONE = "fuliza_twin_repair_v1"
+        private const val KEY_FULIZA_TWIN_INBOX_DONE = "fuliza_twin_inbox_v1"
+        private const val KEY_MULTIPART_BALANCE_INBOX_DONE = "multipart_balance_inbox_v1"
+        private const val KEY_WITHDRAW_AGENT_NAME_REPAIR_DONE = "withdraw_agent_name_repair_v1"
         private const val KEY_BANK_WALLET_MIRROR_PURGE_DONE = "bank_wallet_mirror_purge_v2"
         private const val KEY_DARK_MODE = "dark_mode"
         private const val KEY_THEME_MODE = "theme_mode"
@@ -792,6 +849,8 @@ class SecurePreferences(context: Context) {
         private const val KEY_FIRST_RUN_SETUP_DONE = "first_run_setup_done"
         private const val KEY_REPLAY_FIRST_RUN_PENDING = "replay_first_run_pending"
         private const val KEY_DEBUG_SKIP_SETUP_WIZARD = "debug_skip_setup_wizard"
+        private const val KEY_DEBUG_OPEN_PAYMENT_GATES = "debug_open_payment_gates"
+        private const val KEY_NAV_OPEN_TOKEN = "nav_open_token"
         private const val KEY_APP_REGION = "app_region"
         private const val KEY_ENABLED_SOURCES = "enabled_ledger_sources_v1"
         private const val KEY_LEDGER_RAILS_WIDENED = "ledger_rails_widened_v1"

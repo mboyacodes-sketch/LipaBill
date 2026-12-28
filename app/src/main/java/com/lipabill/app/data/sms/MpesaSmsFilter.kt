@@ -63,10 +63,16 @@ object MpesaSmsFilter {
             normalized.contains("reversed") ||
             normalized.contains("deposit")
 
-    /** Fuliza draw SMS. Kept apart from wallet receipts so one history cannot hide the other. */
+    /**
+     * Fuliza draw SMS. Kept apart from wallet receipts so one history cannot hide the other.
+     * A repayment also says "outstanding Fuliza", but it carries the real M-PESA balance
+     * and must stay on the wallet ledger.
+     */
     fun isFulizaConfirmation(body: String?): Boolean {
         val normalized = confirmedBody(body) ?: return false
-        return normalized.contains("fuliza") && normalized.contains("outstanding")
+        if (!normalized.contains("fuliza")) return false
+        return normalized.contains("fuliza mpesa amount") ||
+            normalized.contains("outstanding amount")
     }
 
     /** Lowercased confirmation text, or null when the SMS is not a Confirmed message. */

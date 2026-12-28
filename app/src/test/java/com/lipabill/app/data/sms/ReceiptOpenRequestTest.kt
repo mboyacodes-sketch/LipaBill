@@ -63,4 +63,16 @@ class ReceiptOpenRequestTest {
             )
         )
     }
+
+    @Test
+    fun uri_keeps_the_code_when_a_nav_token_is_present() {
+        val data = receiptOpenData(42L, "ABC123", "open-token")
+        assertEquals("lipabill://receipt/42?code=ABC123&token=open-token", data)
+        val request = receiptOpenRequestFrom(
+            extraId = 0L,
+            extraCode = null,
+            dataString = data
+        )
+        assertEquals(ReceiptOpenRequest(42L, "ABC123"), request)
+    }
 }

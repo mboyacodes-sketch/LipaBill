@@ -121,7 +121,15 @@ object ConfirmationIngestion {
         )
     }
 
-    fun sourceKey(tx: MpesaTransaction): String = "${tx.source.name}:${tx.code}"
+    fun sourceKey(tx: MpesaTransaction): String =
+        sourceKey(tx.source, tx.code, fuliza = tx.type == TransactionType.FULIZA)
+
+    /** Wallet and Fuliza draws share a receipt code, so the family is part of the key. */
+    fun sourceKey(source: MoneySource, code: String, fuliza: Boolean): String =
+        if (fuliza) "${source.name}:$code:FULIZA" else "${source.name}:$code"
+
+    fun receiptFromSourceKey(key: String): String =
+        key.substringAfter(':', missingDelimiterValue = "").substringBefore(':')
 
     /** True when any receipt id in [body] is already stored under any rail. */
     fun sharesKnownReceipt(body: String, knownSourceCodes: Set<String>): Boolean {
@@ -129,7 +137,7 @@ object ConfirmationIngestion {
         val codes = KenyanConfirmationParser.allReceiptCodes(body)
         if (codes.isEmpty()) return false
         return knownSourceCodes.any { key ->
-            val code = key.substringAfter(':', missingDelimiterValue = "")
+            val code = receiptFromSourceKey(key)
             code.isNotEmpty() && code in codes
         }
     }

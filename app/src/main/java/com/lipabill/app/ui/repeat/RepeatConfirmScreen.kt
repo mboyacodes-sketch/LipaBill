@@ -20,6 +20,7 @@ import com.lipabill.app.metrics.SetupBlocker
 import com.lipabill.app.ui.payment.PayWalletPicker
 import com.lipabill.app.ui.permissions.AccessibilityServiceDisclosure
 import com.lipabill.app.ui.sheet.MoneyReviewSheet
+import com.lipabill.app.ui.sheet.rememberPayCategorySession
 import com.lipabill.app.ui.sheet.MoneySheetScaffold
 import com.lipabill.app.ui.sheet.SheetFeedbackTone
 import com.lipabill.app.ui.sheet.amountExceedsBalance
@@ -56,6 +57,7 @@ fun RepeatConfirmScreen(
     var showConfirm by remember { mutableStateOf(false) }
 
     val tx = state.transaction
+    val category = rememberPayCategorySession(draft = tx, repeatOf = tx)
     // Two SIMs on the same network: the picker on this sheet records the line.
     // A saved default (different networks) is the case that still belongs in Settings.
     val needsLinePick = state.requiresExplicitLinePick &&
@@ -198,8 +200,13 @@ fun RepeatConfirmScreen(
                 actionVerb = "Pay",
                 amount = pendingAmount,
                 from = state.activeWallet,
+                showCategory = category.show,
+                suggestedCategory = category.suggested,
+                pickedCategory = category.picked,
+                onCategoryPicked = category.onPick,
                 onBack = { showConfirm = false },
                 onConfirm = {
+                    category.persistIfPicked()
                     showConfirm = false
                     onConfirm()
                 }

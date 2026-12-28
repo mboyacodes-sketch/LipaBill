@@ -77,6 +77,8 @@ object AppMetrics {
         AppCrashReporting.breadcrumb("screen:${name.take(24)}")
     }
 
+    fun firstRunStarted() = log("first_run_started")
+
     fun firstRunCompleted() = log("first_run_completed")
 
     fun challengeStarted(templateId: String) =

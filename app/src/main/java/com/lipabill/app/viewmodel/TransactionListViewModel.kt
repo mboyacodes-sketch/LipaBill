@@ -18,6 +18,7 @@ import com.lipabill.app.data.repository.EngagementRepository
 import com.lipabill.app.engage.ChallengeTemplates
 import com.lipabill.app.engage.SpendCategory
 import com.lipabill.app.engage.resolveSpendCategory
+import com.lipabill.app.engage.spendOverrideCategory
 import com.lipabill.app.ui.util.formatActivityTime
 import com.lipabill.app.ui.util.inCategoryOrder
 import com.lipabill.app.ussd.PaymentWallet
@@ -934,10 +935,8 @@ class TransactionListViewModel(application: Application) : AndroidViewModel(appl
 
     fun markOwnNumber(phone: String) = app.markOwnNumber(phone)
 
-    fun hasSpendOverride(tx: MpesaTransaction): Boolean {
-        val key = payeeKey(tx) ?: return false
-        return app.spendCategoryOverrides.value.containsKey(key)
-    }
+    fun hasSpendOverride(tx: MpesaTransaction): Boolean =
+        spendOverrideCategory(tx, payeeKey(tx), app.spendCategoryOverrides.value) != null
 
     fun goalImpactLine(tx: MpesaTransaction): String? {
         if (tx.type == TransactionType.REVERSED || tx.ownTransfer || !tx.type.isOutgoing()) return null

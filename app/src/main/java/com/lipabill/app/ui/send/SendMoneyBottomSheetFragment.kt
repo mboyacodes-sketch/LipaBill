@@ -36,6 +36,7 @@ import com.lipabill.app.ui.permissions.paymentAccessDirective
 import com.lipabill.app.ui.sheet.EditableSheetField
 import com.lipabill.app.ui.sheet.InAppKeyboard
 import com.lipabill.app.ui.sheet.MoneyReviewSheet
+import com.lipabill.app.ui.sheet.rememberPayCategorySession
 import com.lipabill.app.ui.sheet.MoneySheetScaffold
 import com.lipabill.app.ui.sheet.expandedSheetDialog
 import com.lipabill.app.ui.sheet.rememberMoneyFlowChrome
@@ -73,12 +74,16 @@ class SendMoneyBottomSheetFragment : BottomSheetDialogFragment() {
     private val host: Host?
         get() = activity as? Host
 
+    /** Consent dismisses the sheet without wiping the typed payment. */
+    var keepSessionOnDismiss: Boolean = false
+
     override fun getTheme(): Int = R.style.Theme_LipaBill_BottomSheetDialog
 
     override fun onCreateDialog(savedInstanceState: Bundle?) = expandedSheetDialog()
 
     override fun onDismiss(dialog: android.content.DialogInterface) {
-        sendVm.resetSession()
+        if (!keepSessionOnDismiss) sendVm.resetSession()
+        keepSessionOnDismiss = false
         super.onDismiss(dialog)
     }
 
@@ -371,6 +376,9 @@ fun SendMoneySheetContent(
     sheetAccess.Dialog()
 
     val review = if (showConfirm && state.canSend) sendVm.confirmSummary() else null
+    val category = rememberPayCategorySession(
+        draft = if (review != null) sendVm.buildSyntheticTransaction() else null
+    )
     if (review != null) {
         MoneyReviewSheet(
             amountLabel = review.third,
@@ -379,8 +387,13 @@ fun SendMoneySheetContent(
             from = state.activeWallet,
             amount = pendingAmount,
             feeEstimate = state.feeEstimate,
+            showCategory = category.show,
+            suggestedCategory = category.suggested,
+            pickedCategory = category.picked,
+            onCategoryPicked = category.onPick,
             onBack = { showConfirm = false },
             onConfirm = {
+                category.persistIfPicked()
                 showConfirm = false
                 onConfirm()
             }

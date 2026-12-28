@@ -19,7 +19,13 @@ class LedgerNotifier(private val context: Context) {
         val (title, body) = ledgerNotificationCopy(tx)
         val open = context.mainActivityPendingIntent(tx.code.hashCode()) {
             action = MainActivity.ACTION_OPEN_RECEIPT
-            data = Uri.parse(receiptOpenData(tx.id, tx.code))
+            data = Uri.parse(
+                receiptOpenData(
+                    tx.id,
+                    tx.code,
+                    com.lipabill.app.notify.NavOpenAuth.token(context)
+                )
+            )
             putExtra(MainActivity.EXTRA_OPEN_RECEIPT_ID, tx.id)
             putExtra(MainActivity.EXTRA_OPEN_RECEIPT_CODE, tx.code)
         }

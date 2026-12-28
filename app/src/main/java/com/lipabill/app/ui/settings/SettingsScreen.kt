@@ -482,6 +482,13 @@ fun SettingsScreen(
                     )
                     SettingsDivider()
                     SettingsSwitchRow(
+                        title = "Open Send and Pay gates",
+                        subtitle = "On by default in debug. Send, Pay, Repeat, and Scan work without a matching SIM, phone access, or Fill payment screens. Turn off to use the real gates. Debug still never dials.",
+                        checked = state.openPaymentGates,
+                        onCheckedChange = viewModel::setOpenPaymentGates
+                    )
+                    SettingsDivider()
+                    SettingsSwitchRow(
                         title = "Skip setup wizard",
                         subtitle = "Open Home without first-run. Permissions stay as they are. Turn off and use Replay to walk through setup again.",
                         checked = state.skipSetupWizard,

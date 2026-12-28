@@ -153,6 +153,14 @@ class MerchantDirectory(
         row.displayName.takeUnless { isPlaceholderName(it, identifier) }
     }
 
+    /** Last account saved for this paybill, or null when none was stored. */
+    suspend fun lastPaybillAccount(identifier: String): String? = withContext(Dispatchers.IO) {
+        dao.findByIdentifier(TransactionType.PAYBILL, identifier)
+            ?.accountHint
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
     /** Another number you've paid under this exact business name, or null. */
     suspend fun numberForNameElsewhere(type: TransactionType, name: String, identifier: String): String? =
         withContext(Dispatchers.IO) {

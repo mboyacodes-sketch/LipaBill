@@ -267,6 +267,8 @@ fun TicketsScreen(
     }
 
     BackHandler(enabled = addMenuOpen) { addMenuOpen = false }
+    // Keep the reading dialog up: Back must not leave Passes while a file is still opening.
+    BackHandler(enabled = importing || openedPass is OpenedPass.Reading) { }
 
     Scaffold(
         modifier = modifier,

@@ -77,6 +77,26 @@ class MpesaStatementParserTest {
     }
 
     @Test
+    fun payment_and_fuliza_draw_sharing_a_receipt_are_both_kept() {
+        val text = """
+            M-PESA STATEMENT
+            Receipt No. Completion Time Details Transaction Status Paid In Withdrawn Balance
+            TJ00SAMPLE 2026-09-16 12:41:00 Customer Transfer to MAMA NJERI KIOSK Completed -850.00 0.00
+            TJ00SAMPLE 2026-09-16 12:41:00 Customer Transfer of Funds Charge Completed -13.00 0.00
+            TJ00SAMPLE 2026-09-16 12:41:01 OverDraft of Credit Party Completed 463.00 0.00
+        """.trimIndent()
+        val result = MpesaStatementParser.parse(text)
+        assertEquals(2, result.transactions.size)
+        val payment = result.transactions.first { it.type != TransactionType.FULIZA }
+        val draw = result.transactions.first { it.type == TransactionType.FULIZA }
+        assertEquals("TJ00SAMPLE", payment.code)
+        assertEquals("TJ00SAMPLE", draw.code)
+        assertEquals(0.0, payment.balance!!, 0.001)
+        assertEquals(13.0, payment.cost!!, 0.001)
+        assertEquals(null, draw.cost)
+    }
+
+    @Test
     fun recognisesStatementsAndRejectsOtherPdfText() {
         assertTrue(MpesaStatementParser.looksLikeStatement(statementText))
         assertFalse(MpesaStatementParser.looksLikeStatement("Invoice #123 Total due KES 4,000.00"))

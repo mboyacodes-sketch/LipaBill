@@ -1,5 +1,6 @@
 package com.lipabill.app.data.repository
 
+import com.lipabill.app.data.distinctPaybillAccounts
 import com.lipabill.app.data.parser.digitsOnly
 import com.lipabill.app.data.local.dao.PaidHistoryRow
 import com.lipabill.app.data.local.entity.PendingOrigin
@@ -127,6 +128,20 @@ class TransactionRepository(
         limit: Int = 12
     ): Flow<List<MerchantHit>> = merchantDirectory.observeSearch(type, query, limit)
 
+    /**
+     * Accounts previously paid on this paybill, newest first.
+     * The merchant row only keeps the last account, so earlier ones come from ledger bodies.
+     */
+    suspend fun paybillAccounts(identifier: String, limit: Int = 8): List<String> =
+        withContext(Dispatchers.IO) {
+            val digits = digitsOnly(identifier) ?: return@withContext emptyList()
+            distinctPaybillAccounts(
+                bodiesNewestFirst = dao.paybillBodies(digits, 40),
+                lastHint = merchantDirectory.lastPaybillAccount(digits),
+                limit = limit
+            )
+        }
+
     /** Full history for one ledger. Money and Fuliza are not mixed in this query. */
     fun observeWallet(fuliza: Boolean): Flow<List<MpesaTransaction>> =
         mapListItems(dao.observeWallet(if (fuliza) 1 else 0))
@@ -240,8 +255,8 @@ class TransactionRepository(
             return@withContext true
         }
         // Already present — refresh from the latest parse (fixes bad amounts).
-        // Fuliza outstanding is stored in balance; never write it without type = FULIZA
-        // or home M-Pesa will show the overdraft as the wallet figure.
+        // A Fuliza draw reuses the payment code, so only refresh the matching family.
+        // Outstanding must never land on the wallet row, or Home shows it as M-Pesa.
         if (withPhone.type == TransactionType.FULIZA ||
             MpesaSmsFilter.isFulizaConfirmation(withPhone.rawBody)
         ) {
@@ -271,8 +286,8 @@ class TransactionRepository(
     /** Receipts already stored for M-PESA, so a statement preview can say what would be new. */
     suspend fun mpesaReceipts(): Set<String> = withContext(Dispatchers.IO) {
         dao.allSourceCodes().mapNotNull { key ->
-            val split = key.split(':', limit = 2)
-            if (split.size == 2 && split[0] == MoneySource.MPESA.name) split[1] else null
+            val split = key.split(':')
+            if (split.size >= 2 && split[0] == MoneySource.MPESA.name) split[1] else null
         }.toSet()
     }
 
@@ -396,7 +411,8 @@ class TransactionRepository(
     /**
      * Import confirmations that are not already stored.
      * The first scan reads the whole inbox. Later scans only ask for messages
-     * newer than the last one considered, and rows already saved are left untouched.
+     * newer than the last one considered. A receipt already saved is refreshed
+     * from the inbox body so a truncated multipart parse can pick up the full balance.
      * Pass [forceFullHistory] after enabling a new wallet/bank so older SMS for
      * that rail are not skipped by the high-water mark.
      * @return number of newly inserted rows
@@ -515,7 +531,9 @@ class TransactionRepository(
         repairParsedAmountsIfNeeded()
         reclassifySavingsIfNeeded()
         reclassifyFulizaIfNeeded()
+        restoreFulizaTwinsIfNeeded()
         reclassifyUnknownPartiesIfNeeded()
+        repairWithdrawAgentNamesIfNeeded()
         reclassifyBankDirectionsIfNeeded()
         reclassifyBankDetailsIfNeeded()
         purgeBankWalletMirrorsIfNeeded()
@@ -593,8 +611,14 @@ class TransactionRepository(
         if (enabled.isEmpty()) return 0
         // Bank-only (or any subset) full pass leaves older SMS for later rails behind
         // the high-water mark — re-read when enabled includes a rail never fully scanned.
+        // One full re-read after the Fuliza twin fix so a payment skipped behind its
+        // draw (same receipt code) can land beside the Fuliza row.
+        // One full re-read after the multipart balance fix so a confirmation stored
+        // from its first GSM-7 part can be refreshed from the assembled inbox body.
+        val restoreFulizaTwins = !securePreferences.fulizaTwinInboxDone
+        val restoreMultipartBalances = !securePreferences.multipartBalanceInboxDone
         val fullHistory = InboxScan.needsFullHistory(
-            forceFullHistory = forceFullHistory,
+            forceFullHistory = forceFullHistory || restoreFulizaTwins || restoreMultipartBalances,
             walletRailsScanDone = securePreferences.walletRailsInboxScanDone,
             enabled = enabled,
             alreadyScanned = securePreferences.inboxFullyScannedSources()
@@ -612,7 +636,8 @@ class TransactionRepository(
             region = region,
             enabled = enabled
         )
-        val known = dao.allSourceCodes().toHashSet()
+        val storedAtStart = dao.allSourceCodes().toHashSet()
+        val known = storedAtStart.toHashSet()
         var newestSeen = securePreferences.inboxHighWaterMillis
         var directory: Map<String, String>? = null
         val pending = ArrayList<MpesaTransaction>()
@@ -632,15 +657,30 @@ class TransactionRepository(
             } else {
                 KenyanConfirmationParser.receiptCode(sms.body)
             }
-            if (quickCode != null && "${source.name}:$quickCode" in known) {
+            val knownKey = if (quickCode != null) {
+                ConfirmationIngestion.sourceKey(
+                    source,
+                    quickCode,
+                    fuliza = source == MoneySource.MPESA &&
+                        MpesaSmsFilter.isFulizaConfirmation(sms.body)
+                )
+            } else {
+                null
+            }
+            if (quickCode != null && knownKey != null && knownKey in known) {
                 val twins = if (lipaNaKcb && quickCode !in batchTwinCodes) {
                     storedTwinCodes ?: storedSettlementTwinCodes().also { storedTwinCodes = it }
                 } else {
                     batchTwinCodes
                 }
                 // Only the merchant receipt may take a code its settlement twin claimed first.
-                if (!lipaNaKcb || quickCode !in twins) continue
-                known.remove("${source.name}:$quickCode")
+                if (!lipaNaKcb || quickCode !in twins) {
+                    if (knownKey in storedAtStart) {
+                        refreshKnownInboxConfirmation(sms, region, enabled)
+                    }
+                    continue
+                }
+                known.remove(knownKey)
             }
             // Bank settlement twin of an already-stored Lipa-na-KCB merchant receipt.
             if (settlementTwin && ConfirmationIngestion.sharesKnownReceipt(sms.body, known)) {
@@ -664,7 +704,13 @@ class TransactionRepository(
                 region,
                 enabled
             ) ?: continue
-            if (!known.add(ConfirmationIngestion.sourceKey(parsed))) continue
+            val parsedKey = ConfirmationIngestion.sourceKey(parsed)
+            if (!known.add(parsedKey)) {
+                if (parsedKey in storedAtStart) {
+                    upsert(parsed)
+                }
+                continue
+            }
             for (code in KenyanConfirmationParser.allReceiptCodes(sms.body)) {
                 known.add("${source.name}:$code")
             }
@@ -722,6 +768,12 @@ class TransactionRepository(
             securePreferences.walletRailsInboxScanDone = true
             securePreferences.markInboxFullyScanned(enabled)
         }
+        if (restoreFulizaTwins) {
+            securePreferences.fulizaTwinInboxDone = true
+        }
+        if (restoreMultipartBalances) {
+            securePreferences.multipartBalanceInboxDone = true
+        }
         if (inserted > 0) {
             linkPhonesByName()
             afterInsert?.invoke()
@@ -729,9 +781,32 @@ class TransactionRepository(
         return inserted
     }
 
+    /**
+     * Re-parse a receipt already in the ledger from the assembled inbox body.
+     * Live ingest used to store only the first GSM-7 part, which can cut a
+     * thousands-separated balance (Ksh53,038.92 → 53.00).
+     */
+    private suspend fun refreshKnownInboxConfirmation(
+        sms: SmsInboxReader.RawSms,
+        region: AppRegion,
+        enabled: Set<MoneySource>
+    ) {
+        val parsed = ConfirmationIngestion.acceptAndParse(
+            sms.address,
+            sms.body,
+            sms.dateMillis,
+            region,
+            enabled
+        ) ?: return
+        upsert(parsed)
+    }
+
     suspend fun backfillIfNeeded(): Int {
         runOneShotLedgerRepairs()
-        if (securePreferences.smsBackfillDone && dao.count() > 0) {
+        if (securePreferences.smsBackfillDone &&
+            dao.count() > 0 &&
+            securePreferences.multipartBalanceInboxDone
+        ) {
             return 0
         }
         // Never treat "no SMS permission" as a finished backfill — that would skip
@@ -888,6 +963,73 @@ class TransactionRepository(
     }
 
     /**
+     * A Fuliza draw reuses the payment receipt. Older builds kept one row, so either
+     * outstanding sat on the wallet figure or the payment SMS was stored as Fuliza.
+     */
+    suspend fun restoreFulizaTwinsIfNeeded(): Int = withContext(Dispatchers.IO) {
+        if (securePreferences.fulizaTwinRepairDone) return@withContext 0
+        val fixed = restoreFulizaTwins()
+        securePreferences.fulizaTwinRepairDone = true
+        fixed
+    }
+
+    private suspend fun restoreFulizaTwins(): Int = withContext(Dispatchers.IO) {
+        val rows = dao.getAllForClassification()
+        var fixed = 0
+        for (row in rows) {
+            if (row.source != MoneySource.MPESA) continue
+            if (row.rawBody.isBlank()) continue
+            if (!MpesaSmsFilter.isTransactionConfirmation(row.rawBody)) continue
+            val reparsed = MpesaSmsParser.parse(row.rawBody, row.timestampMillis)
+            val draw = MpesaSmsFilter.isFulizaConfirmation(row.rawBody) &&
+                reparsed.type == TransactionType.FULIZA
+            if (draw) {
+                if (row.type == TransactionType.FULIZA) continue
+                val existing = dao.fulizaId(row.source, row.code)
+                if (existing != null && existing != row.id) {
+                    dao.deleteByIds(listOf(row.id))
+                } else {
+                    dao.updateParty(
+                        id = row.id,
+                        type = TransactionType.FULIZA,
+                        name = reparsed.counterpartyName ?: row.counterpartyName,
+                        phone = reparsed.counterpartyPhone
+                    )
+                    dao.updateParsedMoney(
+                        id = row.id,
+                        amount = reparsed.amount,
+                        balance = reparsed.balance,
+                        cost = reparsed.cost
+                    )
+                }
+                fixed++
+                continue
+            }
+            if (row.type != TransactionType.FULIZA) continue
+            // Payment SMS left on a Fuliza-typed row after the draw arrived first.
+            val wallet = dao.walletId(row.source, row.code)
+            if (wallet != null && wallet != row.id) {
+                dao.deleteByIds(listOf(row.id))
+            } else {
+                dao.updateParty(
+                    id = row.id,
+                    type = reparsed.type,
+                    name = reparsed.counterpartyName ?: row.counterpartyName,
+                    phone = reparsed.counterpartyPhone
+                )
+                dao.updateParsedMoney(
+                    id = row.id,
+                    amount = reparsed.amount,
+                    balance = reparsed.balance,
+                    cost = reparsed.cost
+                )
+            }
+            fixed++
+        }
+        fixed
+    }
+
+    /**
      * Older parses left the party blank when the confirmation verb was unfamiliar.
      * Re-read those SMS once and fill the name, phone, and direction.
      */
@@ -908,6 +1050,42 @@ class TransactionRepository(
             if (!MpesaSmsFilter.isTransactionConfirmation(row.rawBody)) continue
             val reparsed = MpesaSmsParser.parse(row.rawBody, row.timestampMillis)
             if (updatePartyIfBetter(row, reparsed, typeChanged = reparsed.type != TransactionType.UNKNOWN)) fixed++
+        }
+        fixed
+    }
+
+    /**
+     * Older withdrawal parses kept the agent till id in the name
+     * ("2873063 - Crescent Telecom…"). Home uses that string as the row title.
+     */
+    suspend fun repairWithdrawAgentNamesIfNeeded(): Int = withContext(Dispatchers.IO) {
+        if (securePreferences.withdrawAgentNameRepairDone) return@withContext 0
+        val fixed = repairWithdrawAgentNames()
+        securePreferences.withdrawAgentNameRepairDone = true
+        fixed
+    }
+
+    private suspend fun repairWithdrawAgentNames(): Int = withContext(Dispatchers.IO) {
+        val rows = dao.getAllForClassification()
+        var fixed = 0
+        for (row in rows) {
+            if (row.source != MoneySource.MPESA) continue
+            if (row.type != TransactionType.WITHDRAW) continue
+            if (row.rawBody.isBlank()) continue
+            if (!MpesaSmsFilter.isTransactionConfirmation(row.rawBody)) continue
+            val reparsed = runCatching {
+                MpesaSmsParser.parse(row.rawBody, row.timestampMillis)
+            }.getOrNull() ?: continue
+            if (reparsed.type != TransactionType.WITHDRAW) continue
+            val name = reparsed.counterpartyName?.takeIf { it.isNotBlank() } ?: continue
+            if (name == row.counterpartyName) continue
+            dao.updateParty(
+                id = row.id,
+                type = TransactionType.WITHDRAW,
+                name = name,
+                phone = reparsed.counterpartyPhone
+            )
+            fixed++
         }
         fixed
     }
