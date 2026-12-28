@@ -1416,7 +1416,7 @@ private fun AuthenticatedApp(
 
     // The Insights period lives until Insights leaves the back stack. Covering it with
     // Habits keeps them, so Back from a check-in returns to the same view.
-    val insightsOnStack = navBackStackEntry.let {
+    val insightsOnStack = remember(navBackStackEntry) {
         runCatching { navController.getBackStackEntry(Route.Metrics.path) }.isSuccess
     }
     var insightsWasOnStack by remember { mutableStateOf(false) }
